@@ -24,7 +24,6 @@ jobs:
         distribution: 'temurin'
         java-version: '17'
 
-    # 1. Sakinisha maktaba za ziada za Linux zinazohitajika na Wails CLI CLI wakati wa usakinishaji
     - name: Sakinisha Dependencies za Linux za Wails
       run: |
         sudo apt-get update
@@ -52,10 +51,13 @@ jobs:
     - name: Weka Wails CLI
       run: go install github.com/wailsapp/wails/v3/cmd/wails3@latest
 
-    - name: Jenga APK ya Android
+    - name: Jenga APK ya Android kupitia Gradle
       run: |
         export ANDROID_HOME=$HOME/android-sdk
-        wails3 task android:package
+        # Kuingia kwenye folda sahihi ya android na kuendesha gradlew kujenga APK
+        cd build/android
+        chmod +x gradlew
+        ./gradlew assembleRelease
 
     - name: Pakia (Upload) APK Iliyotengenezwa kwenye Artifacts
       uses: actions/upload-artifact@v4
