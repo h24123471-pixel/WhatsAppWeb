@@ -15,7 +15,7 @@ var frontendAssets embed.FS
 var waJsScript string
 
 func main() {
-	// 1. Anzisha app ya Wails
+	// 1. Anzisha app ya Wails v3
 	app := application.New(application.Options{
 		Name:        "WhatsApp Mod",
 		Description: "WhatsApp Web WebView na Custom Mods",
@@ -27,8 +27,8 @@ func main() {
 		},
 	})
 
-	// 2. Unda dirisha la WebView litakalobeba WhatsApp Web
-	window := app.NewWindow(application.WebviewWindowOptions{
+	// 2. Unda dirisha jipya kwa kutumia mtindo sahihi wa Wails v3 (app.Window.NewWithOptions)
+	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:  "WhatsApp Mod App",
 		Width:  1280,
 		Height: 800,
