@@ -43,14 +43,17 @@ jobs:
         yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
         $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
-    - name: Weka Wails v3 CLI kwa usahihi
+    - name: Weka Wails v3 CLI na Task CLI
       run: |
-        go install github.com/wailsapp/wails/v3/cmd/wails@latest || go install github.com/wailsapp/wails/v3/...@latest
+        go install github.com/wailsapp/wails/v3/cmd/wails@latest
+        # Tunafunga Go-Task ili iweze kusoma lile faili letu la Taskfile.yml
+        go install github.com/go-task/task/v3/cmd/task@latest
 
-    - name: Jenga APK ya Android
+    - name: Jenga APK ya Android kupitia Taskfile
       run: |
         export ANDROID_HOME=$HOME/android-sdk
-        wails build -target android
+        # Inaita amri ya Taskfile iliyopo kwenye mfumo wa Wails v3 Android
+        task android:package || wails build -target android
 
     - name: Pakia (Upload) APK Iliyotengenezwa kwenye Artifacts
       uses: actions/upload-artifact@v4
