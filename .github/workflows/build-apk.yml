@@ -1,62 +1,57 @@
-name: Build Android APK
+name: Build Wails Android APK
 
 on:
   push:
     branches: [ main, master ]
-  workflow_dispatch:
+  pull_request:
+    branches: [ main, master ]
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-    - name: Anzisha Checkout ya Repo
-      uses: actions/checkout@v4
+      # 1. Vuta kodi zako kutoka kwenye repository
+      - name: Checkout Code
+        uses: actions/checkout@v4
 
-    - name: Weka Go Language
-      uses: actions/setup-go@v5
-      with:
-        go-version: '1.22'
+      # 2. Sanidi lugha ya Go
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
 
-    - name: Weka Java (JDK) kwa ajili ya Android Gradle
-      uses: actions/setup-java@v4
-      with:
-        distribution: 'temurin'
-        java-version: '17'
+      # 3. Sanidi Java (JDK) inayohitajika na Gradle
+      - name: Set up Java JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
 
-    - name: Sanidi Android SDK Mazingira na Leseni
-      run: |
-        mkdir -p $HOME/android-sdk/cmdline-tools
-        cd $HOME/android-sdk/cmdline-tools
-        curl -s https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o commandlinetools.zip
-        unzip -q commandlinetools.zip
-        mv cmdline-tools latest
-        mkdir -p latest/bin
-        
-        echo "$HOME/android-sdk/cmdline-tools/latest/bin" >> $GITHUB_PATH
-        echo "$HOME/android-sdk/platform-tools" >> $GITHUB_PATH
-        echo "ANDROID_HOME=$HOME/android-sdk" >> $GITHUB_ENV
+      # 4. Sanidi Android SDK kwenye mazingira ya wingu
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
 
-    - name: Kubali Leseni za SDK Kiotomatiki
-      run: |
-        export ANDROID_HOME=$HOME/android-sdk
-        yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
-        $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+      # 5. Weka vifaa vya ziada vya Android (NDK, Build-Tools, Platform 35)
+      - name: Install Android SDK Tools & NDK
+        run: |
+          sdkmanager --install "ndk;26.1.10909125" "platforms;android-35" "build-tools;35.0.0"
 
-    - name: Weka Wails v3 CLI na Task CLI
-      run: |
-        go install github.com/wailsapp/wails/v3/cmd/wails@latest
-        # Tunafunga Go-Task ili iweze kusoma lile faili letu la Taskfile.yml
-        go install github.com/go-task/task/v3/cmd/task@latest
+      # 6. Pakua na kusakinisha Wails v3 CLI
+      - name: Install Wails v3 CLI
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@latest
 
-    - name: Jenga APK ya Android kupitia Taskfile
-      run: |
-        export ANDROID_HOME=$HOME/android-sdk
-        # Inaita amri ya Taskfile iliyopo kwenye mfumo wa Wails v3 Android
-        task android:package || wails build -target android
+      # 7. Endesha amri ya kujenga APK
+      - name: Build Android Package
+        run: |
+          # Unaweza kutumia task ya Wails au Gradle moja kwa moja kulingana na muundo wako
+          wails3 task android:package
 
-    - name: Pakia (Upload) APK Iliyotengenezwa kwenye Artifacts
-      uses: actions/upload-artifact@v4
-      with:
-        name: WhatsApp-Mod-APK
-        path: build/bin/*.apk
+      # 8. Hifadhi APK iliyotoka ili uweze kuipakua (Artifacts)
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WhatsWeb-Release-APK
+          path: |
+            build/android/app/build/outputs/apk/release/*.apk
+            build/android/app/build/outputs/apk/debug/*.apk
