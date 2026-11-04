@@ -1,0 +1,43 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Anzisha Checkout ya Repo
+      uses: actions/checkout@v4
+
+    - name: Weka Go Language
+      uses: actions/setup-go@v5
+      with:
+        go-version: '1.22'
+
+    - name: Weka Java (JDK) kwa ajili ya Android Gradle
+      uses: actions/setup-java@v4
+      with:
+        distribution: 'temurin'
+        java-version: '17'
+
+    - name: Weka Android SDK
+      uses: android-actions/setup-android@v3
+
+    - name: Weka Wails CLI
+      run: go install github.com/wailsapp/wails/v3/cmd/wails@latest
+
+    - name: Jenga APK ya Android
+      run: |
+        # Amri ya kujenga app ya Android kupitia Wails v3
+        wails build -target android
+
+    - name: Pakia (Upload) APK Iliyotengenezwa kwenye Artifacts
+      uses: actions/upload-artifact@v4
+      with:
+        name: WhatsApp-Mod-APK
+        path: build/bin/*.apk
+        
