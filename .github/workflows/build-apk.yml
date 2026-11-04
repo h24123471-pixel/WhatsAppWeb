@@ -24,6 +24,12 @@ jobs:
         distribution: 'temurin'
         java-version: '17'
 
+    # 1. Sakinisha maktaba za ziada za Linux zinazohitajika na Wails CLI CLI wakati wa usakinishaji
+    - name: Sakinisha Dependencies za Linux za Wails
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev pkg-config
+
     - name: Sanidi Android SDK Mazingira na Leseni
       run: |
         mkdir -p $HOME/android-sdk/cmdline-tools
