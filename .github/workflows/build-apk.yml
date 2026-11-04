@@ -11,43 +11,36 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # 1. Vuta kodi zako kutoka kwenye repository
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      # 2. Sanidi lugha ya Go
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
           go-version: '1.22'
 
-      # 3. Sanidi Java (JDK) inayohitajika na Gradle
       - name: Set up Java JDK
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
 
-      # 4. Sanidi Android SDK kwenye mazingira ya wingu
+      # Hapa tunatumia android-actions/setup-android bila kuomba kifurushi cha zamani cha 'tools'
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
-      # 5. Weka vifaa vya ziada vya Android (NDK, Build-Tools, Platform 35)
-      - name: Install Android SDK Tools & NDK
+      - name: Install Android SDK Components & NDK
         run: |
-          sdkmanager --install "ndk;26.1.10909125" "platforms;android-35" "build-tools;35.0.0"
+          yes | sdkmanager --licenses || true
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "platform-tools" "ndk;26.1.10909125"
 
-      # 6. Pakua na kusakinisha Wails v3 CLI
       - name: Install Wails v3 CLI
         run: go install github.com/wailsapp/wails/v3/cmd/wails3@latest
 
-      # 7. Endesha amri ya kujenga APK
       - name: Build Android Package
         run: |
-          # Unaweza kutumia task ya Wails au Gradle moja kwa moja kulingana na muundo wako
           wails3 task android:package
 
-      # 8. Hifadhi APK iliyotoka ili uweze kuipakua (Artifacts)
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
