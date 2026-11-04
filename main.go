@@ -1,54 +1,41 @@
 package main
 
 import (
-	"embed"
+	_ "embed"
 	"log"
-	"os"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
-
-//go:embed all:frontend
-var frontendAssets embed.FS
 
 //go:embed assets/wa-js.js
 var waJsScript string
 
 func main() {
-	// 1. Anzisha app ya Wails v3
+	// 1. Anzisha app ya Wails v3 (Hatuhitaji tena kusoma embed.FS ya frontend kwa sababu tunatumia URL ya nje)
 	app := application.New(application.Options{
 		Name:        "WhatsApp Mod",
 		Description: "WhatsApp Web WebView na Custom Mods",
-		Assets: application.AssetOptions{
-			Handler: application.AssetFileServerFS(frontendAssets),
-		},
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
 		},
 	})
 
-	// 2. Unda dirisha jipya kwa kutumia mtindo sahihi wa Wails v3 (app.Window.NewWithOptions)
+	// 2. Unda dirisha jipya linalofungua moja kwa moja WhatsApp Web
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:  "WhatsApp Mod App",
 		Width:  1280,
 		Height: 800,
-		// Tunatumia User-Agent ya Microsoft Edge ili WhatsApp Web itambue kama ni PC na itoe QR Code
+		// User-Agent ya PC ili WhatsApp Web itoe QR Code vizuri
 		UserAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 Edg/120.0.0.0",
 		URL:       "https://web.whatsapp.com",
 	})
 
-	// 3. Ikisoma tu kwamba ukurasa umefunguka, inachoma (inject) ile script ya wa-js.js kimya kimya
+	// 3. Ikifunguka tu, inachoma (inject) ile script ya wa-js.js kwa usalama kupitia variable iliyosomwa na //go:embed
 	window.OnWindowEvent(application.WindowsEventTypeCreated, func(e *application.WindowEvent) {
 		go func() {
-			scriptBytes, err := os.ReadFile("assets/wa-js.js")
-			var jsCode string
-			if err != nil {
-				jsCode = waJsScript
-			} else {
-				jsCode = string(scriptBytes)
+			if waJsScript != "" {
+				window.ExecJS(waJsScript)
 			}
-
-			window.ExecJS(jsCode)
 		}()
 	})
 
