@@ -24,19 +24,35 @@ jobs:
         distribution: 'temurin'
         java-version: '17'
 
-    - name: Weka Android SDK
-      uses: android-actions/setup-android@v3
-
-    - name: Kubali Leseni za Android SDK Kiotomatiki
+    - name: Sanidi Android SDK Mazingira na Leseni
       run: |
-        yes | ${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager --licenses || true
-        yes | ${ANDROID_HOME}/tools/bin/sdkmanager --licenses || true
+        # Tunatengeneza Android SDK home directory
+        mkdir -p $HOME/android-sdk/cmdline-tools
+        
+        # Tunadownload official Android command-line tools moja kwa moja
+        cd $HOME/android-sdk/cmdline-tools
+        curl -s https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o commandlinetools.zip
+        unzip -q commandlinetools.zip
+        mv cmdline-tools latest
+        mkdir -p latest/bin
+        
+        # Tunaunganisha PATH
+        echo "$HOME/android-sdk/cmdline-tools/latest/bin" >> $GITHUB_PATH
+        echo "$HOME/android-sdk/platform-tools" >> $GITHUB_PATH
+        echo "ANDROID_HOME=$HOME/android-sdk" >> $GITHUB_ENV
+
+    - name: Kubali Leseni za SDK Kiotomatiki
+      run: |
+        export ANDROID_HOME=$HOME/android-sdk
+        yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
+        $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
     - name: Weka Wails CLI
       run: go install github.com/wailsapp/wails/v3/cmd/wails@latest
 
     - name: Jenga APK ya Android
       run: |
+        export ANDROID_HOME=$HOME/android-sdk
         wails build -target android
 
     - name: Pakia (Upload) APK Iliyotengenezwa kwenye Artifacts
