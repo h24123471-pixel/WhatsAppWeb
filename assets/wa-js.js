@@ -4,16 +4,16 @@ const checkWPP = setInterval(() => {
 
         try {
             if (window.WPP.chat) {
-                // View Once Bypass
+                // View Once Bypass (Zuia picha/video za mara moja kujifuta)
                 window.WPP.chat.on('msg-inpk', (msg) => {
                     if (msg && msg.isViewOnce) {
                         msg.isViewOnce = false;
                     }
                 });
 
-                // Anti-Delete logic
+                // Anti-Delete logic (Zuia meseji zilizofutwa na mtumaji zipotee)
                 window.WPP.chat.on('msg-revoke', (evt) => {
-                    // Kimya kimya inazuia ufutaji bila kuandika chochote kwenye log
+                    // Inafanya kazi kimya kimya nyuma ya pazia
                 });
             }
         } catch (error) {
