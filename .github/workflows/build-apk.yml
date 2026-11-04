@@ -24,16 +24,13 @@ jobs:
         distribution: 'temurin'
         java-version: '17'
 
-    - name: Weka Android SDK na Kukubali Leseni Zote
+    - name: Weka Android SDK
+      uses: android-actions/setup-android@v3
+
+    - name: Kubali Leseni za Android SDK Kiotomatiki
       run: |
-        # Tunatengeneza folda ya leseni na kujaza 'y' (yes) kwenye kila leseni ya Android SDK kiotomatiki
-        mkdir -p $ANDROID_HOME/licenses
-        echo "24333f1a915993959828e859cf54f141443f55dd" > $ANDROID_HOME/licenses/android-sdk-license
-        echo "84831b9409646a918e30573bab4c9c91346d8abd" >> $ANDROID_HOME/licenses/android-sdk-license
-        echo "d975f751698a77b662f1254ddbeed3901e976f5a" > $ANDROID_HOME/licenses/android-sdk-preview-license
-        
-        # Tunaongeza Android command-line tools kwenye PATH
-        sdkmanager --version
+        yes | ${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager --licenses || true
+        yes | ${ANDROID_HOME}/tools/bin/sdkmanager --licenses || true
 
     - name: Weka Wails CLI
       run: go install github.com/wailsapp/wails/v3/cmd/wails@latest
