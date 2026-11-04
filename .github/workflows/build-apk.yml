@@ -26,13 +26,14 @@ jobs:
 
     - name: Weka Android SDK
       uses: android-actions/setup-android@v3
+      with:
+        accept-android-sdk-licenses: true
 
     - name: Weka Wails CLI
       run: go install github.com/wailsapp/wails/v3/cmd/wails@latest
 
     - name: Jenga APK ya Android
       run: |
-        # Amri ya kujenga app ya Android kupitia Wails v3
         wails build -target android
 
     - name: Pakia (Upload) APK Iliyotengenezwa kwenye Artifacts
@@ -40,4 +41,3 @@ jobs:
       with:
         name: WhatsApp-Mod-APK
         path: build/bin/*.apk
-        
