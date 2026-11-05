@@ -1,4 +1,4 @@
-name: Jenga Android APK
+name: Jenga Android APK Hatua kwa Hatua
 
 on:
   workflow_dispatch:
@@ -6,9 +6,9 @@ on:
     branches: [ main ]
 
 jobs:
-  build:
+  # JOB 1: Kutengeneza folda na mafaili ya Android (settings.gradle, n.k.)
+  generate-android:
     runs-on: ubuntu-latest
-
     steps:
       - name: Shusha Kodi (Checkout)
         uses: actions/checkout@v4
@@ -29,6 +29,26 @@ jobs:
           npx cap add android
           npx cap sync android
 
+      - name: Pakia Folda ya Android kama Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-native-files
+          path: android/
+
+  # JOB 2: Kuchukua mafaili ya Android na kuyajenga kuwa APK
+  build-apk:
+    needs: generate-android
+    runs-on: ubuntu-latest
+    steps:
+      - name: Shusha Kodi (Checkout)
+        uses: actions/checkout@v4
+
+      - name: Shusha Mafaili ya Android yaliyotengenezwa
+        uses: actions/download-artifact@v4
+        with:
+          name: android-native-files
+          path: android
+
       - name: Weka Java (Inahitajika kwa ajili ya Gradle)
         uses: actions/setup-java@v4
         with:
@@ -46,4 +66,3 @@ jobs:
         with:
           name: app-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
-          
