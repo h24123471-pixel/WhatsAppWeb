@@ -1,0 +1,49 @@
+name: Jenga Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Shusha Kodi (Checkout)
+        uses: actions/checkout@v4
+
+      - name: Weka Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Sakinisha Maktaba (Install Dependencies)
+        run: npm install
+
+      - name: Jenga Faili za Web (Build React/Web)
+        run: npm run build
+
+      - name: Ongeza Jukwaa la Android na Kusawazisha
+        run: |
+          npx cap add android
+          npx cap sync android
+
+      - name: Weka Java (Inahitajika kwa ajili ya Gradle)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Jenga APK ya Android (Build APK)
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Pakia APK Iliyokamilika kama Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          
