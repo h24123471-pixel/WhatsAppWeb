@@ -1,0 +1,40 @@
+name: 2. Jenga Android APK
+
+on:
+  workflow_dispatch:
+  # Inaweza kuanza moja kwa moja baada ya faili la kwanza kukamilika
+  workflow_run:
+    workflows: ["1. Zalisha Mafaili ya Android"]
+    types:
+      - completed
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Shusha Kodi (Checkout)
+        uses: actions/checkout@v4
+
+      - name: Shusha Mafaili ya Android yaliyotengenezwa
+        uses: actions/download-artifact@v4
+        with:
+          name: android-native-files
+          path: android
+
+      - name: Weka Java (Inahitajika kwa ajili ya Gradle)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Jenga APK ya Android (Build APK)
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Pakia APK Iliyokamilika kama Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
