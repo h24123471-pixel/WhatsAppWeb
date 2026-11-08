@@ -1,23 +1,21 @@
 {
-  "name": "whatsapp-webview-app",
-  "private": true,
+  "name": "whatsappwebpro",
   "version": "1.0.0",
-  "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview"
+    "start": "expo start",
+    "android": "expo start --android",
+    "ios": "expo start --ios",
+    "web": "expo start --web"
   },
   "dependencies": {
-    "@capacitor/android": "^6.0.0",
-    "@capacitor/cli": "^6.0.0",
-    "@capacitor/core": "^6.0.0",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "expo": "~51.0.0",
+    "expo-status-bar": "~1.12.1",
+    "react": "18.2.0",
+    "react-native": "0.74.1",
+    "react-native-webview": "13.8.6"
   },
   "devDependencies": {
-    "@vitejs/plugin-react": "^4.3.0",
-    "typescript": "^5.0.0",
-    "vite": "^5.2.0"
-  }
+    "@babel/core": "^7.20.0"
+  },
+  "private": true
 }
