@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import Navbar from './components/Navbar';
 
 export default function App() {
     const [isPremium, setIsPremium] = useState(false);
@@ -16,10 +15,29 @@ export default function App() {
             overflow: 'hidden'
         }}>
             
-            {/* Tunavuta Navbar yetu ya juu */}
-            <Navbar isPremium={isPremium} />
+            {/* Sehemu ya Juu (Navbar ya ndani kwa ndani) */}
+            <header style={{ 
+                padding: '15px', 
+                backgroundColor: '#202c33', 
+                display: 'flex', 
+                justifyContent: 'space-between', 
+                alignItems: 'center',
+                borderBottom: '1px solid #222d34'
+            }}>
+                <h2 style={{ margin: 0, fontSize: '18px', color: '#00a884' }}>WhatsApp Web Pro</h2>
+                <span style={{ 
+                    fontSize: '12px', 
+                    background: isPremium ? '#00a884' : '#3fc0ff', 
+                    padding: '4px 8px', 
+                    borderRadius: '4px', 
+                    fontWeight: 'bold',
+                    color: '#000' 
+                }}>
+                    {isPremium ? 'PREMIUM' : 'FREE VERSION'}
+                </span>
+            </header>
 
-            {/* Sehemu ya Kuonyesha WhatsApp Web */}
+            {/* Sehemu ya WhatsApp Web */}
             <main style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
                 <iframe 
                     src="https://web.whatsapp.com" 
