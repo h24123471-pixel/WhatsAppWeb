@@ -30,7 +30,6 @@
         "READ_EXTERNAL_STORAGE"
       ]
     },
-    "entryPoint": "./src/App.js",
     "plugins": [
       [
         "expo-camera",
