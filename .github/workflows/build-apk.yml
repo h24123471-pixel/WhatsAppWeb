@@ -46,4 +46,29 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: WhatsAppWebPro-APK
-          path: android/app/build/outputs/apk/release/app-release.unsigned.apk
+          path: |
+            android/app/build/outputs/apk/**/*.apk
+            android/app/build/outputs/apk/release/*.apk
+            android/app/build/outputs/apk/debug/*.apk
+
+      - name: Push APK to Repository Automatically
+        run: |
+          git config --global user.name "GitHub Actions Bot"
+          git config --global user.email "actions@github.com"
+          
+          # Tengeneza folda maalum ya apk ndani ya repo
+          mkdir -p exported-apk
+          
+          # Tafuta na ukilipe faili la APK lililojengwa kwenda kwenye folda mpya
+          find android/app/build/outputs/apk/ -name "*.apk" -exec cp {} exported-apk/WhatsAppWebPro.apk \;
+          
+          # Angalia kama faili lipo ndipo ufanye git push
+          if [ -f "exported-apk/WhatsAppWebPro.apk" ]; then
+            git add exported-apk/WhatsAppWebPro.apk
+            git commit -m "Auto-upload built APK [skip ci]" || echo "Hakuna mabadiliko mapya ya commit"
+            git push origin HEAD:main || git push origin HEAD:master || echo "Push imeshindikana"
+          else
+            echo "Faili la APK halikuonekana!"
+          fi
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
