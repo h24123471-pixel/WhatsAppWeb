@@ -30,9 +30,7 @@
         "READ_EXTERNAL_STORAGE"
       ]
     },
-    "web": {
-      "favicon": "./assets/favicon.png"
-    },
+    "entryPoint": "./src/App.js",
     "plugins": [
       [
         "expo-camera",
