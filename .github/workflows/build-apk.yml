@@ -27,9 +27,8 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Auto-generate Lock File and Install Dependencies
+      - name: Install Dependencies
         run: |
-          # Amri hii inamwambia npm atengeneze package-lock.json na kuinstall kila kitu yenyewe hewani
           npm install --package-lock-only
           npm install
 
@@ -38,7 +37,9 @@ jobs:
           npx expo prebuild --platform android --clean
           cd android
           chmod +x gradlew
-          ./gradlew assembleRelease
+          # Ongeza uwezo wa Java kumbukumbu na kurudia kama download ikizingua
+          export JAVA_OPTS="-Xmx4g"
+          ./gradlew assembleRelease --no-daemon
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
