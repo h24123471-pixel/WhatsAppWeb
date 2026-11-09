@@ -1,20 +1,3 @@
-{
-  "expo": {
-    "name": "WhatsApp Web Pro",
-    "slug": "whatsapp-web-pro",
-    "version": "1.0.0",
-    "orientation": "portrait",
-    "icon": "./assets/icon.png",
-    "userInterfaceStyle": "dark",
-    "splash": {
-      "image": "./assets/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#111b21"
-    },
-    "ios": {
-      "supportsTablet": true,
-      "bundleIdentifier": "com.juniorjohn.whatsappwebpro"
-    },
     "android": {
       "package": "com.juniorjohn.whatsappwebpro",
       "adaptiveIcon": {
@@ -28,15 +11,7 @@
         "ACCESS_NETWORK_STATE",
         "WRITE_EXTERNAL_STORAGE",
         "READ_EXTERNAL_STORAGE"
-      ]
+      ],
+      "enableProguardInReleaseBuilds": true,
+      "enableSeparateBuildPerCPUArchitecture": true
     },
-    "plugins": [
-      [
-        "expo-camera",
-        {
-          "cameraPermission": "Ruhusu app itumie kamera kuchanganua QR code ya WhatsApp Web."
-        }
-      ]
-    ]
-  }
-}
