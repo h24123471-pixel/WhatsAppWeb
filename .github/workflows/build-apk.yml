@@ -1,40 +1,44 @@
-name: 2. Jenga Android APK
+name: Build Android APK
 
 on:
+  push:
+    branches:
+      - main
+      - master
   workflow_dispatch:
-  # Inaweza kuanza moja kwa moja baada ya faili la kwanza kukamilika
-  workflow_run:
-    workflows: ["1. Zalisha Mafaili ya Android"]
-    types:
-      - completed
 
 jobs:
-  build-apk:
-    runs-on: ubuntu-latest
+  build:
+  name: Build Android APK
+  runs-on: ubuntu-latest
+
     steps:
-      - name: Shusha Kodi (Checkout)
+      - name: Check out Git repository
         uses: actions/checkout@v4
 
-      - name: Shusha Mafaili ya Android yaliyotengenezwa
-        uses: actions/download-artifact@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
-          name: android-native-files
-          path: android
+          node-version: 22
+          cache: 'npm'
 
-      - name: Weka Java (Inahitajika kwa ajili ya Gradle)
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
 
-      - name: Jenga APK ya Android (Build APK)
+      - name: Install Dependencies
+        run: npm install
+
+      - name: Run Android Build (Expo Local / Gradle)
         run: |
+          npx expo prebuild --platform android --clean
           cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleRelease
 
-      - name: Pakia APK Iliyokamilika kama Artifact
+      - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: app-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: WhatsAppWebPro-APK
+          path: android/app/build/outputs/apk/release/app-release.unsigned.apk
