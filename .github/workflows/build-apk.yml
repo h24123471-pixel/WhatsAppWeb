@@ -27,11 +27,6 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Install System Gradle to Avoid Download Timeout
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y gradle
-
       - name: Install Dependencies
         run: |
           npm install --package-lock-only
@@ -40,11 +35,12 @@ jobs:
       - name: Run Android Prebuild
         run: npx expo prebuild --platform android --clean
 
-      - name: Build APK using System Gradle
+      - name: Build APK using Gradle Wrapper (with retry)
         run: |
           cd android
-          # Tumia system gradle badala ya wrapper inayozingua mtandao
-          gradle assembleRelease
+          chmod +x gradlew
+          # Jaribu kujenga, kama ikigoma mara ya kwanza kutokana na mtandao, irudie mara ya pili kiotomatiki
+          ./gradlew assembleRelease --no-daemon || ./gradlew assembleRelease --no-daemon
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
