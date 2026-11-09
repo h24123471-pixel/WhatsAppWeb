@@ -32,13 +32,16 @@ jobs:
           npm install --package-lock-only
           npm install
 
-      - name: Run Android Build (Expo & Gradle)
+      - name: Run Android Prebuild
+        run: npx expo prebuild --platform android --clean
+
+      - name: Fix Gradle Wrapper Timeout & Build APK
         run: |
-          npx expo prebuild --platform android --clean
           cd android
           chmod +x gradlew
-          # Ongeza uwezo wa Java kumbukumbu na kurudia kama download ikizingua
-          export JAVA_OPTS="-Xmx4g"
+          # Ongeza muda wa kusubiri kwenye gradle properties ili isisumbue timeout
+          echo "systemProp.org.gradle.internal.http.connectionTimeout=120000" >> gradle.properties
+          echo "systemProp.org.gradle.internal.http.socketTimeout=120000" >> gradle.properties
           ./gradlew assembleRelease --no-daemon
 
       - name: Upload APK Artifact
