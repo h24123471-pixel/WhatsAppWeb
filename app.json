@@ -1,7 +1,18 @@
+{
+  "expo": {
+    "name": "WaWeb",
+    "slug": "WaWeb",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true
+    },
     "android": {
       "package": "com.juniorjohn.whatsappwebpro",
       "adaptiveIcon": {
-        "foregroundImage": "./assets/adaptive-icon.png",
+        "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundColor": "#111b21"
       },
       "permissions": [
@@ -15,3 +26,9 @@
       "enableProguardInReleaseBuilds": true,
       "enableSeparateBuildPerCPUArchitecture": true
     },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    }
+  }
+}
+
