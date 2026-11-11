@@ -1,17 +1,23 @@
 import React from 'react';
-import { StyleSheet, SafeAreaView, StatusBar } from 'react-native';
+import { StyleSheet, SafeAreaView, StatusBar, Platform } from 'react-native';
 import { WebView } from 'react-native-webview';
 
 export default function App() {
   const EDGE_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 Edg/120.0.2210.91";
 
+  // Tumetumia MutationObserver badala ya setInterval kulinda rasilimali za simu
   const injectedJavaScript = `
-    setInterval(() => {
+    const observer = new MutationObserver((mutations, obs) => {
         const downloadBanner = document.querySelector('div[data-testid="banner-download-desktop"]');
         if (downloadBanner) {
             downloadBanner.style.display = 'none';
         }
-    }, 1000);
+    });
+
+    observer.observe(document.body, {
+        childList: true,
+        subtree: true
+    });
     true;
   `;
 
@@ -28,12 +34,17 @@ export default function App() {
         sharedCookiesEnabled={true}
         thirdPartyCookiesEnabled={true}
         cacheEnabled={true}
-        // Hizi mpya zitasaidia app kutunza kumbukumbu kwenye simu vizuri zaidi:
         incognito={false}
         cacheMode="LOAD_DEFAULT"
         androidLayerType="hardware"
         allowsInlineMediaPlayback={true}
         mixedContentMode="always"
+        // Hizi zifuatazo ni muhimu kwa ajili ya kuruhusu upload/download kwenye WebView
+        geolocationEnabled={true}
+        mediaPlaybackRequiresUserAction={false}
+        allowsProtectedMedia={true}
+        // Huzuia zoom isiyotakiwa kwenye baadhi ya simu
+        scalesPageToFit={true} 
       />
     </SafeAreaView>
   );
