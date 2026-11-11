@@ -3,8 +3,17 @@ import { StyleSheet, SafeAreaView, StatusBar } from 'react-native';
 import { WebView } from 'react-native-webview';
 
 export default function App() {
-  // User-Agent ya Microsoft Edge ili WhatsApp Web itoe QR Code na kuonyesha icon ya Edge kwenye Linked Devices
   const EDGE_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 Edg/120.0.2210.91";
+
+  const injectedJavaScript = `
+    setInterval(() => {
+        const downloadBanner = document.querySelector('div[data-testid="banner-download-desktop"]');
+        if (downloadBanner) {
+            downloadBanner.style.display = 'none';
+        }
+    }, 1000);
+    true;
+  `;
 
   return (
     <SafeAreaView style={styles.container}>
@@ -13,11 +22,18 @@ export default function App() {
         source={{ uri: 'https://web.whatsapp.com' }}
         style={styles.webview}
         userAgent={EDGE_USER_AGENT}
+        injectedJavaScript={injectedJavaScript}
         javaScriptEnabled={true}
         domStorageEnabled={true}
         sharedCookiesEnabled={true}
         thirdPartyCookiesEnabled={true}
-        startInLoadingState={true}
+        cacheEnabled={true}
+        // Hizi mpya zitasaidia app kutunza kumbukumbu kwenye simu vizuri zaidi:
+        incognito={false}
+        cacheMode="LOAD_DEFAULT"
+        androidLayerType="hardware"
+        allowsInlineMediaPlayback={true}
+        mixedContentMode="always"
       />
     </SafeAreaView>
   );
