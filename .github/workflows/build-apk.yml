@@ -28,6 +28,8 @@ jobs:
 
     - name: Setup Android SDK
       uses: android-actions/setup-android@v3
+      with:
+        accept-license: true
 
     - name: Build APK
       run: |
@@ -40,4 +42,3 @@ jobs:
       with:
         name: app-release-apk
         path: android/app/build/outputs/apk/release/app-release.apk
-        
