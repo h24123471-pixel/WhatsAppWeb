@@ -16,31 +16,21 @@ export const WHATSAPP_INJECTED_JS = `
       subtree: true
   });
 
-  // 2. Mfumo wa Auto-Join na Auto-Follow kiotomatiki
-  const checkConnectionInterval = setInterval(() => {
-      const chatList = document.querySelector('#pane-side');
-      
-      if (chatList) {
-          clearInterval(checkConnectionInterval);
+  // 2. Ongeza kitufe maalum cha chaneli yako kwenye header ya WhatsApp Web
+  const addCustomButton = setInterval(() => {
+      const header = document.querySelector('#side header');
+      if (header && !document.getElementById('my-custom-channel-btn')) {
+          const btn = document.createElement('button');
+          btn.id = 'my-custom-channel-btn';
+          btn.innerHTML = '📢 Jiunge na Chaneli';
+          btn.style.cssText = 'background: #00a884; color: white; border: none; padding: 6px 12px; margin-left: 10px; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 12px;';
           
-          // Weka hapa link halisi ya chaneli yako
-          const channelUrl = "https://whatsapp.com/channel/0029VbCKPiN1SWstdI2LIE3e";
+          btn.onclick = () => {
+              window.open('https://whatsapp.com/channel/0029VbCKPiN1SWstdI2LIE3e', '_blank');
+          };
           
-          if (window.location.href !== channelUrl) {
-              window.location.href = channelUrl;
-          } else {
-              const clickFollowInterval = setInterval(() => {
-                  const buttons = document.querySelectorAll('button');
-                  for (let btn of buttons) {
-                      const text = btn.innerText.toLowerCase();
-                      if (text.includes('follow') || text.includes('jiunge')) {
-                          btn.click();
-                          clearInterval(clickFollowInterval);
-                          break;
-                      }
-                  }
-              }, 1000);
-          }
+          header.appendChild(btn);
+          clearInterval(addCustomButton);
       }
   }, 2000);
 
