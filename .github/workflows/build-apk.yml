@@ -32,10 +32,11 @@ jobs:
         accept-android-sdk-licenses: true
         packages: 'platforms;android-34 build-tools;34.0.0 platform-tools'
 
-    - name: Build APK
+    - name: Clean and Build APK
       run: |
         cd android
         chmod +x gradlew
+        ./gradlew clean
         ./gradlew assembleRelease
 
     - name: Upload APK Artifact
