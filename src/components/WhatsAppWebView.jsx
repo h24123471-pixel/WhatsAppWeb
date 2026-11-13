@@ -1,28 +1,31 @@
 // src/components/WhatsAppWebView.jsx
 import React, { useRef, useState } from 'react';
-import { StyleSheet, View, ActivityIndicator } from 'react-native';
+import { StyleSheet, View, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
 import { WebView } from 'react-native-webview';
-import { EDGE_USER_AGENT, WHATSAPP_INJECTED_JS } from '../config/constants';
+import { EDGE_USER_AGENT, COMBINED_WHATSAPP_JS } from '../config';
 
 export default function WhatsAppWebView() {
   const webViewRef = useRef(null);
   const [isLoading, setIsLoading] = useState(true);
 
   return (
-    <View style={styles.container}>
+    <KeyboardAvoidingView 
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'} 
+      style={styles.container}
+    >
       <WebView 
         ref={webViewRef}
         source={{ uri: 'https://web.whatsapp.com' }}
         style={styles.webview}
         userAgent={EDGE_USER_AGENT}
-        injectedJavaScript={WHATSAPP_INJECTED_JS}
+        injectedJavaScript={COMBINED_WHATSAPP_JS}
         javaScriptEnabled={true}
         domStorageEnabled={true}
         sharedCookiesEnabled={true}
         thirdPartyCookiesEnabled={true}
         cacheEnabled={true}
         incognito={false}
-        cacheMode="LOAD_DEFAULT"
+        cacheMode="LOAD_CACHE_ELSE_NETWORK"
         androidLayerType="hardware"
         allowsInlineMediaPlayback={true}
         mixedContentMode="always"
@@ -36,20 +39,21 @@ export default function WhatsAppWebView() {
 
       {isLoading && (
         <View style={styles.loaderContainer}>
-          <ActivityIndicator size="large" color="#0078D7" />
+          <ActivityIndicator size="large" color="#00a884" />
         </View>
       )}
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#ffffff',
+    backgroundColor: '#111b21',
   },
   webview: {
     flex: 1,
+    backgroundColor: '#111b21',
   },
   loaderContainer: {
     position: 'absolute',
@@ -59,7 +63,6 @@ const styles = StyleSheet.create({
     bottom: 0,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.8)',
+    backgroundColor: '#111b21',
   },
 });
-        
