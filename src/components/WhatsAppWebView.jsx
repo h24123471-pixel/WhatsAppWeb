@@ -6,12 +6,22 @@ import { WebView } from 'react-native-webview';
 // User Agent ya Microsoft Edge ya kompyuta ili WhatsApp Web ikubali kufunguka
 const EDGE_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 Edg/120.0.0.0";
 
-// Script ya kawaida bila zoom (inaacha ukurasa ujaze skrini yenyewe automatically)
-const DEFAULT_INJECTED_JS = `
+// Script ya kuzuia ukurasa usisogee hovyo kushoto na kulia (No horizontal scrolling)
+const LOCK_SCROLL_JS = `
   const meta = document.createElement('meta');
   meta.name = 'viewport';
-  meta.content = 'width=device-width, initial-scale=1.0';
+  meta.content = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no';
   document.getElementsByTagName('head')[0].appendChild(meta);
+
+  const style = document.createElement('style');
+  style.innerHTML = \`
+      html, body {
+          width: 100% !important;
+          max-width: 100% !important;
+          overflow-x: hidden !important; /* Hii ndio inazuia kabisa kusogea sogea kushoto na kulia */
+      }
+  \`;
+  document.head.appendChild(style);
   true;
 `;
 
@@ -29,7 +39,7 @@ export default function WhatsAppWebView() {
         source={{ uri: 'https://web.whatsapp.com' }}
         style={styles.webview}
         userAgent={EDGE_USER_AGENT}
-        injectedJavaScript={DEFAULT_INJECTED_JS}
+        injectedJavaScript={LOCK_SCROLL_JS}
         javaScriptEnabled={true}
         domStorageEnabled={true}
         sharedCookiesEnabled={true}
@@ -44,7 +54,8 @@ export default function WhatsAppWebView() {
         mediaPlaybackRequiresUserAction={false}
         allowsProtectedMedia={true}
         scalesPageToFit={true} 
-        showsHorizontalScrollIndicator={false}
+        scrollEnabled={true} // Inaruhusu kuscroll chini na juu tu (vertical)
+        showsHorizontalScrollIndicator={false} // Inaficha kabisa mstari wa kuspeed pembeni
         showsVerticalScrollIndicator={false}
         onLoadStart={() => setIsLoading(true)}
         onLoadEnd={() => setIsLoading(false)}
