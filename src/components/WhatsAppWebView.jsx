@@ -2,7 +2,27 @@
 import React, { useRef, useState } from 'react';
 import { StyleSheet, View, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
 import { WebView } from 'react-native-webview';
-import { EDGE_USER_AGENT, COMBINED_WHATSAPP_JS } from '../config';
+
+// User Agent ya Microsoft Edge ya kompyuta ili WhatsApp Web ikubali kufunguka
+const EDGE_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 Edg/120.0.0.0";
+
+// Script ya kuifinya (zoom out) na kuzuia mtu asifanye zoom kwa vidole
+const FIXED_ZOOM_JS = `
+  const meta = document.createElement('meta');
+  meta.name = 'viewport';
+  meta.content = 'width=device-width, initial-scale=0.85, maximum-scale=0.85, user-scalable=no';
+  document.getElementsByTagName('head')[0].appendChild(meta);
+
+  const style = document.createElement('style');
+  style.innerHTML = \`
+      body {
+          zoom: 85%;
+          touch-action: pan-x pan-y; /* Inazuia multi-touch gestures zisizotakiwa */
+      }
+  \`;
+  document.head.appendChild(style);
+  true;
+`;
 
 export default function WhatsAppWebView() {
   const webViewRef = useRef(null);
@@ -18,7 +38,7 @@ export default function WhatsAppWebView() {
         source={{ uri: 'https://web.whatsapp.com' }}
         style={styles.webview}
         userAgent={EDGE_USER_AGENT}
-        injectedJavaScript={COMBINED_WHATSAPP_JS}
+        injectedJavaScript={FIXED_ZOOM_JS}
         javaScriptEnabled={true}
         domStorageEnabled={true}
         sharedCookiesEnabled={true}
@@ -32,7 +52,12 @@ export default function WhatsAppWebView() {
         geolocationEnabled={true}
         mediaPlaybackRequiresUserAction={false}
         allowsProtectedMedia={true}
-        scalesPageToFit={true}
+        // Hapa ndipo tunapozuia zoom kabisa kwenye kiwango cha WebView ya simu
+        scalesPageToFit={false} 
+        minimumZoomScale={1}
+        maximumZoomScale={1}
+        showsHorizontalScrollIndicator={false}
+        showsVerticalScrollIndicator={false}
         onLoadStart={() => setIsLoading(true)}
         onLoadEnd={() => setIsLoading(false)}
       />
