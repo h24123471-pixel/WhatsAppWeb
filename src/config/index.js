@@ -1,17 +1,7 @@
 // src/config/index.js
 import { EDGE_USER_AGENT } from './constants';
-import { injectUI } from './UI';
+import { FIXED_ZOOM_JS } from './zoom';
+import { WEBVIEW_CONFIG } from './webviewConfig';
+import { webViewStyles } from './styles';
 
-// Kusanya script zote za JS kuwa moja
-export const COMBINED_WHATSAPP_JS = `
-  (function() {
-      try {
-          ${injectUI}
-      } catch (e) {
-          console.error("Error injecting WhatsApp UI scripts: ", e);
-      }
-  })();
-  true;
-`;
-
-export { EDGE_USER_AGENT };
+export { EDGE_USER_AGENT, FIXED_ZOOM_JS, WEBVIEW_CONFIG, webViewStyles };
