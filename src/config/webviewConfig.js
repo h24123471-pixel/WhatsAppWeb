@@ -1,0 +1,21 @@
+// src/config/webviewConfig.js
+export const WEBVIEW_CONFIG = {
+  javaScriptEnabled: true,
+  domStorageEnabled: true,
+  sharedCookiesEnabled: true,
+  thirdPartyCookiesEnabled: true,
+  cacheEnabled: true,
+  incognito: false,
+  cacheMode: "LOAD_DEFAULT",
+  androidLayerType: "hardware",
+  allowsInlineMediaPlayback: true,
+  mixedContentMode: "always",
+  geolocationEnabled: true,
+  mediaPlaybackRequiresUserAction: false,
+  allowsProtectedMedia: true,
+  scalesPageToFit: false,
+  minimumZoomScale: 1,
+  maximumZoomScale: 1,
+  showsHorizontalScrollIndicator: false,
+  showsVerticalScrollIndicator: false,
+};
