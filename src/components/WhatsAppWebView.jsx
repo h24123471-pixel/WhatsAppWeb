@@ -25,7 +25,7 @@ export default function WhatsAppWebView() {
         thirdPartyCookiesEnabled={true}
         cacheEnabled={true}
         incognito={false}
-        cacheMode="LOAD_CACHE_ELSE_NETWORK"
+        cacheMode="LOAD_DEFAULT"
         androidLayerType="hardware"
         allowsInlineMediaPlayback={true}
         mixedContentMode="always"
