@@ -3,17 +3,19 @@ import React, { useRef, useState } from 'react';
 import { StyleSheet, View, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
 import { WebView } from 'react-native-webview';
 
-// 1. Tumia User-Agent mpya ya Windows/Linux Chrome (Toleo jipya)
-const DESKTOP_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+// 1. Tumia User-Agent mpya ya Linux Desktop Chrome (Toleo jipya la 2026/2027)
+const LINUX_DESKTOP_USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
-// 2. Hii inaendeshwa KABLA ukurasa wa WhatsApp haujapakia
+// 2. Hii inaendeshwa KABLA ukurasa wa WhatsApp haujapakia ili kuficha alama zote za Android
 const BEFORE_LOAD_JS = `
   Object.defineProperty(navigator, 'platform', {
-    get: function () { return 'Win32'; }
+    get: function () { return 'Linux x86_64'; }
   });
+  
   Object.defineProperty(navigator, 'maxTouchPoints', {
     get: function () { return 0; }
   });
+
   // Ondoa alama za Android WebView (Client Hints)
   if (navigator.userAgentData) {
     Object.defineProperty(navigator, 'userAgentData', {
@@ -23,7 +25,7 @@ const BEFORE_LOAD_JS = `
   true;
 `;
 
-// 3. Hii inarekebisha muonekano BAADA ya ukurasa kupakia
+// 3. Hii inarekebisha muonekano BAADA ya ukurasa kupakia (Kuzuia horizontal scroll)
 const AFTER_LOAD_JS = `
   const meta = document.createElement('meta');
   meta.name = 'viewport';
@@ -55,7 +57,7 @@ export default function WhatsAppWebView() {
         ref={webViewRef}
         source={{ uri: 'https://web.whatsapp.com' }}
         style={styles.webview}
-        userAgent={DESKTOP_USER_AGENT}
+        userAgent={LINUX_DESKTOP_USER_AGENT}
         injectedJavaScriptBeforeContentLoaded={BEFORE_LOAD_JS}
         injectedJavaScript={AFTER_LOAD_JS}
         javaScriptEnabled={true}
