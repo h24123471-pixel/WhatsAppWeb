@@ -3,11 +3,19 @@ import React, { useRef, useState } from 'react';
 import { StyleSheet, View, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
 import { WebView } from 'react-native-webview';
 
-// User Agent ya Android Phone (Chrome ya Simu) ili WhatsApp Web itambue kuwa ni simu halisi
-const ANDROID_USER_AGENT = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36";
+// User Agent ya Linux Desktop (Chrome) ili WhatsApp Web ione ni PC ya Linux na kutoleta ukurasa wa Download
+const LINUX_USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 
-// Script ya kuzuia ukurasa usisogee hovyo kushoto na kulia (No horizontal scrolling) kwenye simu
-const ANDROID_SCROLL_JS = `
+// Script ya kudanganya PC na kuzuia horizontal scrolling
+const LOCK_SCROLL_JS = `
+  Object.defineProperty(navigator, 'platform', {
+    get: function () { return 'Linux x86_64'; }
+  });
+
+  if (window.ontouchstart !== undefined) {
+    delete window.ontouchstart;
+  }
+
   const meta = document.createElement('meta');
   meta.name = 'viewport';
   meta.content = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no';
@@ -38,8 +46,8 @@ export default function WhatsAppWebView() {
         ref={webViewRef}
         source={{ uri: 'https://web.whatsapp.com' }}
         style={styles.webview}
-        userAgent={ANDROID_USER_AGENT}
-        injectedJavaScript={ANDROID_SCROLL_JS}
+        userAgent={LINUX_USER_AGENT}
+        injectedJavaScript={LOCK_SCROLL_JS}
         javaScriptEnabled={true}
         domStorageEnabled={true}
         sharedCookiesEnabled={true}
