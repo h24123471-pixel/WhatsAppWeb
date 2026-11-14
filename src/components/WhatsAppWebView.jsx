@@ -3,19 +3,28 @@ import React, { useRef, useState } from 'react';
 import { StyleSheet, View, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
 import { WebView } from 'react-native-webview';
 
-// User Agent ya Linux Desktop (Chrome) ili WhatsApp Web ione ni PC ya Linux na kutoleta ukurasa wa Download
-const LINUX_USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+// 1. Tumia User-Agent mpya ya Windows/Linux Chrome (Toleo jipya)
+const DESKTOP_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
-// Script ya kudanganya PC na kuzuia horizontal scrolling
-const LOCK_SCROLL_JS = `
+// 2. Hii inaendeshwa KABLA ukurasa wa WhatsApp haujapakia
+const BEFORE_LOAD_JS = `
   Object.defineProperty(navigator, 'platform', {
-    get: function () { return 'Linux x86_64'; }
+    get: function () { return 'Win32'; }
   });
-
-  if (window.ontouchstart !== undefined) {
-    delete window.ontouchstart;
+  Object.defineProperty(navigator, 'maxTouchPoints', {
+    get: function () { return 0; }
+  });
+  // Ondoa alama za Android WebView (Client Hints)
+  if (navigator.userAgentData) {
+    Object.defineProperty(navigator, 'userAgentData', {
+      get: function () { return undefined; }
+    });
   }
+  true;
+`;
 
+// 3. Hii inarekebisha muonekano BAADA ya ukurasa kupakia
+const AFTER_LOAD_JS = `
   const meta = document.createElement('meta');
   meta.name = 'viewport';
   meta.content = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no';
@@ -46,10 +55,12 @@ export default function WhatsAppWebView() {
         ref={webViewRef}
         source={{ uri: 'https://web.whatsapp.com' }}
         style={styles.webview}
-        userAgent={LINUX_USER_AGENT}
-        injectedJavaScript={LOCK_SCROLL_JS}
+        userAgent={DESKTOP_USER_AGENT}
+        injectedJavaScriptBeforeContentLoaded={BEFORE_LOAD_JS}
+        injectedJavaScript={AFTER_LOAD_JS}
         javaScriptEnabled={true}
         domStorageEnabled={true}
+        databaseEnabled={true}
         sharedCookiesEnabled={true}
         thirdPartyCookiesEnabled={true}
         cacheEnabled={true}
@@ -57,8 +68,7 @@ export default function WhatsAppWebView() {
         cacheMode="LOAD_DEFAULT"
         androidLayerType="hardware"
         allowsInlineMediaPlayback={true}
-        mixedContentMode="always"
-        geolocationEnabled={true}
+        mixedContentMode="compatibility"
         mediaPlaybackRequiresUserAction={false}
         allowsProtectedMedia={true}
         scalesPageToFit={true} 
