@@ -1,20 +1,45 @@
 // src/components/WhatsAppWebView.jsx
-import React, { useRef } from 'react';
-import { StyleSheet, View } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { StyleSheet, View, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
 import { WebView } from 'react-native-webview';
-import { EDGE_USER_AGENT, WHATSAPP_INJECTED_JS } from '../config/constants';
+
+// User Agent ya Android Phone (Chrome ya Simu) ili WhatsApp Web itambue kuwa ni simu halisi
+const ANDROID_USER_AGENT = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36";
+
+// Script ya kuzuia ukurasa usisogee hovyo kushoto na kulia (No horizontal scrolling) kwenye simu
+const ANDROID_SCROLL_JS = `
+  const meta = document.createElement('meta');
+  meta.name = 'viewport';
+  meta.content = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no';
+  document.getElementsByTagName('head')[0].appendChild(meta);
+
+  const style = document.createElement('style');
+  style.innerHTML = \`
+      html, body {
+          width: 100% !important;
+          max-width: 100% !important;
+          overflow-x: hidden !important;
+      }
+  \`;
+  document.head.appendChild(style);
+  true;
+`;
 
 export default function WhatsAppWebView() {
   const webViewRef = useRef(null);
+  const [isLoading, setIsLoading] = useState(true);
 
   return (
-    <View style={styles.container}>
+    <KeyboardAvoidingView 
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'} 
+      style={styles.container}
+    >
       <WebView 
         ref={webViewRef}
         source={{ uri: 'https://web.whatsapp.com' }}
         style={styles.webview}
-        userAgent={EDGE_USER_AGENT}
-        injectedJavaScript={WHATSAPP_INJECTED_JS}
+        userAgent={ANDROID_USER_AGENT}
+        injectedJavaScript={ANDROID_SCROLL_JS}
         javaScriptEnabled={true}
         domStorageEnabled={true}
         sharedCookiesEnabled={true}
@@ -28,18 +53,40 @@ export default function WhatsAppWebView() {
         geolocationEnabled={true}
         mediaPlaybackRequiresUserAction={false}
         allowsProtectedMedia={true}
-        scalesPageToFit={true}
+        scalesPageToFit={true} 
+        scrollEnabled={true}
+        showsHorizontalScrollIndicator={false}
+        showsVerticalScrollIndicator={false}
+        onLoadStart={() => setIsLoading(true)}
+        onLoadEnd={() => setIsLoading(false)}
       />
-    </View>
+
+      {isLoading && (
+        <View style={styles.loaderContainer}>
+          <ActivityIndicator size="large" color="#00a884" />
+        </View>
+      )}
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#111b21', // Rangi ya giza ya WhatsApp isilete ukali wa rangi
+    backgroundColor: '#111b21',
   },
   webview: {
     flex: 1,
+    backgroundColor: '#111b21',
+  },
+  loaderContainer: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#111b21',
   },
 });
