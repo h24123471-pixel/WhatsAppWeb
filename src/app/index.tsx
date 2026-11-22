@@ -1,9 +1,11 @@
-import { Text, View, StyleSheet } from "react-native";
+import { View, StyleSheet } from "react-native";
+import AppHeader from "../components/AppHeader";
 
 export default function Index() {
   return (
     <View style={styles.container}>
-      <Text>Edit src/app/index.tsx to edit this screen.</Text>
+      <AppHeader title="WhatsAppWeb" />
+      <View style={styles.body} />
     </View>
   );
 }
@@ -11,7 +13,9 @@ export default function Index() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
+    backgroundColor: "#030712",
+  },
+  body: {
+    flex: 1,
   },
 });
