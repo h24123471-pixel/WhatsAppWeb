@@ -12,7 +12,8 @@ import {
 import Svg, { Path, Circle, Rect } from "react-native-svg";
 import { fetchServerState } from "../services/api";
 import { clearSessionData } from "../services/sessionStorage";
-import { homeStyles as styles } from "..styles/home.styles";
+import { homeStyles as styles } from "../styles/home.styles";
+
 
 export interface MessageEntry {
   type: "date" | "incoming" | "outgoing";
