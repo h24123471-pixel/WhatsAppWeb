@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { View, Text, Animated, StyleSheet } from "react-native";
 import { fetchServerState } from "../services/api";
 
@@ -17,23 +17,49 @@ export default function Splash({
 }: SplashScreenProps) {
   const [statusLabel, setStatusLabel] = useState<string>("");
   const progressAnim = useRef(new Animated.Value(0)).current;
-  const finishedRef = useRef(false);
+  const finishedRef = useRef<boolean>(false);
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const navigateTo = (dest: AuthDestination) => {
-    if (finishedRef.current) return;
-    finishedRef.current = true;
-    setTimeout(() => onFinish(dest), 150);
-  };
+  const navigateTo = useCallback(
+    (dest: AuthDestination) => {
+      if (finishedRef.current) return;
+      finishedRef.current = true;
+
+      if (timeoutRef.current) {
+        clearTimeout(timeoutRef.current);
+      }
+
+      timeoutRef.current = setTimeout(() => {
+        onFinish(dest);
+      }, 150);
+    },
+    [onFinish]
+  );
 
   useEffect(() => {
     let cancelled = false;
+    finishedRef.current = false;
+
+    const animateProgress = (toValue: number, duration: number): Promise<void> =>
+      new Promise((resolve) => {
+        Animated.timing(progressAnim, {
+          toValue,
+          duration,
+          useNativeDriver: false,
+        }).start(() => resolve());
+      });
 
     async function runSplashFlow() {
-      // 1. Kama hakuna session ID na keys kwenye cache: bar haijai kabisa, inaenda moja kwa moja kwenye QR / Pairing
+      // 1. Kama hakuna session ID na keys kwenye cache: bar haijai kabisa, inaenda moja kwa moja kwenye WhatsAppWebLogin ("auth")
       if (!hasSessionAndKeys) {
+        progressAnim.stopAnimation();
         progressAnim.setValue(0);
         setStatusLabel("");
-        await new Promise((r) => setTimeout(r, 450));
+
+        await new Promise<void>((r) => {
+          timeoutRef.current = setTimeout(r, 450);
+        });
+
         if (!cancelled) {
           navigateTo("auth");
         }
@@ -43,43 +69,34 @@ export default function Splash({
       // 2. Kama session ID na keys zipo kwenye cache: bar inajaa huku ikifetch chats & history kutoka server
       try {
         setStatusLabel("Connecting & syncing chats...");
-        Animated.timing(progressAnim, {
-          toValue: 0.45,
-          duration: 500,
-          useNativeDriver: false,
-        }).start();
+        await animateProgress(0.45, 500);
+        if (cancelled) return;
 
         await fetchServerState();
         if (cancelled) return;
 
         setStatusLabel("Fetching chat history...");
-        Animated.timing(progressAnim, {
-          toValue: 0.85,
-          duration: 600,
-          useNativeDriver: false,
-        }).start();
+        await animateProgress(0.85, 600);
+        if (cancelled) return;
 
         if (onSyncChatsAndHistory) {
           await onSyncChatsAndHistory();
         } else {
-          await new Promise((r) => setTimeout(r, 450));
+          await new Promise<void>((r) => {
+            timeoutRef.current = setTimeout(r, 450);
+          });
         }
 
         if (cancelled) return;
 
-        Animated.timing(progressAnim, {
-          toValue: 1,
-          duration: 250,
-          useNativeDriver: false,
-        }).start(() => {
-          if (!cancelled) {
-            setStatusLabel("Ready");
-            navigateTo("home");
-          }
-        });
+        await animateProgress(1, 250);
+        if (cancelled) return;
+
+        setStatusLabel("Ready");
+        navigateTo("home");
       } catch {
         if (cancelled) return;
-        // Kama session haikubaliki au seva haikufikiwa, simamisha kujaza na mpeleke kwenye auth
+        // Kama session haikubaliki au seva haikufikiwa, simamisha kujaza na mpeleke kwenye WhatsAppWebLogin ("auth")
         progressAnim.stopAnimation();
         progressAnim.setValue(0);
         setStatusLabel("");
@@ -91,8 +108,12 @@ export default function Splash({
 
     return () => {
       cancelled = true;
+      progressAnim.stopAnimation();
+      if (timeoutRef.current) {
+        clearTimeout(timeoutRef.current);
+      }
     };
-  }, [hasSessionAndKeys, onSyncChatsAndHistory]);
+  }, [hasSessionAndKeys, onSyncChatsAndHistory, navigateTo, progressAnim]);
 
   const widthInterpolated = progressAnim.interpolate({
     inputRange: [0, 1],
@@ -111,9 +132,13 @@ export default function Splash({
         {hasSessionAndKeys ? (
           <>
             <View style={styles.progressTrack}>
-              <Animated.View style={[styles.progressFill, { width: widthInterpolated }]} />
+              <Animated.View
+                style={[styles.progressFill, { width: widthInterpolated }]}
+              />
             </View>
-            {statusLabel ? <Text style={styles.statusText}>{statusLabel}</Text> : null}
+            {statusLabel ? (
+              <Text style={styles.statusText}>{statusLabel}</Text>
+            ) : null}
           </>
         ) : null}
       </View>
