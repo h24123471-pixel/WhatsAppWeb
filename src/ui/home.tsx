@@ -8,6 +8,8 @@ import {
   FlatList,
   RefreshControl,
   StyleSheet,
+  Platform,
+  StatusBar,
 } from "react-native";
 import Svg, { Path, Circle, Rect } from "react-native-svg";
 import { fetchServerState } from "../services/api";
@@ -44,6 +46,9 @@ const AVATAR_PALETTE = [
   { bg: "#ce93d8", color: "#2d0b36" },
   { bg: "#ffd54f", color: "#3b2c00" },
 ];
+
+const TOP_INSET =
+  Platform.OS === "android" ? (StatusBar.currentHeight ?? 24) + 6 : 44;
 
 function parseTimestamp(raw: unknown): number {
   if (typeof raw === "number" && Number.isFinite(raw)) {
@@ -624,7 +629,7 @@ const styles = StyleSheet.create({
     height: "100%",
     flexShrink: 0,
     flexDirection: "column",
-    paddingTop: 8,
+    paddingTop: TOP_INSET,
     paddingRight: 6,
     paddingBottom: 8,
     paddingLeft: 8,
@@ -807,7 +812,7 @@ const styles = StyleSheet.create({
     height: "100%",
     backgroundColor: "#0e0e10",
     flexDirection: "column",
-    paddingTop: 8,
+    paddingTop: TOP_INSET,
     paddingRight: 8,
     paddingBottom: 8,
     paddingLeft: 4,
