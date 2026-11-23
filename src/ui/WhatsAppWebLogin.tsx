@@ -25,8 +25,6 @@ interface WhatsAppWebLoginProps {
   onBack?: () => void;
 }
 
-const DEFAULT_SERVER_URL = "https://cyberx-md-production-8423fdc1.up.railway.app";
-
 export default function WhatsAppWebLogin({
   onSuccess,
 }: WhatsAppWebLoginProps) {
@@ -35,13 +33,13 @@ export default function WhatsAppWebLogin({
   const [countryCode, setCountryCode] = useState<string>("+255");
   const [phoneValue, setPhoneValue] = useState<string>("+255 ");
 
-  // QR states (zikiendana na QrCode.jsx)
+  // QR states
   const [qrData, setQrData] = useState<string>("");
   const [sessionId, setSessionId] = useState<string>("");
   const [isLoadingQr, setIsLoadingQr] = useState<boolean>(true);
   const [qrError, setQrError] = useState<string>("");
 
-  // Pair code states (zikiendana na PairCode.jsx)
+  // Pair code states
   const [pairingCode, setPairingCode] = useState<string>("");
   const [loadingCode, setLoadingCode] = useState<boolean>(false);
 
@@ -55,12 +53,12 @@ export default function WhatsAppWebLogin({
     }
 
     try {
-      const initRes = await initQRSession(DEFAULT_SERVER_URL);
+      const initRes = await initQRSession();
       if (initRes?.sessionId) {
         setSessionId(initRes.sessionId);
       }
 
-      const data = await fetchQRCode(DEFAULT_SERVER_URL, initRes?.sessionId);
+      const data = await fetchQRCode(initRes?.sessionId);
       const rawQr = data?.qr || data?.qr_code || data?.qrDataUrl || data?.url;
 
       if (rawQr) {
@@ -93,7 +91,7 @@ export default function WhatsAppWebLogin({
 
     const interval = setInterval(async () => {
       try {
-        const data = await fetchQRCode(DEFAULT_SERVER_URL, sessionId || undefined);
+        const data = await fetchQRCode(sessionId || undefined);
         if (!isMounted) return;
 
         if (data?.sessionId) {
@@ -163,7 +161,7 @@ export default function WhatsAppWebLogin({
     setPairingCode("");
 
     try {
-      const response = await getPairCode(digitsOnly, DEFAULT_SERVER_URL);
+      const response = await getPairCode(digitsOnly);
       const code =
         response?.code || response?.pairCode || response?.pairingCode || "";
 
