@@ -1,20 +1,36 @@
-import { useState, useCallback } from "react";
-import { View, TouchableOpacity, Text, StyleSheet } from "react-native";
-import AppHeader from "../components/AppHeader";
+import { useState, useEffect, useCallback } from "react";
+import { View, StyleSheet } from "react-native";
 import Splash, { AuthDestination } from "../ui/splash";
-import QrCode from "../ui/qrcode";
-import PairingCode from "../ui/pairingcode";
+import WhatsAppWebLogin from "../ui/WhatsAppWebLogin";
 import Home from "../ui/home";
+import { hasStoredSession, clearSessionData } from "../services/sessionStorage";
 
-type Screen = "splash" | "menu" | "qrcode" | "pairingcode" | "home";
+type Screen = "splash" | "auth" | "home";
 
 export default function Index() {
   const [screen, setScreen] = useState<Screen>("splash");
-  // Badilisha hii kuwa true ukishahifadhi session ID & keys kwenye storage/cache
   const [hasSessionAndKeys, setHasSessionAndKeys] = useState<boolean>(false);
+  const [cacheChecked, setCacheChecked] = useState<boolean>(false);
+
+  useEffect(() => {
+    let active = true;
+
+    async function inspectSecureStorage() {
+      const exists = await hasStoredSession();
+      if (active) {
+        setHasSessionAndKeys(exists);
+        setCacheChecked(true);
+      }
+    }
+
+    inspectSecureStorage();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleSplashFinish = useCallback((destination: AuthDestination) => {
-    setScreen(destination === "home" ? "home" : "menu");
+    setScreen(destination === "home" ? "home" : "auth");
   }, []);
 
   const handleAuthSuccess = useCallback(() => {
@@ -22,34 +38,21 @@ export default function Index() {
     setScreen("home");
   }, []);
 
-  const handleLogout = useCallback(() => {
+  const handleLogout = useCallback(async () => {
+    await clearSessionData();
     setHasSessionAndKeys(false);
-    setScreen("menu");
+    setScreen("auth");
   }, []);
 
   if (screen === "splash") {
+    if (!cacheChecked) {
+      return <View style={styles.container} />;
+    }
+
     return (
       <Splash
         hasSessionAndKeys={hasSessionAndKeys}
         onFinish={handleSplashFinish}
-      />
-    );
-  }
-
-  if (screen === "qrcode") {
-    return (
-      <QrCode
-        onBack={() => setScreen("menu")}
-        onSuccess={handleAuthSuccess}
-      />
-    );
-  }
-
-  if (screen === "pairingcode") {
-    return (
-      <PairingCode
-        onBack={() => setScreen("menu")}
-        onSuccess={handleAuthSuccess}
       />
     );
   }
@@ -59,25 +62,10 @@ export default function Index() {
   }
 
   return (
-    <View style={styles.container}>
-      <AppHeader title="WhatsAppWeb" />
-
-      <View style={styles.body}>
-        <TouchableOpacity
-          style={styles.button}
-          onPress={() => setScreen("qrcode")}
-        >
-          <Text style={styles.buttonText}>QR Code</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.button}
-          onPress={() => setScreen("pairingcode")}
-        >
-          <Text style={styles.buttonText}>Pairing Code</Text>
-        </TouchableOpacity>
-      </View>
-    </View>
+    <WhatsAppWebLogin
+      onSuccess={handleAuthSuccess}
+      onBack={() => setScreen("splash")}
+    />
   );
 }
 
@@ -85,22 +73,5 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: "#030712",
-  },
-  body: {
-    flex: 1,
-    justifyContent: "center",
-    padding: 16,
-    gap: 12,
-  },
-  button: {
-    backgroundColor: "#10b981",
-    paddingVertical: 14,
-    borderRadius: 8,
-    alignItems: "center",
-  },
-  buttonText: {
-    color: "#030712",
-    fontSize: 15,
-    fontWeight: "700",
   },
 });
