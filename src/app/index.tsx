@@ -1,20 +1,46 @@
-import { useState } from "react";
+import { useState, useCallback } from "react";
 import { View, TouchableOpacity, Text, StyleSheet } from "react-native";
 import AppHeader from "../components/AppHeader";
+import Splash, { AuthDestination } from "../ui/splash";
 import QrCode from "../ui/qrcode";
 import PairingCode from "../ui/pairingcode";
 import Home from "../ui/home";
 
-type Screen = "menu" | "qrcode" | "pairingcode" | "home";
+type Screen = "splash" | "menu" | "qrcode" | "pairingcode" | "home";
 
 export default function Index() {
-  const [screen, setScreen] = useState<Screen>("menu");
+  const [screen, setScreen] = useState<Screen>("splash");
+  // Badilisha hii kuwa true ukishahifadhi session ID & keys kwenye storage/cache
+  const [hasSessionAndKeys, setHasSessionAndKeys] = useState<boolean>(false);
+
+  const handleSplashFinish = useCallback((destination: AuthDestination) => {
+    setScreen(destination === "home" ? "home" : "menu");
+  }, []);
+
+  const handleAuthSuccess = useCallback(() => {
+    setHasSessionAndKeys(true);
+    setScreen("home");
+  }, []);
+
+  const handleLogout = useCallback(() => {
+    setHasSessionAndKeys(false);
+    setScreen("menu");
+  }, []);
+
+  if (screen === "splash") {
+    return (
+      <Splash
+        hasSessionAndKeys={hasSessionAndKeys}
+        onFinish={handleSplashFinish}
+      />
+    );
+  }
 
   if (screen === "qrcode") {
     return (
       <QrCode
         onBack={() => setScreen("menu")}
-        onSuccess={() => setScreen("home")}
+        onSuccess={handleAuthSuccess}
       />
     );
   }
@@ -23,13 +49,13 @@ export default function Index() {
     return (
       <PairingCode
         onBack={() => setScreen("menu")}
-        onSuccess={() => setScreen("home")}
+        onSuccess={handleAuthSuccess}
       />
     );
   }
 
   if (screen === "home") {
-    return <Home onLogout={() => setScreen("menu")} />;
+    return <Home onLogout={handleLogout} />;
   }
 
   return (
