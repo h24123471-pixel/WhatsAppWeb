@@ -42,93 +42,132 @@ export default function WhatsAppWebLogin({
   // Pair code states
   const [pairingCode, setPairingCode] = useState<string>("");
   const [loadingCode, setLoadingCode] = useState<boolean>(false);
+  const [copied, setCopied] = useState<boolean>(false);
 
   const phoneInputRef = useRef<TextInput>(null);
+  const hasQrRef = useRef<boolean>(false);
 
-  const loadQrSession = useCallback(async (isRetry = false) => {
+  useEffect(() => {
+    hasQrRef.current = Boolean(qrData);
+  }, [qrData]);
+
+  const extractQrValue = (data: any): string => {
+    return (
+      data?.qr ||
+      data?.qr_code ||
+      data?.qrCode ||
+      data?.qrDataUrl ||
+      data?.url ||
+      data?.code ||
+      ""
+    );
+  };
+
+  const formatErrorMessage = (error: unknown, fallback: string): string => {
+    const rawMsg = error instanceof Error ? error.message : "";
+    if (rawMsg.includes("Server Node") || rawMsg.includes("Railway")) {
+      return "This Server Node is currently offline or unavailable on Railway. Please select another Server Node.";
+    }
+    return rawMsg || fallback;
+  };
+
+  const initAndFetchFirstQr = useCallback(async (isRetry = false, isMountedRef?: { current: boolean }) => {
     setIsLoadingQr(true);
     setQrError("");
     if (isRetry) {
       setQrData("");
+      hasQrRef.current = false;
     }
 
     try {
-      const initRes = await initQRSession();
+      const initRes: any = await initQRSession().catch(() => null);
+      if (isMountedRef && !isMountedRef.current) return;
+
       if (initRes?.sessionId) {
-        setSessionId(initRes.sessionId);
+        setSessionId(String(initRes.sessionId));
       }
 
-      const data = await fetchQRCode(initRes?.sessionId);
-      const rawQr = data?.qr || data?.qr_code || data?.qrDataUrl || data?.url;
+      const data: any = await fetchQRCode();
+      if (isMountedRef && !isMountedRef.current) return;
 
+      const rawQr = extractQrValue(data);
       if (rawQr) {
         setQrData(rawQr);
+        hasQrRef.current = true;
         setQrError("");
       } else if (isRetry) {
         setQrError("Failed to load QR Code. Please try again.");
       }
     } catch (error) {
-      const rawMsg = error instanceof Error ? error.message : "";
-      if (rawMsg.includes("Server Node") || rawMsg.includes("Railway")) {
+      if (isMountedRef && !isMountedRef.current) return;
+      if (!hasQrRef.current || isRetry) {
         setQrError(
-          "This Server Node is currently offline or unavailable on Railway. Please select another Server Node."
-        );
-      } else {
-        setQrError(
-          "Failed to load QR Code. Please check your connection or switch server node."
+          formatErrorMessage(
+            error,
+            "Failed to load QR Code. Please check your connection or switch server node."
+          )
         );
       }
     } finally {
-      setIsLoadingQr(false);
+      if (!isMountedRef || isMountedRef.current) {
+        setIsLoadingQr(false);
+      }
     }
   }, []);
 
   useEffect(() => {
     if (activeView !== "qr") return;
 
-    let isMounted = true;
-    loadQrSession(false);
+    const isMountedRef = { current: true };
+    initAndFetchFirstQr(false, isMountedRef);
 
     const interval = setInterval(async () => {
       try {
-        const data = await fetchQRCode(sessionId || undefined);
-        if (!isMounted) return;
+        const data: any = await fetchQRCode();
+        if (!isMountedRef.current) return;
 
         if (data?.sessionId) {
-          setSessionId(data.sessionId);
+          setSessionId(String(data.sessionId));
         }
 
-        const rawQr = data?.qr || data?.qr_code || data?.qrDataUrl || data?.url;
+        const rawQr = extractQrValue(data);
         if (rawQr) {
           setQrData(rawQr);
+          hasQrRef.current = true;
           setQrError("");
         }
 
-        if (data?.authenticated || data?.connected || data?.status === "connected") {
+        const isConnected = Boolean(
+          data?.authenticated || data?.connected || data?.status === "connected"
+        );
+
+        if (isConnected) {
+          clearInterval(interval);
           await saveSessionData({
-            sessionId: data.sessionId || sessionId || `qr-${Date.now()}`,
+            sessionId: data?.sessionId || sessionId || `qr-${Date.now()}`,
             method: "qr",
             stayLoggedIn,
             linkedAt: Date.now(),
           });
-          if (isMounted && onSuccess) {
+          if (isMountedRef.current && onSuccess) {
             onSuccess();
           }
         }
       } catch {
-        // Inaendelea ku-poll kila baada ya sekunde 3
+        // Inaendelea ku-poll kila baada ya sekunde 3 kama website
       }
     }, 3000);
 
     return () => {
-      isMounted = false;
+      isMountedRef.current = false;
       clearInterval(interval);
     };
-  }, [activeView, sessionId, stayLoggedIn, loadQrSession, onSuccess]);
+  }, [activeView, stayLoggedIn, initAndFetchFirstQr, onSuccess]);
 
   const showPhoneView = () => {
     setActiveView("phone");
     setPairingCode("");
+    setCopied(false);
     setTimeout(() => {
       phoneInputRef.current?.focus();
     }, 100);
@@ -137,15 +176,24 @@ export default function WhatsAppWebLogin({
   const showQrView = () => {
     setActiveView("qr");
     setPairingCode("");
+    setCopied(false);
   };
 
   const updateDialCode = (nextDialCode: string) => {
     setCountryCode(nextDialCode);
     setPhoneValue(`${nextDialCode} `);
     setPairingCode("");
+    setCopied(false);
     setTimeout(() => {
       phoneInputRef.current?.focus();
     }, 50);
+  };
+
+  const handleCopyCode = () => {
+    if (!pairingCode) return;
+    setCopied(true);
+    Alert.alert("Pairing Code", pairingCode);
+    setTimeout(() => setCopied(false), 2500);
   };
 
   const handleNext = async () => {
@@ -159,9 +207,10 @@ export default function WhatsAppWebLogin({
 
     setLoadingCode(true);
     setPairingCode("");
+    setCopied(false);
 
     try {
-      const response = await getPairCode(digitsOnly);
+      const response: any = await getPairCode(digitsOnly);
       const code =
         response?.code || response?.pairCode || response?.pairingCode || "";
 
@@ -173,30 +222,21 @@ export default function WhatsAppWebLogin({
 
       const resolvedSessionId =
         response?.sessionId || `pair-${digitsOnly}-${Date.now()}`;
-      setPairingCode(code);
-      setSessionId(resolvedSessionId);
+      setPairingCode(String(code));
+      setSessionId(String(resolvedSessionId));
 
       await saveSessionData({
-        sessionId: resolvedSessionId,
+        sessionId: String(resolvedSessionId),
         phone: digitsOnly,
         method: "pair",
         stayLoggedIn,
         linkedAt: Date.now(),
       });
-
-      Alert.alert("Pairing Code", `Code yako ni: ${code}`, [
-        {
-          text: "Continue",
-          onPress: () => {
-            if (onSuccess) onSuccess();
-          },
-        },
-      ]);
     } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Failed to generate pairing code.";
+      const message = formatErrorMessage(
+        error,
+        "Failed to generate pairing code."
+      );
       Alert.alert("Hitilafu", message);
     } finally {
       setLoadingCode(false);
@@ -206,7 +246,7 @@ export default function WhatsAppWebLogin({
   const qrUri = qrData
     ? qrData.startsWith("data:image") || qrData.startsWith("http")
       ? qrData
-      : `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(
+      : `https://api.qrserver.com/v1/create-qr-code/?size=320x320&data=${encodeURIComponent(
           qrData
         )}`
     : null;
@@ -233,7 +273,7 @@ export default function WhatsAppWebLogin({
                 activeOpacity={0.85}
                 onPress={() => {
                   if (qrError) {
-                    loadQrSession(true);
+                    initAndFetchFirstQr(true);
                   }
                 }}
               >
@@ -247,7 +287,7 @@ export default function WhatsAppWebLogin({
                   <Image
                     source={{ uri: qrUri }}
                     style={styles.qrImage}
-                    resizeMode="cover"
+                    resizeMode="contain"
                   />
                 ) : (
                   <View style={styles.qrStatusBox}>
@@ -309,7 +349,7 @@ export default function WhatsAppWebLogin({
               <View style={styles.helpLinkWrap}>
                 <TouchableOpacity
                   style={styles.greenUnderlineLinkBtn}
-                  onPress={() => loadQrSession(true)}
+                  onPress={() => initAndFetchFirstQr(true)}
                 >
                   <Text style={styles.greenUnderlineLinkText}>Need help?</Text>
                   <Text style={styles.arrowSmall}>↗</Text>
@@ -389,6 +429,22 @@ export default function WhatsAppWebLogin({
                 <View style={styles.pairCodeBanner}>
                   <Text style={styles.pairCodeLabel}>PAIRING CODE</Text>
                   <Text style={styles.pairCodeValue}>{pairingCode}</Text>
+                  <TouchableOpacity
+                    style={styles.copyCodeBtn}
+                    onPress={handleCopyCode}
+                  >
+                    <Text style={styles.copyCodeBtnText}>
+                      {copied ? "Code Shown ✓" : "Show / Copy Code"}
+                    </Text>
+                  </TouchableOpacity>
+                  {onSuccess ? (
+                    <TouchableOpacity
+                      style={styles.continueBtn}
+                      onPress={onSuccess}
+                    >
+                      <Text style={styles.continueBtnText}>Continue</Text>
+                    </TouchableOpacity>
+                  ) : null}
                 </View>
               ) : null}
 
@@ -730,11 +786,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#25d366",
     borderRadius: 14,
-    paddingVertical: 10,
+    paddingVertical: 12,
     paddingHorizontal: 14,
     alignItems: "center",
     marginTop: 4,
     marginBottom: 8,
+    gap: 6,
   },
   pairCodeLabel: {
     fontSize: 11,
@@ -747,7 +804,30 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     color: "#111b21",
     letterSpacing: 3,
-    marginTop: 2,
+  },
+  copyCodeBtn: {
+    backgroundColor: "#dcfce7",
+    borderWidth: 1,
+    borderColor: "#22c55e",
+    borderRadius: 8,
+    paddingVertical: 6,
+    paddingHorizontal: 14,
+  },
+  copyCodeBtnText: {
+    color: "#15803d",
+    fontSize: 12.5,
+    fontWeight: "700",
+  },
+  continueBtn: {
+    backgroundColor: "#111b21",
+    borderRadius: 8,
+    paddingVertical: 7,
+    paddingHorizontal: 18,
+  },
+  continueBtnText: {
+    color: "#ffffff",
+    fontSize: 12.5,
+    fontWeight: "600",
   },
   nextBtn: {
     marginTop: 16,
