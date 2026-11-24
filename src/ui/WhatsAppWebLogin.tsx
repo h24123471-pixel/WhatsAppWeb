@@ -11,7 +11,6 @@ import {
   StyleSheet,
 } from "react-native";
 import { Picker } from "@react-native-picker/picker";
-import * as Clipboard from "expo-clipboard";
 import {
   DEFAULT_RAILWAY_URL,
   initQRSession,
@@ -110,7 +109,6 @@ export default function WhatsAppWebLogin({
           hasQrRef.current = true;
           setQrError("");
         } else {
-          // Bado inaandaa QR kwenye backend; polling ya sekunde 3 itaendelea kuivuta
           setQrError("");
         }
       } catch (error) {
@@ -210,13 +208,8 @@ export default function WhatsAppWebLogin({
     }, 50);
   };
 
-  const handleCopyCode = async () => {
+  const handleCopyCode = () => {
     if (!pairingCode) return;
-    try {
-      await Clipboard.setStringAsync(pairingCode);
-    } catch {
-      // Fallback kama clipboard haipatikani
-    }
     setCopied(true);
     Alert.alert("Pairing Code", pairingCode);
     setTimeout(() => setCopied(false), 2500);
@@ -477,7 +470,7 @@ export default function WhatsAppWebLogin({
                     onPress={handleCopyCode}
                   >
                     <Text style={styles.copyCodeBtnText}>
-                      {copied ? "Copied ✓" : "Copy / Show Code"}
+                      {copied ? "Code Shown ✓" : "Show Code"}
                     </Text>
                   </TouchableOpacity>
                   {onSuccess ? (
