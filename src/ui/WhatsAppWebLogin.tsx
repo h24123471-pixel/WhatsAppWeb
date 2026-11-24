@@ -11,21 +11,27 @@ import {
   StyleSheet,
 } from "react-native";
 import { Picker } from "@react-native-picker/picker";
+import * as Clipboard from "expo-clipboard";
 import {
+  DEFAULT_RAILWAY_URL,
   initQRSession,
   fetchQRCode,
   getPairCode,
+  PairCodeResponse,
+  QrResponse,
 } from "../services/api";
 import { saveSessionData } from "../services/sessionStorage";
 
 type AuthView = "qr" | "phone";
 
 interface WhatsAppWebLoginProps {
+  activeServerUrl?: string;
   onSuccess?: () => void;
   onBack?: () => void;
 }
 
 export default function WhatsAppWebLogin({
+  activeServerUrl = DEFAULT_RAILWAY_URL,
   onSuccess,
 }: WhatsAppWebLoginProps) {
   const [activeView, setActiveView] = useState<AuthView>("qr");
@@ -46,12 +52,17 @@ export default function WhatsAppWebLogin({
 
   const phoneInputRef = useRef<TextInput>(null);
   const hasQrRef = useRef<boolean>(false);
+  const sessionIdRef = useRef<string>("");
 
   useEffect(() => {
     hasQrRef.current = Boolean(qrData);
   }, [qrData]);
 
-  const extractQrValue = (data: any): string => {
+  useEffect(() => {
+    sessionIdRef.current = sessionId;
+  }, [sessionId]);
+
+  const extractQrValue = (data: QrResponse | null | undefined): string => {
     return (
       data?.qr ||
       data?.qr_code ||
@@ -71,49 +82,55 @@ export default function WhatsAppWebLogin({
     return rawMsg || fallback;
   };
 
-  const initAndFetchFirstQr = useCallback(async (isRetry = false, isMountedRef?: { current: boolean }) => {
-    setIsLoadingQr(true);
-    setQrError("");
-    if (isRetry) {
-      setQrData("");
-      hasQrRef.current = false;
-    }
-
-    try {
-      const initRes: any = await initQRSession().catch(() => null);
-      if (isMountedRef && !isMountedRef.current) return;
-
-      if (initRes?.sessionId) {
-        setSessionId(String(initRes.sessionId));
+  const initAndFetchFirstQr = useCallback(
+    async (isRetry = false, isMountedRef?: { current: boolean }) => {
+      setIsLoadingQr(true);
+      setQrError("");
+      if (isRetry) {
+        setQrData("");
+        hasQrRef.current = false;
       }
 
-      const data: any = await fetchQRCode();
-      if (isMountedRef && !isMountedRef.current) return;
+      try {
+        const initRes = await initQRSession(activeServerUrl).catch(() => null);
+        if (isMountedRef && !isMountedRef.current) return;
 
-      const rawQr = extractQrValue(data);
-      if (rawQr) {
-        setQrData(rawQr);
-        hasQrRef.current = true;
-        setQrError("");
-      } else if (isRetry) {
-        setQrError("Failed to load QR Code. Please try again.");
+        if (initRes?.sessionId) {
+          const nextSid = String(initRes.sessionId);
+          setSessionId(nextSid);
+          sessionIdRef.current = nextSid;
+        }
+
+        const data = await fetchQRCode(activeServerUrl);
+        if (isMountedRef && !isMountedRef.current) return;
+
+        const rawQr = extractQrValue(data);
+        if (rawQr) {
+          setQrData(rawQr);
+          hasQrRef.current = true;
+          setQrError("");
+        } else {
+          // Bado inaandaa QR kwenye backend; polling ya sekunde 3 itaendelea kuivuta
+          setQrError("");
+        }
+      } catch (error) {
+        if (isMountedRef && !isMountedRef.current) return;
+        if (!hasQrRef.current || isRetry) {
+          setQrError(
+            formatErrorMessage(
+              error,
+              "Failed to load QR Code. Please check your connection or switch server node."
+            )
+          );
+        }
+      } finally {
+        if (!isMountedRef || isMountedRef.current) {
+          setIsLoadingQr(false);
+        }
       }
-    } catch (error) {
-      if (isMountedRef && !isMountedRef.current) return;
-      if (!hasQrRef.current || isRetry) {
-        setQrError(
-          formatErrorMessage(
-            error,
-            "Failed to load QR Code. Please check your connection or switch server node."
-          )
-        );
-      }
-    } finally {
-      if (!isMountedRef || isMountedRef.current) {
-        setIsLoadingQr(false);
-      }
-    }
-  }, []);
+    },
+    [activeServerUrl]
+  );
 
   useEffect(() => {
     if (activeView !== "qr") return;
@@ -123,11 +140,13 @@ export default function WhatsAppWebLogin({
 
     const interval = setInterval(async () => {
       try {
-        const data: any = await fetchQRCode();
+        const data = await fetchQRCode(activeServerUrl);
         if (!isMountedRef.current) return;
 
         if (data?.sessionId) {
-          setSessionId(String(data.sessionId));
+          const nextSid = String(data.sessionId);
+          setSessionId(nextSid);
+          sessionIdRef.current = nextSid;
         }
 
         const rawQr = extractQrValue(data);
@@ -135,6 +154,7 @@ export default function WhatsAppWebLogin({
           setQrData(rawQr);
           hasQrRef.current = true;
           setQrError("");
+          setIsLoadingQr(false);
         }
 
         const isConnected = Boolean(
@@ -144,7 +164,8 @@ export default function WhatsAppWebLogin({
         if (isConnected) {
           clearInterval(interval);
           await saveSessionData({
-            sessionId: data?.sessionId || sessionId || `qr-${Date.now()}`,
+            sessionId:
+              data?.sessionId || sessionIdRef.current || `qr-${Date.now()}`,
             method: "qr",
             stayLoggedIn,
             linkedAt: Date.now(),
@@ -162,7 +183,7 @@ export default function WhatsAppWebLogin({
       isMountedRef.current = false;
       clearInterval(interval);
     };
-  }, [activeView, stayLoggedIn, initAndFetchFirstQr, onSuccess]);
+  }, [activeView, activeServerUrl, stayLoggedIn, initAndFetchFirstQr, onSuccess]);
 
   const showPhoneView = () => {
     setActiveView("phone");
@@ -189,11 +210,32 @@ export default function WhatsAppWebLogin({
     }, 50);
   };
 
-  const handleCopyCode = () => {
+  const handleCopyCode = async () => {
     if (!pairingCode) return;
+    try {
+      await Clipboard.setStringAsync(pairingCode);
+    } catch {
+      // Fallback kama clipboard haipatikani
+    }
     setCopied(true);
     Alert.alert("Pairing Code", pairingCode);
     setTimeout(() => setCopied(false), 2500);
+  };
+
+  const requestPairWithRetry = async (
+    digitsOnly: string
+  ): Promise<PairCodeResponse> => {
+    try {
+      return await getPairCode(digitsOnly, activeServerUrl);
+    } catch (firstError) {
+      const msg =
+        firstError instanceof Error ? firstError.message.toLowerCase() : "";
+      if (msg.includes("websocket disconnected") || msg.includes("info query")) {
+        await new Promise((resolve) => setTimeout(resolve, 1200));
+        return await getPairCode(digitsOnly, activeServerUrl);
+      }
+      throw firstError;
+    }
   };
 
   const handleNext = async () => {
@@ -210,7 +252,7 @@ export default function WhatsAppWebLogin({
     setCopied(false);
 
     try {
-      const response: any = await getPairCode(digitsOnly);
+      const response = await requestPairWithRetry(digitsOnly);
       const code =
         response?.code || response?.pairCode || response?.pairingCode || "";
 
@@ -224,6 +266,7 @@ export default function WhatsAppWebLogin({
         response?.sessionId || `pair-${digitsOnly}-${Date.now()}`;
       setPairingCode(String(code));
       setSessionId(String(resolvedSessionId));
+      sessionIdRef.current = String(resolvedSessionId);
 
       await saveSessionData({
         sessionId: String(resolvedSessionId),
@@ -434,7 +477,7 @@ export default function WhatsAppWebLogin({
                     onPress={handleCopyCode}
                   >
                     <Text style={styles.copyCodeBtnText}>
-                      {copied ? "Code Shown ✓" : "Show / Copy Code"}
+                      {copied ? "Copied ✓" : "Copy / Show Code"}
                     </Text>
                   </TouchableOpacity>
                   {onSuccess ? (
