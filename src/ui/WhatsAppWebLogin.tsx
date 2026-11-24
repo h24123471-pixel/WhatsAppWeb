@@ -21,6 +21,21 @@ import {
 } from "../services/api";
 import { saveSessionData } from "../services/sessionStorage";
 
+let QRCodeSvg: React.ComponentType<{
+  value: string;
+  size?: number;
+  backgroundColor?: string;
+  color?: string;
+}> | null = null;
+
+try {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const qrMod = require("react-native-qrcode-svg");
+  QRCodeSvg = qrMod?.default || qrMod;
+} catch {
+  QRCodeSvg = null;
+}
+
 type AuthView = "qr" | "phone";
 
 interface WhatsAppWebLoginProps {
@@ -108,8 +123,15 @@ export default function WhatsAppWebLogin({
           setQrData(rawQr);
           hasQrRef.current = true;
           setQrError("");
+          if (!isMountedRef || isMountedRef.current) {
+            setIsLoadingQr(false);
+          }
         } else {
+          // Bado haipatikani; acha loading iendelee mpaka polling ya sekunde 3 ipate QR
           setQrError("");
+          if (!isMountedRef || isMountedRef.current) {
+            setIsLoadingQr(true);
+          }
         }
       } catch (error) {
         if (isMountedRef && !isMountedRef.current) return;
@@ -121,7 +143,6 @@ export default function WhatsAppWebLogin({
             )
           );
         }
-      } finally {
         if (!isMountedRef || isMountedRef.current) {
           setIsLoadingQr(false);
         }
@@ -279,13 +300,20 @@ export default function WhatsAppWebLogin({
     }
   };
 
-  const qrUri = qrData
-    ? qrData.startsWith("data:image") || qrData.startsWith("http")
-      ? qrData
-      : `https://api.qrserver.com/v1/create-qr-code/?size=320x320&data=${encodeURIComponent(
+  const isDirectImageUri =
+    Boolean(qrData) &&
+    (qrData.startsWith("data:image") || qrData.startsWith("http"));
+
+  const fallbackQrUri =
+    qrData && !isDirectImageUri && !QRCodeSvg
+      ? `https://api.qrserver.com/v1/create-qr-code/?size=320x320&data=${encodeURIComponent(
           qrData
         )}`
-    : null;
+      : null;
+
+  const hasRenderableQr =
+    Boolean(qrData) &&
+    (isDirectImageUri || Boolean(QRCodeSvg) || Boolean(fallbackQrUri));
 
   return (
     <ScrollView
@@ -319,12 +347,41 @@ export default function WhatsAppWebLogin({
                     <Text style={styles.qrErrorText}>{qrError}</Text>
                     <Text style={styles.qrRetryHint}>Tap to retry</Text>
                   </View>
-                ) : qrUri ? (
-                  <Image
-                    source={{ uri: qrUri }}
-                    style={styles.qrImage}
-                    resizeMode="contain"
-                  />
+                ) : hasRenderableQr ? (
+                  isDirectImageUri ? (
+                    <Image
+                      source={{ uri: qrData }}
+                      style={styles.qrImage}
+                      resizeMode="contain"
+                      onError={() => {
+                        setQrData("");
+                        hasQrRef.current = false;
+                        setQrError(
+                          "Failed to load QR image. Tap to retry."
+                        );
+                      }}
+                    />
+                  ) : QRCodeSvg ? (
+                    <QRCodeSvg
+                      value={qrData}
+                      size={196}
+                      backgroundColor="#ffffff"
+                      color="#111b21"
+                    />
+                  ) : fallbackQrUri ? (
+                    <Image
+                      source={{ uri: fallbackQrUri }}
+                      style={styles.qrImage}
+                      resizeMode="contain"
+                      onError={() => {
+                        setQrData("");
+                        hasQrRef.current = false;
+                        setQrError(
+                          "Failed to render QR code. Tap to retry."
+                        );
+                      }}
+                    />
+                  ) : null
                 ) : (
                   <View style={styles.qrStatusBox}>
                     <ActivityIndicator size="large" color="#25d366" />
@@ -336,7 +393,7 @@ export default function WhatsAppWebLogin({
                   </View>
                 )}
 
-                {!qrError && qrUri ? (
+                {!qrError && hasRenderableQr ? (
                   <View style={styles.qrCenterBadge}>
                     <Text style={styles.qrCenterIconText}>WA</Text>
                   </View>
