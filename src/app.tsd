@@ -1,5 +1,0 @@
-import { DasiPage } from './page/dasi/DasiPage'
-
-export function AppView() {
-  return <DasiPage />
-}
