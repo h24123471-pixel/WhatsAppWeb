@@ -1,0 +1,30 @@
+{
+  "appName": "WhatsAppWeb",
+  "packageName": "com.whatsappweb.app",
+  "versionName": "1.0.0",
+  "versionCode": 1,
+  "permissions": [
+    "INTERNET",
+    "ACCESS_NETWORK_STATE",
+    "ACCESS_WIFI_STATE",
+    "CHANGE_WIFI_STATE",
+    "WAKE_LOCK",
+    "VIBRATE",
+    "CAMERA",
+    "RECORD_AUDIO",
+    "MODIFY_AUDIO_SETTINGS",
+    "BLUETOOTH",
+    "BLUETOOTH_CONNECT",
+    "READ_CONTACTS",
+    "WRITE_CONTACTS",
+    "POST_NOTIFICATIONS",
+    "RECEIVE_BOOT_COMPLETED",
+    "FOREGROUND_SERVICE",
+    "READ_EXTERNAL_STORAGE",
+    "WRITE_EXTERNAL_STORAGE",
+    "ACCESS_MEDIA_LOCATION",
+    "READ_MEDIA_IMAGES",
+    "READ_MEDIA_VIDEO",
+    "READ_MEDIA_AUDIO"
+  ]
+}
