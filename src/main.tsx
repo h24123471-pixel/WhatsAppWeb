@@ -1,5 +1,10 @@
+import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { AppView } from './app'
 
 export function Main() {
-  return <AppView />
+  return (
+    <SafeAreaProvider>
+      <AppView />
+    </SafeAreaProvider>
+  )
 }
