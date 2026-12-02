@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { TZDate } from '@date-fns/tz'
-import type { ScheduleFields } from '@/api/send'
+import type { ScheduleFields } from '../../api/send'
 
 export function browserTimezone() {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
