@@ -1,21 +1,31 @@
-import { useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  ActivityIndicator,
+  Image,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { BadgeCheck, Loader2, Radio, Send } from 'lucide-react'
-import { getChatMessages, listChats, type ChatInfo, type MessageInfo } from '@/api/chat'
-import type { NewsletterMetadata } from '@/api/newsletter'
-import { sendText } from '@/api/send'
-import { getUserAvatar } from '@/api/user'
-import { chatListQueryKey, chatMessagesQueryKey } from '@/features/chat/device-scope'
-import { chatDisplayName, senderDisplayName } from '@/features/chat/display-name'
-import { FormattedText } from '@/features/chat/formatted-text'
-import { MessageMedia } from '@/features/chat/message-media'
-import { ChatControls } from '@/features/chat/chat-controls'
-import { channelName, useFollowedNewsletters } from '@/features/newsletter/channel'
-import { useActionMutation } from '@/hooks/use-action-mutation'
-import { isZeroTime } from '@/lib/format'
-import { connectionPlaceholder, trackedQueryFn } from '@/lib/private-query'
-import { cn } from '@/lib/utils'
-import { useConnection } from '@/stores/connection'
+import { getChatMessages, listChats, type ChatInfo, type MessageInfo } from '../../api/chat'
+import type { NewsletterMetadata } from '../../api/newsletter'
+import { sendText } from '../../api/send'
+import { getUserAvatar } from '../../api/user'
+import { ChatControls } from '../../features/chat/chat-controls'
+import { chatListQueryKey, chatMessagesQueryKey } from '../../features/chat/device-scope'
+import { chatDisplayName, senderDisplayName } from '../../features/chat/display-name'
+import { FormattedText } from '../../features/chat/formatted-text'
+import { MessageMedia } from '../../features/chat/message-media'
+import { channelName, useFollowedNewsletters } from '../../features/newsletter/channel'
+import { useActionMutation } from '../../hooks/use-action-mutation'
+import { isZeroTime } from '../../lib/format'
+import { connectionPlaceholder, trackedQueryFn } from '../../lib/private-query'
+import { useConnection } from '../../stores/connection'
 
 const MESSAGE_PAGE_SIZE = 30
 const FULL_LIST_FILTERS = { search: '', hasMedia: false, offset: 0 }
@@ -105,12 +115,14 @@ export function NewsletterAvatar({
   chat,
   meta,
   deviceId,
-  className,
+  size = 40,
+  style,
 }: {
   chat: ChatInfo
   meta?: NewsletterMetadata
   deviceId: string
-  className?: string
+  size?: number
+  style?: StyleProp<ViewStyle>
 }) {
   const connectionId = useConnection((state) => state.connectionId)
   const title = resolveNewsletterTitle(chat, meta)
@@ -130,18 +142,19 @@ export function NewsletterAvatar({
   const avatarUrl = avatarQuery.data?.url
 
   return (
-    <span
-      className={cn(
-        'wa-avatar overflow-hidden bg-[#193827] text-[#25d366]',
-        className,
-      )}
+    <View
+      style={[
+        styles.avatarCircle,
+        { width: size, height: size, borderRadius: size / 2 },
+        style,
+      ]}
     >
       {avatarUrl ? (
-        <img src={avatarUrl} alt={title} className="h-full w-full object-cover" />
+        <Image source={{ uri: avatarUrl }} style={styles.avatarImage} resizeMode="cover" />
       ) : (
-        <Radio className="size-4" />
+        <Text style={[styles.avatarGlyph, { fontSize: Math.max(12, size * 0.42) }]}>📡</Text>
       )}
-    </span>
+    </View>
   )
 }
 
@@ -156,7 +169,7 @@ export function ChannelDetailPane({
 }) {
   const queryClient = useQueryClient()
   const connectionId = useConnection((state) => state.connectionId)
-  const containerRef = useRef<HTMLDivElement>(null)
+  const scrollRef = useRef<ScrollView>(null)
   const [draft, setDraft] = useState('')
 
   const query = useQuery({
@@ -178,11 +191,11 @@ export function ChannelDetailPane({
   const isVerified = meta?.thread_metadata?.verification === 'verified'
   const followersLabel = resolveNewsletterFollowersLabel(meta)
 
-  useLayoutEffect(() => {
-    if (containerRef.current) {
-      containerRef.current.scrollTop = containerRef.current.scrollHeight
-    }
-  }, [chat.jid, messages])
+  useEffect(() => {
+    requestAnimationFrame(() => {
+      scrollRef.current?.scrollToEnd({ animated: false })
+    })
+  }, [chat.jid, messages.length])
 
   const sendMutation = useActionMutation(
     (message: string) => sendText({ phone: chat.jid, message }),
@@ -195,89 +208,116 @@ export function ChannelDetailPane({
     },
   )
 
-  const onSend = (e: FormEvent) => {
-    e.preventDefault()
+  const onSend = () => {
     const trimmed = draft.trim()
     if (!trimmed || sendMutation.isPending) return
     sendMutation.mutate(trimmed)
   }
 
   return (
-    <div className="wa-conversation-view">
-      <div className="wa-conv-header">
-        <div className="wa-conv-user">
-          <NewsletterAvatar
-            chat={resolvedChat}
-            meta={meta}
-            deviceId={deviceId}
-            className="h-8 w-8 text-sm"
-          />
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <div className="wa-conv-name">{title}</div>
-              {isVerified && <BadgeCheck className="size-4 shrink-0 text-[#25d366]" />}
-            </div>
-            {followersLabel && (
-              <div className="truncate text-[11px] leading-tight text-[#9aa0a6]">
+    <View style={styles.detailRoot}>
+      <View style={styles.detailHeader}>
+        <View style={styles.detailHeaderLeft}>
+          <NewsletterAvatar chat={resolvedChat} meta={meta} deviceId={deviceId} size={34} />
+          <View style={styles.detailTitleCol}>
+            <View style={styles.detailTitleRow}>
+              <Text style={styles.detailTitle} numberOfLines={1}>
+                {title}
+              </Text>
+              {isVerified ? <Text style={styles.verifiedBadge}>✓</Text> : null}
+            </View>
+            {followersLabel ? (
+              <Text style={styles.followersText} numberOfLines={1}>
                 {followersLabel}
-              </div>
-            )}
-          </div>
-        </div>
+              </Text>
+            ) : null}
+          </View>
+        </View>
         <ChatControls chat={resolvedChat} />
-      </div>
+      </View>
 
-      <div className="wa-right-card">
-        <div ref={containerRef} className="wa-messages-container">
+      <View style={styles.threadCard}>
+        <ScrollView
+          ref={scrollRef}
+          style={styles.messagesScroll}
+          contentContainerStyle={styles.messagesContent}
+          keyboardShouldPersistTaps="handled"
+        >
           {query.isLoading ? (
-            <div className="flex justify-center p-6">
-              <Loader2 className="size-5 animate-spin text-[#25d366]" />
-            </div>
+            <View style={styles.centerPad}>
+              <ActivityIndicator size="small" color="#25d366" />
+            </View>
           ) : messages.length === 0 ? (
-            <p className="p-6 text-center text-sm text-[#9aa0a6]">No channel updates found.</p>
+            <Text style={styles.emptyDetailText}>No channel updates found.</Text>
           ) : (
-            messages.map((msg) => (
-              <div key={msg.id} className={cn('wa-msg-row', msg.is_from_me ? 'outgoing' : 'incoming')}>
-                <div className="wa-bubble">
-                  {!msg.is_from_me && (
-                    <p className="mb-0.5 font-mono text-[11px] text-[#9aa0a6]">
-                      {senderDisplayName(msg)}
-                    </p>
-                  )}
-                  {msg.content && <FormattedText text={msg.content} />}
-                  {msg.media_type && <MessageMedia message={msg} deviceId={deviceId} />}
-                </div>
-                <span className="wa-msg-meta">{formatChannelMessageMetaTime(msg.timestamp)}</span>
-              </div>
-            ))
+            messages.map((msg) => {
+              const outgoing = Boolean(msg.is_from_me)
+              return (
+                <View
+                  key={msg.id}
+                  style={[
+                    styles.msgRow,
+                    outgoing ? styles.msgRowOutgoing : styles.msgRowIncoming,
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.bubble,
+                      outgoing ? styles.bubbleOutgoing : styles.bubbleIncoming,
+                    ]}
+                  >
+                    {!outgoing ? (
+                      <Text style={styles.senderName} numberOfLines={1}>
+                        {senderDisplayName(msg)}
+                      </Text>
+                    ) : null}
+                    {msg.content ? <FormattedText text={msg.content} /> : null}
+                    {msg.media_type ? <MessageMedia message={msg} deviceId={deviceId} /> : null}
+                  </View>
+                  <Text style={styles.msgMeta}>{formatChannelMessageMetaTime(msg.timestamp)}</Text>
+                </View>
+              )
+            })
           )}
-        </div>
+        </ScrollView>
 
-        <form className="wa-composer-wrap" onSubmit={onSend}>
-          <div className="wa-composer-row">
-            <div className="wa-input-pill">
-              <input
-                type="text"
-                placeholder="Post to channel..."
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={sendMutation.isPending || !draft.trim()}
-              className={cn('wa-send-btn', draft.trim().length > 0 && 'ready-send')}
-            >
-              {sendMutation.isPending ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                <Send className="size-4" />
-              )}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        <View style={styles.composerWrap}>
+          <TextInput
+            style={styles.composerInput}
+            placeholder="Post to channel..."
+            placeholderTextColor="#8696a0"
+            value={draft}
+            onChangeText={setDraft}
+            returnKeyType="send"
+            onSubmitEditing={onSend}
+          />
+          <TouchableOpacity
+            style={[
+              styles.sendBtn,
+              draft.trim().length > 0 && !sendMutation.isPending && styles.sendBtnReady,
+            ]}
+            disabled={sendMutation.isPending || !draft.trim()}
+            onPress={onSend}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel="Post to channel"
+          >
+            {sendMutation.isPending ? (
+              <ActivityIndicator size="small" color="#0b141a" />
+            ) : (
+              <Text
+                style={[
+                  styles.sendGlyph,
+                  draft.trim().length > 0 && styles.sendGlyphReady,
+                ]}
+              >
+                ➤
+              </Text>
+            )}
+          </TouchableOpacity>
+        </View>
+      </View>
+    </View>
   )
 }
 
@@ -341,14 +381,15 @@ export function NewsletterChannelSection({
   }, [allItems, newsletterMetaByJid])
 
   return (
-    <div>
-      <div className="wa-section-label">Channels</div>
+    <View style={styles.sectionRoot}>
+      <Text style={styles.sectionLabel}>Channels</Text>
+
       {query.isLoading || newslettersQuery.isLoading ? (
-        <div className="flex justify-center p-4">
-          <Loader2 className="size-5 animate-spin text-[#25d366]" />
-        </div>
+        <View style={styles.loadingRow}>
+          <ActivityIndicator size="small" color="#25d366" />
+        </View>
       ) : channelChats.length === 0 ? (
-        <p className="px-3 py-2 text-xs text-[#9aa0a6]">No channels yet.</p>
+        <Text style={styles.emptyListText}>No channels yet.</Text>
       ) : (
         channelChats.map((chat) => {
           const meta = newsletterMetaByJid.get(chat.jid.toLowerCase())
@@ -358,31 +399,275 @@ export function NewsletterChannelSection({
           const isSelected = selectedJid === chat.jid
 
           return (
-            <button
+            <TouchableOpacity
               key={chat.jid}
-              type="button"
-              onClick={() => onSelectChannel(chat, meta)}
-              className={cn('wa-chat-item', isSelected && 'active')}
+              style={[styles.channelItem, isSelected && styles.channelItemActive]}
+              onPress={() => onSelectChannel(chat, meta)}
+              activeOpacity={0.75}
             >
-              <NewsletterAvatar chat={chat} meta={meta} deviceId={deviceId} />
-              <span className="wa-chat-info">
-                <span className="wa-chat-top">
-                  <span className="flex min-w-0 items-center gap-1">
-                    <span className="wa-chat-name">{title}</span>
-                    {isVerified && (
-                      <BadgeCheck className="size-3.5 shrink-0 text-[#25d366]" />
-                    )}
-                  </span>
-                  <span className="wa-chat-time">
+              <NewsletterAvatar chat={chat} meta={meta} deviceId={deviceId} size={42} />
+
+              <View style={styles.channelInfo}>
+                <View style={styles.channelTopRow}>
+                  <View style={styles.channelTitleWrap}>
+                    <Text style={styles.channelName} numberOfLines={1}>
+                      {title}
+                    </Text>
+                    {isVerified ? <Text style={styles.verifiedSmall}>✓</Text> : null}
+                  </View>
+                  <Text style={styles.channelTime}>
                     {formatChannelRelativeTime(chat.last_message_time)}
-                  </span>
-                </span>
-                <span className="wa-chat-preview">{subtitle}</span>
-              </span>
-            </button>
+                  </Text>
+                </View>
+
+                <Text style={styles.channelPreview} numberOfLines={1}>
+                  {subtitle}
+                </Text>
+              </View>
+            </TouchableOpacity>
           )
         })
       )}
-    </div>
+    </View>
   )
 }
+
+const styles = StyleSheet.create({
+  sectionRoot: {
+    flexDirection: 'column',
+    gap: 4,
+  },
+  sectionLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    color: '#8696a0',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  loadingRow: {
+    padding: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyListText: {
+    fontSize: 12,
+    color: '#8696a0',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  channelItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  channelItemActive: {
+    backgroundColor: '#202c33',
+  },
+  channelInfo: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  channelTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  channelTitleWrap: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    minWidth: 0,
+  },
+  channelName: {
+    flexShrink: 1,
+    fontSize: 14.5,
+    fontWeight: '500',
+    color: '#e9edef',
+  },
+  verifiedSmall: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#25d366',
+  },
+  channelTime: {
+    fontSize: 11.5,
+    color: '#8696a0',
+  },
+  channelPreview: {
+    fontSize: 12.5,
+    color: '#8696a0',
+  },
+  avatarCircle: {
+    backgroundColor: '#193827',
+    borderWidth: 1,
+    borderColor: 'rgba(37, 211, 102, 0.35)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  avatarImage: {
+    width: '100%',
+    height: '100%',
+  },
+  avatarGlyph: {
+    color: '#25d366',
+  },
+  detailRoot: {
+    flex: 1,
+    backgroundColor: '#0b141a',
+    gap: 10,
+  },
+  detailHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#111b21',
+    borderWidth: 1,
+    borderColor: '#222e35',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 8,
+  },
+  detailHeaderLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minWidth: 0,
+  },
+  detailTitleCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 1,
+  },
+  detailTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  detailTitle: {
+    flexShrink: 1,
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#e9edef',
+  },
+  verifiedBadge: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#25d366',
+  },
+  followersText: {
+    fontSize: 11.5,
+    color: '#8696a0',
+  },
+  threadCard: {
+    flex: 1,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#222e35',
+    backgroundColor: '#111b21',
+    overflow: 'hidden',
+  },
+  messagesScroll: {
+    flex: 1,
+    backgroundColor: '#0b141a',
+  },
+  messagesContent: {
+    padding: 12,
+    gap: 10,
+  },
+  centerPad: {
+    padding: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyDetailText: {
+    padding: 24,
+    textAlign: 'center',
+    fontSize: 13.5,
+    color: '#8696a0',
+  },
+  msgRow: {
+    maxWidth: '84%',
+    gap: 3,
+  },
+  msgRowIncoming: {
+    alignSelf: 'flex-start',
+    alignItems: 'flex-start',
+  },
+  msgRowOutgoing: {
+    alignSelf: 'flex-end',
+    alignItems: 'flex-end',
+  },
+  bubble: {
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    gap: 4,
+  },
+  bubbleIncoming: {
+    backgroundColor: '#202c33',
+    borderWidth: 1,
+    borderColor: '#2a3942',
+  },
+  bubbleOutgoing: {
+    backgroundColor: '#005c4b',
+  },
+  senderName: {
+    fontSize: 11,
+    fontFamily: 'monospace',
+    color: '#8696a0',
+    marginBottom: 2,
+  },
+  msgMeta: {
+    fontSize: 10.5,
+    color: '#8696a0',
+    paddingHorizontal: 2,
+  },
+  composerWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#111b21',
+    borderTopWidth: 1,
+    borderTopColor: '#222e35',
+    padding: 10,
+  },
+  composerInput: {
+    flex: 1,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#202c33',
+    paddingHorizontal: 14,
+    fontSize: 14,
+    color: '#e9edef',
+  },
+  sendBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#2a3942',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sendBtnReady: {
+    backgroundColor: '#25d366',
+  },
+  sendGlyph: {
+    fontSize: 15,
+    color: '#8696a0',
+  },
+  sendGlyphReady: {
+    color: '#0b141a',
+    fontWeight: '700',
+  },
+})
