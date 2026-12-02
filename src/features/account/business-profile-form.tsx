@@ -1,9 +1,13 @@
-import { type FormEvent } from 'react'
-import { Loader2 } from 'lucide-react'
-import { getBusinessProfile, type BusinessProfileResponse } from '@/api/user'
-import { Button } from '@/components/ui/button'
-import { useActionMutation } from '@/hooks/use-action-mutation'
-import { useRecipientJid } from '@/stores/recipient'
+import {
+  ActivityIndicator,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native'
+import { getBusinessProfile, type BusinessProfileResponse } from '../../api/user'
+import { useActionMutation } from '../../hooks/use-action-mutation'
+import { useRecipientJid } from '../../stores/recipient'
 
 export function BusinessProfileForm() {
   const jid = useRecipientJid()
@@ -11,61 +15,142 @@ export function BusinessProfileForm() {
     successMessage: 'Business profile fetched',
   })
 
-  const onSubmit = (event: FormEvent) => {
-    event.preventDefault()
+  const onSubmit = () => {
+    if (!jid || mutation.isPending) return
     mutation.mutate(jid)
   }
 
+  const isDisabled = mutation.isPending || !jid
+
   return (
-    <form className="flex flex-col gap-4" onSubmit={onSubmit}>
-      <p className="text-muted-foreground text-sm">
+    <View style={styles.container}>
+      <Text style={styles.hint}>
         Works only with WhatsApp Business accounts that have a public profile.
-      </p>
-      <Button type="submit" disabled={mutation.isPending || !jid} className="self-start">
-        {mutation.isPending && <Loader2 className="size-4 animate-spin" />}
-        Get business profile
-      </Button>
-      {mutation.data && <BusinessProfileResult data={mutation.data} />}
-    </form>
+      </Text>
+
+      <TouchableOpacity
+        style={[styles.button, isDisabled && styles.buttonDisabled]}
+        onPress={onSubmit}
+        disabled={isDisabled}
+        activeOpacity={0.8}
+      >
+        {mutation.isPending && <ActivityIndicator size="small" color="#0b141a" />}
+        <Text style={styles.buttonText}>Get business profile</Text>
+      </TouchableOpacity>
+
+      {mutation.data ? <BusinessProfileResult data={mutation.data} /> : null}
+    </View>
   )
 }
 
 function BusinessProfileResult({ data }: { data: BusinessProfileResponse }) {
   return (
-    <div className="flex flex-col gap-2 rounded-md border p-3 text-sm">
+    <View style={styles.resultCard}>
       <Row label="JID" value={data.jid} />
-      {data.email && <Row label="Email" value={data.email} />}
-      {data.address && <Row label="Address" value={data.address} />}
-      {data.business_hours_timezone && (
+      {data.email ? <Row label="Email" value={data.email} /> : null}
+      {data.address ? <Row label="Address" value={data.address} /> : null}
+      {data.business_hours_timezone ? (
         <Row label="Timezone" value={data.business_hours_timezone} />
-      )}
-      {data.categories && data.categories.length > 0 && (
-        <div className="flex flex-col gap-1">
-          <span className="text-muted-foreground">Categories</span>
-          <span className="font-mono">{data.categories.map((c) => c.name).join(', ')}</span>
-        </div>
-      )}
-      {data.business_hours && data.business_hours.length > 0 && (
-        <div className="flex flex-col gap-1">
-          <span className="text-muted-foreground">Business hours</span>
-          <ul className="font-mono">
+      ) : null}
+
+      {data.categories && data.categories.length > 0 ? (
+        <View style={styles.section}>
+          <Text style={styles.muted}>Categories</Text>
+          <Text style={styles.mono}>{data.categories.map((c) => c.name).join(', ')}</Text>
+        </View>
+      ) : null}
+
+      {data.business_hours && data.business_hours.length > 0 ? (
+        <View style={styles.section}>
+          <Text style={styles.muted}>Business hours</Text>
+          <View style={styles.hoursList}>
             {data.business_hours.map((h) => (
-              <li key={h.day_of_week}>
+              <Text key={h.day_of_week} style={styles.mono}>
                 {h.day_of_week}: {h.open_time || '—'} - {h.close_time || '—'} ({h.mode})
-              </li>
+              </Text>
             ))}
-          </ul>
-        </div>
-      )}
-    </div>
+          </View>
+        </View>
+      ) : null}
+    </View>
   )
 }
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex justify-between gap-4">
-      <span className="text-muted-foreground">{label}</span>
-      <span className="text-right font-mono break-all">{value}</span>
-    </div>
+    <View style={styles.row}>
+      <Text style={styles.muted}>{label}</Text>
+      <Text style={styles.rowValue}>{value}</Text>
+    </View>
   )
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flexDirection: 'column',
+    gap: 16,
+  },
+  hint: {
+    fontSize: 13,
+    color: '#8696a0',
+  },
+  button: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    alignSelf: 'flex-start',
+    backgroundColor: '#25d366',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 8,
+  },
+  buttonDisabled: {
+    opacity: 0.5,
+  },
+  buttonText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#0b141a',
+  },
+  resultCard: {
+    flexDirection: 'column',
+    gap: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#222e35',
+    backgroundColor: '#111b21',
+    padding: 12,
+  },
+  row: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 16,
+  },
+  section: {
+    flexDirection: 'column',
+    gap: 4,
+    marginTop: 2,
+  },
+  hoursList: {
+    flexDirection: 'column',
+    gap: 2,
+  },
+  muted: {
+    fontSize: 13,
+    color: '#8696a0',
+  },
+  mono: {
+    fontSize: 13,
+    fontFamily: 'monospace',
+    color: '#e9edef',
+  },
+  rowValue: {
+    flex: 1,
+    textAlign: 'right',
+    fontSize: 13,
+    fontFamily: 'monospace',
+    color: '#e9edef',
+  },
+})
