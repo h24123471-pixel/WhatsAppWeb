@@ -1,6 +1,6 @@
-import type { ApiRequest } from '@/api/request'
-import { http, results } from '@/lib/http'
-import { withSchedule, type ScheduleFields } from '@/api/send'
+import type { ApiRequest } from './request'
+import { http, results } from '../lib/http'
+import { withSchedule, type ScheduleFields } from './send'
 
 const enc = encodeURIComponent
 
