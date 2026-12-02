@@ -1,5 +1,5 @@
-import { formFields, type ApiRequest } from '@/api/request'
-import { joinUrl } from '@/lib/url'
+import { formFields, type ApiRequest, type NativeFormFile } from '../api/request'
+import { joinUrl } from './url'
 
 const MASK = '••••••••'
 const INDENT = '  '
@@ -14,6 +14,27 @@ export interface CurlOptions {
 
 export function shellQuote(value: string): string {
   return `'${value.replaceAll("'", "'\\''")}'`
+}
+
+function isUploadFile(value: unknown): value is File | NativeFormFile {
+  if (typeof File !== 'undefined' && value instanceof File) return true
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'uri' in value &&
+    typeof (value as NativeFormFile).uri === 'string'
+  )
+}
+
+function getUploadFilename(file: File | NativeFormFile): string {
+  if ('name' in file && typeof file.name === 'string' && file.name.length > 0) {
+    return file.name
+  }
+  if ('uri' in file && typeof file.uri === 'string') {
+    const parts = file.uri.split('/')
+    return parts[parts.length - 1] || 'upload.bin'
+  }
+  return 'upload.bin'
 }
 
 export function toCurl(request: ApiRequest, opts: CurlOptions): string {
@@ -32,9 +53,9 @@ export function toCurl(request: ApiRequest, opts: CurlOptions): string {
     parts.push(`-d ${shellQuote(body)}`)
   }
   for (const [key, value] of formFields(request.form ?? {})) {
-    if (value instanceof File) {
-      // A browser never learns a picked file's path, so the name stands in for it.
-      parts.push(`-F ${shellQuote(`${key}=@${curlMultipartFilename(value.name)}`)}`)
+    if (isUploadFile(value)) {
+      const filename = getUploadFilename(value)
+      parts.push(`-F ${shellQuote(`${key}=@${curlMultipartFilename(filename)}`)}`)
     } else {
       // --form-string keeps a leading < or @ as text instead of a local file read.
       parts.push(`--form-string ${shellQuote(`${key}=${value}`)}`)
@@ -49,5 +70,5 @@ function curlMultipartFilename(filename: string): string {
 }
 
 export function hasFileField(request: ApiRequest): boolean {
-  return formFields(request.form ?? {}).some(([, value]) => value instanceof File)
+  return formFields(request.form ?? {}).some(([, value]) => isUploadFile(value))
 }
