@@ -1,6 +1,6 @@
-import type { NewsletterMetadata } from '@/api/newsletter'
-import { exec, type ApiRequest } from '@/api/request'
-import { http, results } from '@/lib/http'
+import type { NewsletterMetadata } from './newsletter'
+import { exec, type ApiRequest, type NativeFormFile } from './request'
+import { http, results } from '../lib/http'
 
 export interface UserInfoDevice {
   User: string
@@ -101,9 +101,17 @@ export function getUserAvatar(params: AvatarParams, deviceId?: string): Promise<
   )
 }
 
-export async function changeAvatar(file: File): Promise<void> {
+export async function changeAvatar(file: File | NativeFormFile): Promise<void> {
   const data = new FormData()
-  data.append('avatar', file)
+  if (typeof File !== 'undefined' && file instanceof File) {
+    data.append('avatar', file)
+  } else {
+    data.append('avatar', {
+      uri: file.uri,
+      name: file.name ?? 'avatar.jpg',
+      type: file.type ?? 'image/jpeg',
+    } as unknown as Blob)
+  }
   await http.post('/user/avatar', data)
 }
 
