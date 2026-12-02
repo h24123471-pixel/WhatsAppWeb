@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
 import {
   ActivityIndicator,
   FlatList,
@@ -332,7 +332,7 @@ export function ConnectedMessageView({ chat, deviceId }: { chat: ChatInfo; devic
   const queryClient = useQueryClient()
   const connectionId = useConnection((state) => state.connectionId)
   const listRef = useRef<FlatList<MessageInfo>>(null)
-  const messageInputRef = useRef<TextInput>(null)
+  const messageInputRef = useRef<ComponentRef<typeof TextInput>>(null)
 
   const [search] = useState('')
   const [mediaOnly] = useState(false)
