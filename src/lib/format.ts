@@ -6,7 +6,15 @@ export function formatBytes(bytes: number): string {
   return `${value % 1 === 0 ? value : value.toFixed(1)} ${units[power]}`
 }
 
-const dateFormat = new Intl.DateTimeFormat(undefined, {
+function createDateFormatter(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat | null {
+  try {
+    return new Intl.DateTimeFormat(undefined, options)
+  } catch {
+    return null
+  }
+}
+
+const dateFormat = createDateFormatter({
   dateStyle: 'medium',
   timeStyle: 'short',
 })
@@ -24,15 +32,31 @@ export function isZeroTime(iso: string | null | undefined): boolean {
 
 export function formatDate(iso: string): string {
   const date = new Date(iso)
-  return Number.isNaN(date.getTime()) ? iso : dateFormat.format(date)
+  if (Number.isNaN(date.getTime())) return iso
+  if (dateFormat) {
+    try {
+      return dateFormat.format(date)
+    } catch {
+      // Fallback below
+    }
+  }
+  return date.toISOString().replace('T', ' ').slice(0, 16)
 }
 
-const dayFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
+const dayFormat = createDateFormatter({ dateStyle: 'medium' })
 
 /** Calendar date only, for metadata where the time of day adds nothing. */
 export function formatDay(iso: string): string {
   const date = new Date(iso)
-  return Number.isNaN(date.getTime()) ? iso : dayFormat.format(date)
+  if (Number.isNaN(date.getTime())) return iso
+  if (dayFormat) {
+    try {
+      return dayFormat.format(date)
+    } catch {
+      // Fallback below
+    }
+  }
+  return date.toISOString().slice(0, 10)
 }
 
 /** Compact duration such as "3d 4h", "2h 5m" or "12m". */
