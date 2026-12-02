@@ -1,6 +1,6 @@
-import { getUserAvatar } from '@/api/user'
-import type { RegistryDevice } from '@/api/types'
-import { usePrivateQuery } from '@/lib/private-query'
+import { getUserAvatar } from '../api/user'
+import type { RegistryDevice } from '../api/types'
+import { usePrivateQuery } from '../lib/private-query'
 
 /** Fetches a device's own profile picture, scoped to that device. */
 export function useDeviceAvatar(device: RegistryDevice | undefined) {
