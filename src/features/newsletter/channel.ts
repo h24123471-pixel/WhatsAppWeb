@@ -1,7 +1,7 @@
-import type { NewsletterMetadata } from '@/api/newsletter'
-import { listNewsletters } from '@/api/user'
-import { useSelectedDevice } from '@/hooks/use-device-guard'
-import { usePrivateQuery } from '@/lib/private-query'
+import type { NewsletterMetadata } from '../../api/newsletter'
+import { listNewsletters } from '../../api/user'
+import { useSelectedDevice } from '../../hooks/use-device-guard'
+import { usePrivateQuery } from '../../lib/private-query'
 
 export function channelName(channel: NewsletterMetadata): string {
   return channel.thread_metadata?.name?.text || channel.id.split('@')[0]
@@ -13,6 +13,6 @@ export function useFollowedNewsletters() {
   return usePrivateQuery({
     queryKey: ['newsletters', device],
     queryFn: listNewsletters,
-    enabled: !!device,
+    enabled: Boolean(device),
   })
 }
