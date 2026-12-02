@@ -1,5 +1,5 @@
 import { QueryClient } from '@tanstack/react-query'
-import { TransportGuardError } from '@/lib/api-error'
+import { TransportGuardError } from './api-error'
 
 export const queryClient = new QueryClient({
   defaultOptions: {
