@@ -1,6 +1,6 @@
 import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
-import { composeJid, type RecipientType } from '@/lib/jid'
+import { createJSONStorage, persist } from 'zustand/middleware'
+import { composeJid, type RecipientType } from '../lib/jid'
 
 export interface Recipient {
   phone: string
@@ -15,6 +15,20 @@ interface RecipientState {
 }
 
 const MAX_RECENTS = 8
+
+const memoryStore = new Map<string, string>()
+
+function recipientStorage() {
+  return {
+    getItem: (key: string) => memoryStore.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      memoryStore.set(key, value)
+    },
+    removeItem: (key: string) => {
+      memoryStore.delete(key)
+    },
+  }
+}
 
 /**
  * Shared recipient context for the Messaging workspace: entered once, reused
@@ -39,7 +53,8 @@ export const useRecipientStore = create<RecipientState>()(
         }),
     }),
     {
-      name: 'gowa-recipient',
+      name: 'WhatsAppweb.recipient.v1',
+      storage: createJSONStorage(() => recipientStorage()),
       partialize: (state) => ({ recents: state.recents }),
     },
   ),
