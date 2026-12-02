@@ -149,7 +149,7 @@ export const useConnection = create<ConnectionState>()(
       }
     },
     {
-      name: 'gowa-ui.connection.v1',
+      name: 'WhatsAppweb.connection.v1',
       storage: createJSONStorage(() => connectionStorage()),
       partialize: ({ baseUrl, username, password, allowInsecureHttp }) => ({
         baseUrl,
