@@ -1,22 +1,37 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { createPortal } from 'react-dom'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  ActivityIndicator,
+  Image,
+  Linking,
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronLeft, ChevronRight, Loader2, Send, X } from 'lucide-react'
-import { getChatMessages, listChats, type ChatInfo, type MessageInfo } from '@/api/chat'
-import { downloadMedia } from '@/api/message'
-import { sendText } from '@/api/send'
-import { getUserAvatar } from '@/api/user'
-import { chatListQueryKey, chatMessagesQueryKey, messageMediaQueryKey } from '@/features/chat/device-scope'
-import { chatDisplayName, senderDisplayName } from '@/features/chat/display-name'
-import { FormattedText } from '@/features/chat/formatted-text'
-import { useAppInfo } from '@/hooks/use-app-info'
-import { useActionMutation } from '@/hooks/use-action-mutation'
-import { toApiError } from '@/lib/api-error'
-import { isZeroTime } from '@/lib/format'
-import { connectionPlaceholder, trackedQueryFn } from '@/lib/private-query'
-import { rerootServerUrl } from '@/lib/url'
-import { cn } from '@/lib/utils'
-import { useConnection } from '@/stores/connection'
+import { getChatMessages, listChats, type ChatInfo, type MessageInfo } from '../../api/chat'
+import { downloadMedia } from '../../api/message'
+import { sendText } from '../../api/send'
+import { getUserAvatar } from '../../api/user'
+import {
+  chatListQueryKey,
+  chatMessagesQueryKey,
+  messageMediaQueryKey,
+} from '../../features/chat/device-scope'
+import { chatDisplayName, senderDisplayName } from '../../features/chat/display-name'
+import { FormattedText } from '../../features/chat/formatted-text'
+import { useActionMutation } from '../../hooks/use-action-mutation'
+import { useAppInfo } from '../../hooks/use-app-info'
+import { toApiError } from '../../lib/api-error'
+import { isZeroTime } from '../../lib/format'
+import { connectionPlaceholder, trackedQueryFn } from '../../lib/private-query'
+import { rerootServerUrl } from '../../lib/url'
+import { useConnection } from '../../stores/connection'
 
 const STATUS_BROADCAST_JID = 'status@broadcast'
 const INITIAL_STATUS_VISIBLE = 3
@@ -35,10 +50,10 @@ const AVATAR_PALETTE = [
 ]
 
 const STATUS_TEXT_BACKGROUNDS = [
-  'from-[#1f3a2d] via-[#172a22] to-[#111b21]',
-  'from-[#2c1e38] via-[#201629] to-[#111b21]',
-  'from-[#3b2914] via-[#291d0f] to-[#111b21]',
-  'from-[#172c3d] via-[#101f2b] to-[#111b21]',
+  '#1f3a2d',
+  '#2c1e38',
+  '#3b2914',
+  '#172c3d',
 ]
 
 export type StatusEntry = {
@@ -50,16 +65,15 @@ export type StatusEntry = {
   messages: MessageInfo[]
 }
 
-function avatarStyleFor(seed: string) {
+function avatarColorsFor(seed: string) {
   let hash = 0
   for (let i = 0; i < seed.length; i += 1) {
     hash = (hash * 31 + seed.charCodeAt(i)) >>> 0
   }
-  const item = AVATAR_PALETTE[hash % AVATAR_PALETTE.length]
-  return { backgroundColor: item.bg, color: item.color }
+  return AVATAR_PALETTE[hash % AVATAR_PALETTE.length]
 }
 
-function statusTextBgFor(seed: string) {
+function statusTextBgFor(seed: string): string {
   let hash = 0
   for (let i = 0; i < seed.length; i += 1) {
     hash = (hash * 31 + seed.charCodeAt(i)) >>> 0
@@ -127,16 +141,19 @@ export function PersonAvatar({
   jid,
   name,
   deviceId,
-  className,
+  size = 40,
+  style,
 }: {
   jid: string
   name: string
   deviceId: string
-  className?: string
+  size?: number
+  style?: StyleProp<ViewStyle>
 }) {
   const connectionId = useConnection((state) => state.connectionId)
   const initial = name.slice(0, 1).toUpperCase() || 'S'
   const canLookup = connectionId !== null && Boolean(jid) && !isStatusBroadcast(jid)
+  const palette = avatarColorsFor(jid || name)
 
   const avatarQuery = useQuery({
     queryKey: ['person-avatar', deviceId, jid, connectionId],
@@ -151,16 +168,26 @@ export function PersonAvatar({
   const avatarUrl = avatarQuery.data?.url
 
   return (
-    <span
-      className={cn('wa-avatar overflow-hidden', className)}
-      style={avatarStyleFor(jid || name)}
+    <View
+      style={[
+        styles.avatarCircle,
+        {
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          backgroundColor: palette.bg,
+        },
+        style,
+      ]}
     >
       {avatarUrl ? (
-        <img src={avatarUrl} alt={name} className="h-full w-full object-cover" />
+        <Image source={{ uri: avatarUrl }} style={styles.avatarImage} resizeMode="cover" />
       ) : (
-        initial
+        <Text style={[styles.avatarText, { color: palette.color, fontSize: Math.max(12, size * 0.4) }]}>
+          {initial}
+        </Text>
       )}
-    </span>
+    </View>
   )
 }
 
@@ -190,18 +217,20 @@ function StatusMediaStage({
 
   if (query.isLoading) {
     return (
-      <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-[#9aa0a6]">
-        <Loader2 className="size-7 animate-spin text-[#25d366]" />
-        <span className="text-xs">Loading {message.media_type || 'media'}...</span>
-      </div>
+      <View style={styles.centerBox}>
+        <ActivityIndicator size="large" color="#25d366" />
+        <Text style={styles.mutedCaption}>Loading {message.media_type || 'media'}...</Text>
+      </View>
     )
   }
 
   if (query.isError || !query.data) {
     return (
-      <p className="px-4 text-center text-xs text-red-400">
-        {query.error ? toApiError(query.error).message : 'Failed to load media'}
-      </p>
+      <View style={styles.centerBox}>
+        <Text style={styles.errorText}>
+          {query.error ? toApiError(query.error).message : 'Failed to load media'}
+        </Text>
+      </View>
     )
   }
 
@@ -210,78 +239,46 @@ function StatusMediaStage({
 
   if (type.includes('image')) {
     return (
-      <img
+      <Image
         key={message.id || src}
-        src={src}
-        alt={query.data.filename || message.content || 'Status image'}
+        source={{ uri: src }}
         onLoad={() => onMediaProgress?.(100)}
-        className="h-full max-h-full w-full max-w-full rounded-xl bg-black object-contain"
-      />
-    )
-  }
-
-  if (type.includes('video')) {
-    return (
-      <video
-        key={message.id || src}
-        src={src}
-        controls
-        autoPlay
-        playsInline
-        onLoadedMetadata={(e) => {
-          const el = e.currentTarget
-          if (el.duration > 0) {
-            onMediaProgress?.(Math.min(100, Math.max(0, (el.currentTime / el.duration) * 100)))
-          } else {
-            onMediaProgress?.(0)
-          }
-        }}
-        onTimeUpdate={(e) => {
-          const el = e.currentTarget
-          if (el.duration > 0) {
-            onMediaProgress?.(Math.min(100, Math.max(0, (el.currentTime / el.duration) * 100)))
-          }
-        }}
-        onEnded={() => {
-          onMediaProgress?.(100)
-          onMediaEnded?.()
-        }}
-        className="h-full max-h-full w-full max-w-full rounded-xl bg-black object-contain"
-      />
-    )
-  }
-
-  if (type.includes('audio')) {
-    return (
-      <audio
-        key={message.id || src}
-        src={src}
-        controls
-        autoPlay
-        onTimeUpdate={(e) => {
-          const el = e.currentTarget
-          if (el.duration > 0) {
-            onMediaProgress?.(Math.min(100, Math.max(0, (el.currentTime / el.duration) * 100)))
-          }
-        }}
-        onEnded={() => {
-          onMediaProgress?.(100)
-          onMediaEnded?.()
-        }}
-        className="w-full max-w-md"
+        style={styles.mediaImage}
+        resizeMode="contain"
       />
     )
   }
 
   return (
-    <a
-      href={src}
-      target="_blank"
-      rel="noreferrer"
-      className="rounded-xl bg-[#202c33] px-4 py-2.5 text-sm text-[#25d366] underline"
-    >
-      {query.data.filename || 'Open attachment'}
-    </a>
+    <View style={styles.mediaFallbackBox}>
+      <Text style={styles.mediaTypeBadge}>{message.media_type || 'Attachment'}</Text>
+      <Text style={styles.mediaFileName} numberOfLines={2}>
+        {query.data.filename || message.content || 'Media status item'}
+      </Text>
+      <View style={styles.mediaActionsRow}>
+        {src ? (
+          <TouchableOpacity
+            style={styles.openExternalBtn}
+            onPress={() => void Linking.openURL(src)}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.openExternalBtnText}>Open externally</Text>
+          </TouchableOpacity>
+        ) : null}
+        {onMediaEnded ? (
+          <TouchableOpacity
+            style={styles.nextItemBtn}
+            onPress={() => {
+              onMediaProgress?.(100)
+              onMediaEnded()
+            }}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.nextItemBtnText}>Next</Text>
+          </TouchableOpacity>
+        ) : null}
+      </View>
+    </View>
   )
 }
 
@@ -394,29 +391,11 @@ function StatusViewerModal({
     }
   }, [activeIndex, goToSender, senderIndex])
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        onClose()
-      } else if (event.key === 'ArrowRight') {
-        handleNext()
-      } else if (event.key === 'ArrowLeft') {
-        handlePrev()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [handleNext, handlePrev, onClose])
-
-  if (!currentEntry || typeof document === 'undefined') return null
-
-  const canPrev = activeIndex > 0 || senderIndex > 0
-  const canNext =
-    activeIndex < items.length - 1 || (senderIndex >= 0 && senderIndex < statusEntries.length - 1)
-
-  const replyTargetJid = isStatusBroadcast(currentEntry.senderJid)
-    ? STATUS_BROADCAST_JID
-    : currentEntry.senderJid
+  const replyTargetJid = currentEntry
+    ? isStatusBroadcast(currentEntry.senderJid)
+      ? STATUS_BROADCAST_JID
+      : currentEntry.senderJid
+    : STATUS_BROADCAST_JID
 
   const sendMutation = useActionMutation(
     (message: string) => sendText({ phone: replyTargetJid, message }),
@@ -429,8 +408,13 @@ function StatusViewerModal({
     },
   )
 
-  const onReply = (e: FormEvent) => {
-    e.preventDefault()
+  if (!currentEntry) return null
+
+  const canPrev = activeIndex > 0 || senderIndex > 0
+  const canNext =
+    activeIndex < items.length - 1 || (senderIndex >= 0 && senderIndex < statusEntries.length - 1)
+
+  const onReply = () => {
     const trimmed = draft.trim()
     if (!trimmed || sendMutation.isPending) return
     sendMutation.mutate(trimmed)
@@ -440,164 +424,166 @@ function StatusViewerModal({
   const headerTimeLabel =
     formatStatusTime(currentMessage?.timestamp || currentEntry.timestamp, true) || 'Just now'
 
-  return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={`${currentEntry.senderName} status viewer`}
-      onClick={onClose}
-      className="wa-status-modal-backdrop fixed inset-0 z-[9999] flex items-center justify-center bg-black/90 p-2 backdrop-blur-sm sm:p-5"
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="flex h-[92vh] max-h-[900px] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#111b21] shadow-2xl"
-      >
-        {items.length > 1 && (
-          <div className="flex gap-1.5 bg-[#0b141a] px-3 pt-3">
-            {items.map((msg, idx) => {
-              const fillPercent =
-                idx < activeIndex ? 100 : idx === activeIndex ? currentProgress : 0
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable style={styles.viewerBackdrop} onPress={onClose}>
+        <Pressable style={styles.viewerSheet} onPress={() => {}}>
+          {items.length > 1 ? (
+            <View style={styles.progressRow}>
+              {items.map((msg, idx) => {
+                const fillPercent =
+                  idx < activeIndex ? 100 : idx === activeIndex ? currentProgress : 0
 
-              return (
-                <button
-                  key={msg.id || idx}
-                  type="button"
-                  onClick={() => {
-                    setActiveIndex(idx)
-                    setCurrentProgress(0)
-                  }}
-                  aria-label={`Status ${idx + 1} of ${items.length}`}
-                  className="h-1 flex-1 overflow-hidden rounded-full bg-white/20"
+                return (
+                  <TouchableOpacity
+                    key={msg.id || idx}
+                    style={styles.progressTrack}
+                    onPress={() => {
+                      setActiveIndex(idx)
+                      setCurrentProgress(0)
+                    }}
+                    activeOpacity={0.8}
+                  >
+                    <View
+                      style={[
+                        styles.progressFill,
+                        { width: `${Math.min(100, Math.max(0, fillPercent))}%` },
+                      ]}
+                    />
+                  </TouchableOpacity>
+                )
+              })}
+            </View>
+          ) : null}
+
+          <View style={styles.viewerHeader}>
+            <View style={styles.viewerSenderRow}>
+              <PersonAvatar
+                jid={currentEntry.senderJid}
+                name={currentEntry.senderName}
+                deviceId={deviceId}
+                size={36}
+              />
+              <View style={styles.viewerSenderText}>
+                <Text style={styles.viewerSenderName} numberOfLines={1}>
+                  {currentEntry.senderName}
+                </Text>
+                <Text style={styles.viewerTime} numberOfLines={1}>
+                  {headerTimeLabel}
+                </Text>
+              </View>
+            </View>
+
+            <TouchableOpacity
+              style={styles.closeViewerBtn}
+              onPress={onClose}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="Close status viewer"
+            >
+              <Text style={styles.closeViewerGlyph}>✕</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.viewerStage}>
+            <TouchableOpacity
+              style={[styles.navArrowBtn, !canPrev && styles.navArrowDisabled]}
+              disabled={!canPrev}
+              onPress={handlePrev}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="Previous status"
+            >
+              <Text style={styles.navArrowGlyph}>‹</Text>
+            </TouchableOpacity>
+
+            <View style={styles.stageCenter}>
+              {broadcastQuery.isLoading && !currentMessage ? (
+                <ActivityIndicator size="large" color="#25d366" />
+              ) : !currentMessage ? (
+                <Text style={styles.mutedCaption}>No status updates found.</Text>
+              ) : hasMedia ? (
+                <>
+                  <View style={styles.mediaFrame}>
+                    <StatusMediaStage
+                      message={currentMessage}
+                      deviceId={deviceId}
+                      onMediaProgress={setCurrentProgress}
+                      onMediaEnded={handleNext}
+                    />
+                  </View>
+                  {textContent ? (
+                    <View style={styles.captionBox}>
+                      <FormattedText text={textContent} />
+                    </View>
+                  ) : null}
+                </>
+              ) : (
+                <View
+                  style={[
+                    styles.textStatusCard,
+                    { backgroundColor: statusTextBgFor(currentMessage.id || currentEntry.senderJid) },
+                  ]}
                 >
-                  <span
-                    style={{ width: `${Math.min(100, Math.max(0, fillPercent))}%` }}
-                    className="block h-full bg-[#25d366] transition-[width] duration-150"
-                  />
-                </button>
-              )
-            })}
-          </div>
-        )}
-
-        <div className="flex items-center justify-between border-b border-white/10 bg-[#0b141a] px-4 py-2.5">
-          <div className="flex min-w-0 items-center gap-3">
-            <PersonAvatar
-              jid={currentEntry.senderJid}
-              name={currentEntry.senderName}
-              deviceId={deviceId}
-              className="h-9 w-9 text-sm"
-            />
-            <div className="min-w-0">
-              <div className="truncate text-sm font-medium text-white">
-                {currentEntry.senderName}
-              </div>
-              <div className="truncate text-xs text-[#9aa0a6]">{headerTimeLabel}</div>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close status viewer"
-            className="flex h-9 w-9 items-center justify-center rounded-full text-[#9aa0a6] hover:bg-white/10 hover:text-white"
-          >
-            <X className="size-5" />
-          </button>
-        </div>
-
-        <div className="relative flex flex-1 items-center justify-between overflow-hidden bg-[#0b141a] px-2 py-2 sm:px-3">
-          <button
-            type="button"
-            disabled={!canPrev}
-            onClick={handlePrev}
-            aria-label="Previous status"
-            className={cn(
-              'z-20 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-black/60 text-white transition',
-              canPrev ? 'hover:bg-black/85' : 'pointer-events-none opacity-20',
-            )}
-          >
-            <ChevronLeft className="size-5" />
-          </button>
-
-          <div className="flex h-full w-full flex-1 flex-col items-center justify-center gap-2 overflow-hidden px-1 sm:px-2">
-            {broadcastQuery.isLoading && !currentMessage ? (
-              <Loader2 className="size-7 animate-spin text-[#25d366]" />
-            ) : !currentMessage ? (
-              <p className="text-center text-sm text-[#9aa0a6]">No status updates found.</p>
-            ) : hasMedia ? (
-              <>
-                <div className="flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden rounded-xl bg-black">
-                  <StatusMediaStage
-                    message={currentMessage}
-                    deviceId={deviceId}
-                    onMediaProgress={setCurrentProgress}
-                    onMediaEnded={handleNext}
-                  />
-                </div>
-                {textContent && (
-                  <div className="w-full shrink-0 rounded-xl bg-[#202c33]/95 px-4 py-2 text-center text-sm text-white">
+                  {textContent ? (
                     <FormattedText text={textContent} />
-                  </div>
-                )}
-              </>
-            ) : (
-              <div
-                className={cn(
-                  'flex h-full min-h-[260px] w-full items-center justify-center rounded-2xl bg-gradient-to-br p-6 text-center text-xl font-medium text-white shadow-inner sm:text-2xl',
-                  statusTextBgFor(currentMessage.id || currentEntry.senderJid),
-                )}
-              >
-                {textContent ? (
-                  <FormattedText text={textContent} />
-                ) : (
-                  <span className="text-sm text-[#9aa0a6]">Status update</span>
-                )}
-              </div>
-            )}
-          </div>
-
-          <button
-            type="button"
-            disabled={!canNext}
-            onClick={handleNext}
-            aria-label="Next status"
-            className={cn(
-              'z-20 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-black/60 text-white transition',
-              canNext ? 'hover:bg-black/85' : 'pointer-events-none opacity-20',
-            )}
-          >
-            <ChevronRight className="size-5" />
-          </button>
-        </div>
-
-        <form onSubmit={onReply} className="border-t border-white/10 bg-[#111b21] p-3">
-          <div className="flex items-center gap-2">
-            <input
-              type="text"
-              placeholder={`Reply to ${currentEntry.senderName}...`}
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              className="h-10 flex-1 rounded-full bg-[#202c33] px-4 text-sm text-white placeholder-[#9aa0a6] focus:outline-none focus:ring-1 focus:ring-[#25d366]"
-            />
-            <button
-              type="submit"
-              disabled={sendMutation.isPending || !draft.trim()}
-              className={cn(
-                'flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#2a3942] text-[#9aa0a6] transition',
-                draft.trim().length > 0 && 'bg-[#00a884] text-[#111b21] hover:bg-[#06cf9c]',
+                  ) : (
+                    <Text style={styles.mutedCaption}>Status update</Text>
+                  )}
+                </View>
               )}
+            </View>
+
+            <TouchableOpacity
+              style={[styles.navArrowBtn, !canNext && styles.navArrowDisabled]}
+              disabled={!canNext}
+              onPress={handleNext}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="Next status"
+            >
+              <Text style={styles.navArrowGlyph}>›</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.replyBar}>
+            <TextInput
+              style={styles.replyInput}
+              placeholder={`Reply to ${currentEntry.senderName}...`}
+              placeholderTextColor="#8696a0"
+              value={draft}
+              onChangeText={setDraft}
+              returnKeyType="send"
+              onSubmitEditing={onReply}
+            />
+            <TouchableOpacity
+              style={[
+                styles.sendBtn,
+                draft.trim().length > 0 && !sendMutation.isPending && styles.sendBtnReady,
+              ]}
+              disabled={sendMutation.isPending || !draft.trim()}
+              onPress={onReply}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="Send reply"
             >
               {sendMutation.isPending ? (
-                <Loader2 className="size-4 animate-spin" />
+                <ActivityIndicator size="small" color="#111b21" />
               ) : (
-                <Send className="size-4" />
+                <Text
+                  style={[
+                    styles.sendGlyph,
+                    draft.trim().length > 0 && styles.sendGlyphReady,
+                  ]}
+                >
+                  ➤
+                </Text>
               )}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>,
-    document.body,
+            </TouchableOpacity>
+          </View>
+        </Pressable>
+      </Pressable>
+    </Modal>
   )
 }
 
@@ -703,59 +689,63 @@ export function BroadcastStatusSection({
   )
 
   return (
-    <div>
-      <div className="wa-section-label">Status</div>
+    <View style={styles.sectionRoot}>
+      <Text style={styles.sectionLabel}>Status</Text>
+
       {chatsQuery.isLoading || statusMessagesQuery.isLoading ? (
-        <div className="flex justify-center p-4">
-          <Loader2 className="size-5 animate-spin text-[#25d366]" />
-        </div>
+        <View style={styles.loadingRow}>
+          <ActivityIndicator size="small" color="#25d366" />
+        </View>
       ) : statusEntries.length === 0 ? (
-        <p className="px-3 py-2 text-xs text-[#9aa0a6]">No status@broadcast updates yet.</p>
+        <Text style={styles.emptyText}>No status@broadcast updates yet.</Text>
       ) : (
         <>
           {visibleStatusEntries.map((entry) => {
             const isSelected =
               activeStatusEntry?.senderJid.toLowerCase() === entry.senderJid.toLowerCase()
             return (
-              <button
+              <TouchableOpacity
                 key={entry.id}
-                type="button"
-                onClick={() => {
+                style={[styles.statusItem, isSelected && styles.statusItemActive]}
+                onPress={() => {
                   setSelectedStatusJid(entry.senderJid)
                   onSelectStatus?.(entry)
                 }}
-                className={cn('wa-chat-item', isSelected && 'active')}
+                activeOpacity={0.75}
               >
                 <PersonAvatar
                   jid={entry.senderJid}
                   name={entry.senderName}
                   deviceId={deviceId}
+                  size={42}
                 />
-                <span className="wa-chat-info">
-                  <span className="wa-chat-top">
-                    <span className="wa-chat-name">{entry.senderName}</span>
-                  </span>
-                  <span className="wa-chat-preview">
+                <View style={styles.statusMeta}>
+                  <Text style={styles.statusName} numberOfLines={1}>
+                    {entry.senderName}
+                  </Text>
+                  <Text style={styles.statusTime} numberOfLines={1}>
                     {formatStatusTime(entry.timestamp, false)}
-                  </span>
-                </span>
-              </button>
+                  </Text>
+                </View>
+              </TouchableOpacity>
             )
           })}
 
-          {hasExtraStatuses && (
-            <button
-              type="button"
-              onClick={() => setShowAllStatuses((prev) => !prev)}
-              className="mt-1 px-3 py-1.5 text-left text-xs text-[#9aa0a6] hover:text-white"
+          {hasExtraStatuses ? (
+            <TouchableOpacity
+              style={styles.toggleMoreBtn}
+              onPress={() => setShowAllStatuses((prev) => !prev)}
+              activeOpacity={0.75}
             >
-              {showAllStatuses ? 'View less' : `View ${extraStatusCount} more`}
-            </button>
-          )}
+              <Text style={styles.toggleMoreText}>
+                {showAllStatuses ? 'View less' : `View ${extraStatusCount} more`}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
         </>
       )}
 
-      {activeStatusEntry && (
+      {activeStatusEntry ? (
         <StatusViewerModal
           key={`${deviceId}:${activeStatusEntry.senderJid}`}
           statusEntries={statusEntries}
@@ -764,7 +754,320 @@ export function BroadcastStatusSection({
           onClose={() => setSelectedStatusJid(null)}
           onChangeSender={(nextJid) => setSelectedStatusJid(nextJid)}
         />
-      )}
-    </div>
+      ) : null}
+    </View>
   )
 }
+
+const styles = StyleSheet.create({
+  sectionRoot: {
+    flexDirection: 'column',
+    gap: 4,
+  },
+  sectionLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    color: '#8696a0',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  loadingRow: {
+    padding: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyText: {
+    fontSize: 12,
+    color: '#8696a0',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  statusItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  statusItemActive: {
+    backgroundColor: '#202c33',
+  },
+  statusMeta: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  statusName: {
+    fontSize: 14.5,
+    fontWeight: '500',
+    color: '#e9edef',
+  },
+  statusTime: {
+    fontSize: 12,
+    color: '#8696a0',
+  },
+  toggleMoreBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  toggleMoreText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#25d366',
+  },
+  avatarCircle: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  avatarImage: {
+    width: '100%',
+    height: '100%',
+  },
+  avatarText: {
+    fontWeight: '700',
+  },
+  viewerBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.92)',
+    justifyContent: 'center',
+    padding: 10,
+  },
+  viewerSheet: {
+    flex: 1,
+    maxHeight: '94%',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#222e35',
+    backgroundColor: '#111b21',
+    overflow: 'hidden',
+  },
+  progressRow: {
+    flexDirection: 'row',
+    gap: 6,
+    backgroundColor: '#0b141a',
+    paddingHorizontal: 12,
+    paddingTop: 10,
+  },
+  progressTrack: {
+    flex: 1,
+    height: 4,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    backgroundColor: '#25d366',
+  },
+  viewerHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#0b141a',
+    borderBottomWidth: 1,
+    borderBottomColor: '#222e35',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    gap: 8,
+  },
+  viewerSenderRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  viewerSenderText: {
+    flex: 1,
+    gap: 1,
+  },
+  viewerSenderName: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#e9edef',
+  },
+  viewerTime: {
+    fontSize: 12,
+    color: '#8696a0',
+  },
+  closeViewerBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#202c33',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  closeViewerGlyph: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#e9edef',
+  },
+  viewerStage: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#0b141a',
+    paddingHorizontal: 6,
+    paddingVertical: 8,
+    gap: 6,
+  },
+  navArrowBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(32, 44, 51, 0.85)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  navArrowDisabled: {
+    opacity: 0.2,
+  },
+  navArrowGlyph: {
+    fontSize: 22,
+    lineHeight: 24,
+    fontWeight: '600',
+    color: '#e9edef',
+  },
+  stageCenter: {
+    flex: 1,
+    height: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  centerBox: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    padding: 16,
+  },
+  mutedCaption: {
+    fontSize: 12.5,
+    color: '#8696a0',
+    textAlign: 'center',
+  },
+  errorText: {
+    fontSize: 12.5,
+    color: '#f15c6d',
+    textAlign: 'center',
+    paddingHorizontal: 16,
+  },
+  mediaFrame: {
+    flex: 1,
+    width: '100%',
+    borderRadius: 12,
+    backgroundColor: '#000000',
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mediaImage: {
+    width: '100%',
+    height: '100%',
+  },
+  mediaFallbackBox: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    padding: 16,
+  },
+  mediaTypeBadge: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#25d366',
+    textTransform: 'uppercase',
+  },
+  mediaFileName: {
+    fontSize: 13.5,
+    color: '#e9edef',
+    textAlign: 'center',
+  },
+  mediaActionsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 4,
+  },
+  openExternalBtn: {
+    borderRadius: 8,
+    backgroundColor: '#202c33',
+    borderWidth: 1,
+    borderColor: '#2a3942',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  openExternalBtnText: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: '#25d366',
+  },
+  nextItemBtn: {
+    borderRadius: 8,
+    backgroundColor: '#25d366',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  nextItemBtnText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#0b141a',
+  },
+  captionBox: {
+    width: '100%',
+    borderRadius: 12,
+    backgroundColor: '#202c33',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  textStatusCard: {
+    flex: 1,
+    width: '100%',
+    minHeight: 240,
+    borderRadius: 16,
+    padding: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  replyBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#111b21',
+    borderTopWidth: 1,
+    borderTopColor: '#222e35',
+    padding: 10,
+  },
+  replyInput: {
+    flex: 1,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#202c33',
+    paddingHorizontal: 14,
+    fontSize: 14,
+    color: '#e9edef',
+  },
+  sendBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#2a3942',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sendBtnReady: {
+    backgroundColor: '#25d366',
+  },
+  sendGlyph: {
+    fontSize: 15,
+    color: '#8696a0',
+  },
+  sendGlyphReady: {
+    color: '#0b141a',
+    fontWeight: '700',
+  },
+})
