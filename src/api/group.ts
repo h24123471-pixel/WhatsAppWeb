@@ -1,5 +1,5 @@
-import type { ResponseData } from '@/api/types'
-import { envelope, http, results } from '@/lib/http'
+import type { ResponseData } from './types'
+import { envelope, http, results } from '../lib/http'
 
 /**
  * `/user/my/groups` and `/group/info` return whatsmeow `types.GroupInfo`,
@@ -105,6 +105,12 @@ export interface ParticipantsPayload {
   participants: string[]
 }
 
+export interface NativeUploadFile {
+  uri: string
+  name?: string
+  type?: string
+}
+
 export async function listMyGroups(): Promise<MyGroup[]> {
   const response = await results<{ data: MyGroup[] | null }>(http.get('/user/my/groups'))
   return response?.data ?? []
@@ -185,11 +191,17 @@ export function rejectParticipantRequests(
 
 export function setGroupPhoto(payload: {
   group_id: string
-  photo?: File
+  photo?: NativeUploadFile | { uri: string; name: string; type: string }
 }): Promise<SetGroupPhotoResult> {
   const data = new FormData()
   data.append('group_id', payload.group_id)
-  if (payload.photo) data.append('photo', payload.photo)
+  if (payload.photo) {
+    data.append('photo', {
+      uri: payload.photo.uri,
+      name: payload.photo.name ?? 'group-photo.jpg',
+      type: payload.photo.type ?? 'image/jpeg',
+    } as unknown as Blob)
+  }
   return results(http.post('/group/photo', data))
 }
 
