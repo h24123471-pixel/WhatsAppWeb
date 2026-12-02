@@ -1,6 +1,12 @@
-import { http, results } from '@/lib/http'
+import { http, results } from '../lib/http'
 
-export type FormValue = string | number | boolean | File | number[]
+export interface NativeFormFile {
+  uri: string
+  name?: string
+  type?: string
+}
+
+export type FormValue = string | number | boolean | File | NativeFormFile | number[]
 
 /**
  * A request described rather than sent. Endpoints build one of these so the
@@ -26,6 +32,15 @@ export function clean(payload: object): Record<string, unknown> {
 
 type FormScalar = Exclude<FormValue, number[]>
 
+function isNativeFormFile(value: unknown): value is NativeFormFile {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'uri' in value &&
+    typeof (value as NativeFormFile).uri === 'string'
+  )
+}
+
 /**
  * Fields that survive into the multipart body, with an array spread into one
  * repeated field per item. Shared with the cURL renderer.
@@ -44,7 +59,17 @@ export function formFields(form: NonNullable<ApiRequest['form']>): [string, Form
 function toFormData(form: NonNullable<ApiRequest['form']>): FormData {
   const data = new FormData()
   for (const [key, value] of formFields(form)) {
-    data.append(key, value instanceof File ? value : String(value))
+    if (typeof File !== 'undefined' && value instanceof File) {
+      data.append(key, value)
+    } else if (isNativeFormFile(value)) {
+      data.append(key, {
+        uri: value.uri,
+        name: value.name ?? 'upload.bin',
+        type: value.type ?? 'application/octet-stream',
+      } as unknown as Blob)
+    } else {
+      data.append(key, String(value))
+    }
   }
   return data
 }
