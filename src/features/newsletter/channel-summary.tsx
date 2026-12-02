@@ -1,12 +1,9 @@
+import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { useQueryClient } from '@tanstack/react-query'
-import { BadgeCheck, Loader2 } from 'lucide-react'
-import { followNewsletter, type NewsletterMetadata } from '@/api/newsletter'
-import { IdText } from '@/components/shared/id-text'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { useActionMutation } from '@/hooks/use-action-mutation'
-import { formatDay } from '@/lib/format'
-import { channelName, useFollowedNewsletters } from '@/features/newsletter/channel'
+import { followNewsletter, type NewsletterMetadata } from '../../api/newsletter'
+import { useActionMutation } from '../../hooks/use-action-mutation'
+import { formatDay } from '../../lib/format'
+import { channelName, useFollowedNewsletters } from './channel'
 
 const countFormat = new Intl.NumberFormat(undefined, { notation: 'compact' })
 
@@ -22,19 +19,33 @@ export function ChannelSummary({ channel }: { channel: NewsletterMetadata }) {
   const state = channel.state?.type
 
   return (
-    <div className="min-w-0">
-      <p className="flex items-center gap-1.5 font-medium">
-        <span className="truncate">{channelName(channel)}</span>
-        {meta?.verification === 'verified' && (
-          <BadgeCheck className="text-primary size-4 shrink-0" aria-label="Verified" />
-        )}
-        {state && state !== 'active' && <Badge variant="destructive">{state}</Badge>}
-      </p>
-      <IdText value={channel.id.split('@')[0]} />
-      {details.length > 0 && (
-        <p className="text-muted-foreground truncate text-xs">{details.join(' · ')}</p>
-      )}
-    </div>
+    <View style={styles.summaryContainer}>
+      <View style={styles.titleRow}>
+        <Text style={styles.titleText} numberOfLines={1} ellipsizeMode="tail">
+          {channelName(channel)}
+        </Text>
+        {meta?.verification === 'verified' ? (
+          <Text style={styles.verifiedBadge} accessibilityLabel="Verified">
+            ✓
+          </Text>
+        ) : null}
+        {state && state !== 'active' ? (
+          <View style={styles.stateBadge}>
+            <Text style={styles.stateBadgeText}>{state}</Text>
+          </View>
+        ) : null}
+      </View>
+
+      <Text style={styles.idText} selectable numberOfLines={1} ellipsizeMode="tail">
+        {channel.id.split('@')[0]}
+      </Text>
+
+      {details.length > 0 ? (
+        <Text style={styles.detailsText} numberOfLines={1} ellipsizeMode="tail">
+          {details.join(' · ')}
+        </Text>
+      ) : null}
+    </View>
   )
 }
 
@@ -43,22 +54,108 @@ export function FollowButton({ newsletterId }: { newsletterId: string }) {
   const followed = useFollowedNewsletters()
   const follow = useActionMutation(followNewsletter, {
     successMessage: 'Following channel',
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['newsletters'] }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['newsletters'] })
+    },
   })
 
   if (followed.data?.data?.some((item) => item.id === newsletterId)) {
-    return <Badge variant="secondary">Following</Badge>
+    return (
+      <View style={styles.followingPill}>
+        <Text style={styles.followingText}>Following</Text>
+      </View>
+    )
   }
 
   return (
-    <Button
-      variant="outline"
-      size="sm"
+    <TouchableOpacity
+      style={[styles.followBtn, follow.isPending && styles.btnDisabled]}
       disabled={follow.isPending}
-      onClick={() => follow.mutate(newsletterId)}
+      onPress={() => follow.mutate(newsletterId)}
+      activeOpacity={0.8}
     >
-      {follow.isPending && <Loader2 className="size-4 animate-spin" />}
-      Follow
-    </Button>
+      {follow.isPending ? <ActivityIndicator size="small" color="#25d366" /> : null}
+      <Text style={styles.followBtnText}>Follow</Text>
+    </TouchableOpacity>
   )
 }
+
+const styles = StyleSheet.create({
+  summaryContainer: {
+    flex: 1,
+    gap: 2,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  titleText: {
+    flexShrink: 1,
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#e9edef',
+  },
+  verifiedBadge: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#25d366',
+  },
+  stateBadge: {
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(241, 92, 109, 0.45)',
+    backgroundColor: 'rgba(241, 92, 109, 0.14)',
+    paddingHorizontal: 7,
+    paddingVertical: 1,
+  },
+  stateBadgeText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#f15c6d',
+  },
+  idText: {
+    fontSize: 11,
+    fontFamily: 'monospace',
+    color: '#8696a0',
+  },
+  detailsText: {
+    fontSize: 12,
+    color: '#8696a0',
+  },
+  followingPill: {
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(37, 211, 102, 0.35)',
+    backgroundColor: 'rgba(37, 211, 102, 0.12)',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    alignSelf: 'flex-start',
+  },
+  followingText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#25d366',
+  },
+  followBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#2a3942',
+    backgroundColor: '#202c33',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    alignSelf: 'flex-start',
+  },
+  followBtnText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#e9edef',
+  },
+  btnDisabled: {
+    opacity: 0.45,
+  },
+})
