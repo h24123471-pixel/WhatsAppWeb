@@ -1,4 +1,4 @@
-export const BACKEND_URL = 'https://your-backend-url.up.railway.app'
+export const BACKEND_URL = 'https://whatsappweb-api-production.up.railway.app'
 
 export function normalizeBaseUrl(rawUrl: string): string {
   return rawUrl.trim().replace(/\/+$/, '')
