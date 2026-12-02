@@ -1,33 +1,24 @@
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import {
-  BarChart2,
-  Calendar,
-  Camera,
-  Contact,
-  CreditCard,
-  FileText,
-  Image as ImageIcon,
-  MapPin,
-  Plus,
-  Store,
-  X,
-  Zap,
-} from 'lucide-react'
+  ActivityIndicator,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native'
 import {
   sendContact,
   sendFile,
   sendImage,
   sendLocation,
   sendPoll,
-} from '@/api/send'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { useActionMutation } from '@/hooks/use-action-mutation'
-import { useRecipientJid } from '@/stores/recipient'
-import { ScheduleFields } from '@/features/send/schedule-fields'
-import { useScheduleDraft } from '@/features/send/use-schedule-draft'
-import { cn } from '@/lib/utils'
+} from '../../api/send'
+import { ScheduleFields } from '../../features/send/schedule-fields'
+import { useScheduleDraft } from '../../features/send/use-schedule-draft'
+import { useActionMutation } from '../../hooks/use-action-mutation'
+import { useRecipientJid } from '../../stores/recipient'
 
 export type ComposerTrayActionId =
   | 'document'
@@ -44,8 +35,10 @@ export type ComposerTrayActionId =
 interface TrayItemConfig {
   id: ComposerTrayActionId
   label: string
-  icon: typeof FileText
-  iconWrapClass: string
+  glyph: string
+  iconBg: string
+  iconColor: string
+  borderColor: string
   badge?: string
 }
 
@@ -53,63 +46,83 @@ const TRAY_ITEMS: TrayItemConfig[] = [
   {
     id: 'document',
     label: 'Document',
-    icon: FileText,
-    iconWrapClass: 'bg-indigo-500/20 text-indigo-400 border-indigo-400/25',
+    glyph: '📄',
+    iconBg: 'rgba(99, 102, 241, 0.2)',
+    iconColor: '#818cf8',
+    borderColor: 'rgba(129, 140, 248, 0.3)',
   },
   {
     id: 'camera',
     label: 'Camera',
-    icon: Camera,
-    iconWrapClass: 'bg-rose-500/20 text-rose-400 border-rose-400/25',
+    glyph: '📷',
+    iconBg: 'rgba(244, 63, 94, 0.2)',
+    iconColor: '#fb7185',
+    borderColor: 'rgba(251, 113, 133, 0.3)',
   },
   {
     id: 'gallery',
     label: 'Gallery',
-    icon: ImageIcon,
-    iconWrapClass: 'bg-purple-500/20 text-purple-400 border-purple-400/25',
+    glyph: '🖼',
+    iconBg: 'rgba(168, 85, 247, 0.2)',
+    iconColor: '#c084fc',
+    borderColor: 'rgba(192, 132, 252, 0.3)',
   },
   {
     id: 'payments',
     label: 'Payments',
-    icon: CreditCard,
-    iconWrapClass: 'bg-teal-500/20 text-teal-400 border-teal-400/25',
+    glyph: '💳',
+    iconBg: 'rgba(20, 184, 166, 0.2)',
+    iconColor: '#2dd4bf',
+    borderColor: 'rgba(45, 212, 191, 0.3)',
   },
   {
     id: 'catalogue',
     label: 'Catalogue',
-    icon: Store,
-    iconWrapClass: 'bg-emerald-500/20 text-emerald-400 border-emerald-400/25',
+    glyph: '🏪',
+    iconBg: 'rgba(16, 185, 129, 0.2)',
+    iconColor: '#34d399',
+    borderColor: 'rgba(52, 211, 153, 0.3)',
     badge: 'New',
   },
   {
     id: 'quick-reply',
     label: 'Quick Reply',
-    icon: Zap,
-    iconWrapClass: 'bg-amber-500/20 text-amber-400 border-amber-400/25',
+    glyph: '⚡',
+    iconBg: 'rgba(245, 158, 11, 0.2)',
+    iconColor: '#fbbf24',
+    borderColor: 'rgba(251, 191, 36, 0.3)',
   },
   {
     id: 'location',
     label: 'Location',
-    icon: MapPin,
-    iconWrapClass: 'bg-green-500/20 text-green-400 border-green-400/25',
+    glyph: '📍',
+    iconBg: 'rgba(37, 211, 102, 0.2)',
+    iconColor: '#25d366',
+    borderColor: 'rgba(37, 211, 102, 0.35)',
   },
   {
     id: 'contact',
     label: 'Contact',
-    icon: Contact,
-    iconWrapClass: 'bg-sky-500/20 text-sky-400 border-sky-400/25',
+    glyph: '👤',
+    iconBg: 'rgba(14, 165, 233, 0.2)',
+    iconColor: '#38bdf8',
+    borderColor: 'rgba(56, 189, 248, 0.3)',
   },
   {
     id: 'poll',
     label: 'Poll',
-    icon: BarChart2,
-    iconWrapClass: 'bg-orange-500/20 text-orange-400 border-orange-400/25',
+    glyph: '📊',
+    iconBg: 'rgba(249, 115, 22, 0.2)',
+    iconColor: '#fb923c',
+    borderColor: 'rgba(251, 146, 60, 0.3)',
   },
   {
     id: 'event',
     label: 'Event',
-    icon: Calendar,
-    iconWrapClass: 'bg-pink-500/20 text-pink-400 border-pink-400/25',
+    glyph: '📅',
+    iconBg: 'rgba(236, 72, 153, 0.2)',
+    iconColor: '#f472b6',
+    borderColor: 'rgba(244, 114, 182, 0.3)',
   },
 ]
 
@@ -129,7 +142,7 @@ function TrayMediaForm({
   phone: string
   onDone: () => void
 }) {
-  const [file, setFile] = useState<File | undefined>(undefined)
+  const [filePathOrUri, setFilePathOrUri] = useState('')
   const [fileUrl, setFileUrl] = useState('')
   const [caption, setCaption] = useState('')
   const { draft, patch, reset } = useScheduleDraft()
@@ -139,7 +152,7 @@ function TrayMediaForm({
     successMessage: (r) =>
       r.schedule_id ? r.status : isFile ? 'Document sent' : 'Image sent',
     onSuccess: () => {
-      setFile(undefined)
+      setFilePathOrUri('')
       setFileUrl('')
       setCaption('')
       reset()
@@ -147,74 +160,86 @@ function TrayMediaForm({
     },
   })
 
-  const onSubmit = (e: FormEvent) => {
-    e.preventDefault()
-    if (!phone) return
+  const trimmedUri = filePathOrUri.trim()
+  const trimmedUrl = fileUrl.trim()
+  const canSubmit = Boolean(phone) && Boolean(trimmedUri || trimmedUrl) && !mutation.isPending
+
+  const onSubmit = () => {
+    if (!canSubmit) return
     mutation.mutate({
       phone,
-      file,
-      fileUrl: fileUrl.trim() || undefined,
+      filePath: trimmedUri || undefined,
+      fileUrl: trimmedUrl || undefined,
       caption: caption.trim() || undefined,
       ...draft,
-    })
+    } as Parameters<typeof sendFile>[0])
   }
 
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-3">
-      <div className="flex items-center justify-between border-b border-white/10 pb-2">
-        <span className="text-sm font-semibold text-[#25d366] capitalize">{mode}</span>
-        <button
-          type="button"
-          onClick={onDone}
-          className="rounded-full px-2.5 py-0.5 text-xs text-[#9aa0a6] hover:bg-white/10 hover:text-white"
-        >
-          Back
-        </button>
-      </div>
+    <View style={styles.formStack}>
+      <View style={styles.formHeader}>
+        <Text style={styles.formTitle}>{mode}</Text>
+        <TouchableOpacity style={styles.backBtn} onPress={onDone} activeOpacity={0.75}>
+          <Text style={styles.backBtnText}>Back</Text>
+        </TouchableOpacity>
+      </View>
 
-      <div className="flex flex-col gap-1.5">
-        <Label className="text-xs text-[#d1d7db]">
-          {isFile ? 'Select file' : 'Select image'}
-        </Label>
-        <Input
-          type="file"
-          accept={isFile ? '*/*' : 'image/*'}
-          capture={mode === 'camera' ? 'environment' : undefined}
-          onChange={(e) => setFile(e.target.files?.[0])}
-          className="border-white/15 bg-[#0b141a] text-xs text-white"
+      <View style={styles.fieldGroup}>
+        <Text style={styles.label}>
+          {isFile ? 'Local file path / URI' : 'Local image path / URI'}
+        </Text>
+        <TextInput
+          style={styles.input}
+          value={filePathOrUri}
+          onChangeText={setFilePathOrUri}
+          placeholder={isFile ? 'file:///... or /storage/...' : 'file:///.../photo.jpg'}
+          placeholderTextColor="#8696a0"
+          autoCapitalize="none"
+          autoCorrect={false}
         />
-      </div>
+      </View>
 
-      <div className="flex flex-col gap-1.5">
-        <Label className="text-xs text-[#d1d7db]">Or URL</Label>
-        <Input
+      <View style={styles.fieldGroup}>
+        <Text style={styles.label}>Or URL</Text>
+        <TextInput
+          style={styles.input}
           value={fileUrl}
-          onChange={(e) => setFileUrl(e.target.value)}
+          onChangeText={setFileUrl}
           placeholder="https://..."
-          className="border-white/15 bg-[#0b141a] text-white"
+          placeholderTextColor="#8696a0"
+          autoCapitalize="none"
+          autoCorrect={false}
         />
-      </div>
+      </View>
 
-      <div className="flex flex-col gap-1.5">
-        <Label className="text-xs text-[#d1d7db]">Caption</Label>
-        <Input
+      <View style={styles.fieldGroup}>
+        <Text style={styles.label}>Caption</Text>
+        <TextInput
+          style={styles.input}
           value={caption}
-          onChange={(e) => setCaption(e.target.value)}
+          onChangeText={setCaption}
           placeholder="Optional caption..."
-          className="border-white/15 bg-[#0b141a] text-white"
+          placeholderTextColor="#8696a0"
         />
-      </div>
+      </View>
 
       <ScheduleFields draft={draft} patch={patch} />
 
-      <Button
-        type="submit"
-        disabled={mutation.isPending || !phone || (!file && !fileUrl.trim())}
-        className="bg-[#25d366] text-[#0b141a] hover:bg-[#2ee573]"
+      <TouchableOpacity
+        style={[styles.primaryBtn, !canSubmit && styles.primaryBtnDisabled]}
+        disabled={!canSubmit}
+        onPress={onSubmit}
+        activeOpacity={0.8}
       >
-        {mutation.isPending ? 'Sending...' : `Send ${mode}`}
-      </Button>
-    </form>
+        {mutation.isPending ? (
+          <ActivityIndicator size="small" color="#0b141a" />
+        ) : (
+          <Text style={styles.primaryBtnText}>
+            {mutation.isPending ? 'Sending...' : `Send ${mode}`}
+          </Text>
+        )}
+      </TouchableOpacity>
+    </View>
   )
 }
 
@@ -239,17 +264,14 @@ function TrayLocationForm({
     },
   })
 
-  const fillCurrentLocation = () => {
-    if (!navigator.geolocation) return
-    navigator.geolocation.getCurrentPosition((pos) => {
-      setLatitude(String(pos.coords.latitude))
-      setLongitude(String(pos.coords.longitude))
-    })
-  }
+  const canSubmit =
+    Boolean(phone) &&
+    Boolean(latitude.trim()) &&
+    Boolean(longitude.trim()) &&
+    !mutation.isPending
 
-  const onSubmit = (e: FormEvent) => {
-    e.preventDefault()
-    if (!phone || !latitude.trim() || !longitude.trim()) return
+  const onSubmit = () => {
+    if (!canSubmit) return
     mutation.mutate({
       phone,
       latitude: latitude.trim(),
@@ -259,60 +281,56 @@ function TrayLocationForm({
   }
 
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-3">
-      <div className="flex items-center justify-between border-b border-white/10 pb-2">
-        <span className="text-sm font-semibold text-[#25d366]">Location</span>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={fillCurrentLocation}
-            className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs text-[#25d366] hover:bg-white/15"
-          >
-            Use GPS
-          </button>
-          <button
-            type="button"
-            onClick={onDone}
-            className="rounded-full px-2.5 py-0.5 text-xs text-[#9aa0a6] hover:bg-white/10 hover:text-white"
-          >
-            Back
-          </button>
-        </div>
-      </div>
+    <View style={styles.formStack}>
+      <View style={styles.formHeader}>
+        <Text style={styles.formTitle}>Location</Text>
+        <TouchableOpacity style={styles.backBtn} onPress={onDone} activeOpacity={0.75}>
+          <Text style={styles.backBtnText}>Back</Text>
+        </TouchableOpacity>
+      </View>
 
-      <div className="grid grid-cols-2 gap-2">
-        <div className="flex flex-col gap-1">
-          <Label className="text-xs text-[#d1d7db]">Latitude</Label>
-          <Input
+      <View style={styles.twoColRow}>
+        <View style={[styles.fieldGroup, styles.halfCol]}>
+          <Text style={styles.label}>Latitude</Text>
+          <TextInput
+            style={styles.input}
             value={latitude}
-            onChange={(e) => setLatitude(e.target.value)}
+            onChangeText={setLatitude}
             placeholder="-6.7924"
-            required
-            className="border-white/15 bg-[#0b141a] text-white"
+            placeholderTextColor="#8696a0"
+            keyboardType="decimal-pad"
           />
-        </div>
-        <div className="flex flex-col gap-1">
-          <Label className="text-xs text-[#d1d7db]">Longitude</Label>
-          <Input
+        </View>
+        <View style={[styles.fieldGroup, styles.halfCol]}>
+          <Text style={styles.label}>Longitude</Text>
+          <TextInput
+            style={styles.input}
             value={longitude}
-            onChange={(e) => setLongitude(e.target.value)}
+            onChangeText={setLongitude}
             placeholder="39.2083"
-            required
-            className="border-white/15 bg-[#0b141a] text-white"
+            placeholderTextColor="#8696a0"
+            keyboardType="decimal-pad"
           />
-        </div>
-      </div>
+        </View>
+      </View>
 
       <ScheduleFields draft={draft} patch={patch} />
 
-      <Button
-        type="submit"
-        disabled={mutation.isPending || !phone}
-        className="bg-[#25d366] text-[#0b141a] hover:bg-[#2ee573]"
+      <TouchableOpacity
+        style={[styles.primaryBtn, !canSubmit && styles.primaryBtnDisabled]}
+        disabled={!canSubmit}
+        onPress={onSubmit}
+        activeOpacity={0.8}
       >
-        {mutation.isPending ? 'Sending...' : 'Send location'}
-      </Button>
-    </form>
+        {mutation.isPending ? (
+          <ActivityIndicator size="small" color="#0b141a" />
+        ) : (
+          <Text style={styles.primaryBtnText}>
+            {mutation.isPending ? 'Sending...' : 'Send location'}
+          </Text>
+        )}
+      </TouchableOpacity>
+    </View>
   )
 }
 
@@ -337,9 +355,14 @@ function TrayContactForm({
     },
   })
 
-  const onSubmit = (e: FormEvent) => {
-    e.preventDefault()
-    if (!phone || !contactName.trim() || !contactPhone.trim()) return
+  const canSubmit =
+    Boolean(phone) &&
+    Boolean(contactName.trim()) &&
+    Boolean(contactPhone.trim()) &&
+    !mutation.isPending
+
+  const onSubmit = () => {
+    if (!canSubmit) return
     mutation.mutate({
       phone,
       contact_name: contactName.trim(),
@@ -349,50 +372,54 @@ function TrayContactForm({
   }
 
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-3">
-      <div className="flex items-center justify-between border-b border-white/10 pb-2">
-        <span className="text-sm font-semibold text-[#25d366]">Contact</span>
-        <button
-          type="button"
-          onClick={onDone}
-          className="rounded-full px-2.5 py-0.5 text-xs text-[#9aa0a6] hover:bg-white/10 hover:text-white"
-        >
-          Back
-        </button>
-      </div>
+    <View style={styles.formStack}>
+      <View style={styles.formHeader}>
+        <Text style={styles.formTitle}>Contact</Text>
+        <TouchableOpacity style={styles.backBtn} onPress={onDone} activeOpacity={0.75}>
+          <Text style={styles.backBtnText}>Back</Text>
+        </TouchableOpacity>
+      </View>
 
-      <div className="flex flex-col gap-1">
-        <Label className="text-xs text-[#d1d7db]">Contact name</Label>
-        <Input
+      <View style={styles.fieldGroup}>
+        <Text style={styles.label}>Contact name</Text>
+        <TextInput
+          style={styles.input}
           value={contactName}
-          onChange={(e) => setContactName(e.target.value)}
+          onChangeText={setContactName}
           placeholder="Full name"
-          required
-          className="border-white/15 bg-[#0b141a] text-white"
+          placeholderTextColor="#8696a0"
         />
-      </div>
+      </View>
 
-      <div className="flex flex-col gap-1">
-        <Label className="text-xs text-[#d1d7db]">Contact phone</Label>
-        <Input
+      <View style={styles.fieldGroup}>
+        <Text style={styles.label}>Contact phone</Text>
+        <TextInput
+          style={styles.input}
           value={contactPhone}
-          onChange={(e) => setContactPhone(e.target.value)}
+          onChangeText={setContactPhone}
           placeholder="2557..."
-          required
-          className="border-white/15 bg-[#0b141a] text-white"
+          placeholderTextColor="#8696a0"
+          keyboardType="phone-pad"
         />
-      </div>
+      </View>
 
       <ScheduleFields draft={draft} patch={patch} />
 
-      <Button
-        type="submit"
-        disabled={mutation.isPending || !phone}
-        className="bg-[#25d366] text-[#0b141a] hover:bg-[#2ee573]"
+      <TouchableOpacity
+        style={[styles.primaryBtn, !canSubmit && styles.primaryBtnDisabled]}
+        disabled={!canSubmit}
+        onPress={onSubmit}
+        activeOpacity={0.8}
       >
-        {mutation.isPending ? 'Sending...' : 'Send contact'}
-      </Button>
-    </form>
+        {mutation.isPending ? (
+          <ActivityIndicator size="small" color="#0b141a" />
+        ) : (
+          <Text style={styles.primaryBtnText}>
+            {mutation.isPending ? 'Sending...' : 'Send contact'}
+          </Text>
+        )}
+      </TouchableOpacity>
+    </View>
   )
 }
 
@@ -405,7 +432,7 @@ function TrayPollForm({
 }) {
   const [question, setQuestion] = useState('')
   const [options, setOptions] = useState<string[]>(['', ''])
-  const [maxAnswer, setMaxAnswer] = useState(1)
+  const [maxAnswerText, setMaxAnswerText] = useState('1')
   const { draft, patch, reset } = useScheduleDraft()
 
   const mutation = useActionMutation(sendPoll, {
@@ -413,7 +440,7 @@ function TrayPollForm({
     onSuccess: () => {
       setQuestion('')
       setOptions(['', ''])
-      setMaxAnswer(1)
+      setMaxAnswerText('1')
       reset()
       onDone()
     },
@@ -422,97 +449,105 @@ function TrayPollForm({
   const setOption = (idx: number, val: string) =>
     setOptions((prev) => prev.map((item, i) => (i === idx ? val : item)))
 
-  const onSubmit = (e: FormEvent) => {
-    e.preventDefault()
-    const cleanOptions = options.map((o) => o.trim()).filter(Boolean)
-    if (!phone || !question.trim() || cleanOptions.length < 2) return
+  const cleanOptions = options.map((o) => o.trim()).filter(Boolean)
+  const canSubmit =
+    Boolean(phone) &&
+    Boolean(question.trim()) &&
+    cleanOptions.length >= 2 &&
+    !mutation.isPending
+
+  const onSubmit = () => {
+    if (!canSubmit) return
+    const parsedMax = Math.max(1, Number.parseInt(maxAnswerText, 10) || 1)
     mutation.mutate({
       phone,
       question: question.trim(),
       options: cleanOptions,
-      max_answer: maxAnswer,
+      max_answer: parsedMax,
       ...draft,
     })
   }
 
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-3">
-      <div className="flex items-center justify-between border-b border-white/10 pb-2">
-        <span className="text-sm font-semibold text-[#25d366]">Poll</span>
-        <button
-          type="button"
-          onClick={onDone}
-          className="rounded-full px-2.5 py-0.5 text-xs text-[#9aa0a6] hover:bg-white/10 hover:text-white"
-        >
-          Back
-        </button>
-      </div>
+    <View style={styles.formStack}>
+      <View style={styles.formHeader}>
+        <Text style={styles.formTitle}>Poll</Text>
+        <TouchableOpacity style={styles.backBtn} onPress={onDone} activeOpacity={0.75}>
+          <Text style={styles.backBtnText}>Back</Text>
+        </TouchableOpacity>
+      </View>
 
-      <div className="flex flex-col gap-1">
-        <Label className="text-xs text-[#d1d7db]">Question</Label>
-        <Input
+      <View style={styles.fieldGroup}>
+        <Text style={styles.label}>Question</Text>
+        <TextInput
+          style={styles.input}
           value={question}
-          onChange={(e) => setQuestion(e.target.value)}
+          onChangeText={setQuestion}
           placeholder="Ask a question..."
-          required
-          className="border-white/15 bg-[#0b141a] text-white"
+          placeholderTextColor="#8696a0"
         />
-      </div>
+      </View>
 
-      <div className="flex flex-col gap-1.5">
-        <Label className="text-xs text-[#d1d7db]">Options</Label>
+      <View style={styles.fieldGroup}>
+        <Text style={styles.label}>Options</Text>
         {options.map((opt, idx) => (
-          <div key={idx} className="flex items-center gap-1.5">
-            <Input
+          <View key={idx} style={styles.optionRow}>
+            <TextInput
+              style={[styles.input, styles.optionInput]}
               value={opt}
-              onChange={(e) => setOption(idx, e.target.value)}
+              onChangeText={(val) => setOption(idx, val)}
               placeholder={`Option ${idx + 1}`}
-              className="border-white/15 bg-[#0b141a] text-white"
+              placeholderTextColor="#8696a0"
             />
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
+            <TouchableOpacity
+              style={[styles.removeOptionBtn, options.length <= 2 && styles.disabledBtn]}
               disabled={options.length <= 2}
-              onClick={() => setOptions((prev) => prev.filter((_, i) => i !== idx))}
+              onPress={() => setOptions((prev) => prev.filter((_, i) => i !== idx))}
+              activeOpacity={0.75}
             >
-              <X className="size-4" />
-            </Button>
-          </div>
+              <Text style={styles.removeOptionGlyph}>✕</Text>
+            </TouchableOpacity>
+          </View>
         ))}
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => setOptions((prev) => [...prev, ''])}
-          className="self-start border-white/15 text-white hover:bg-white/10"
-        >
-          <Plus className="size-4" />
-          Add option
-        </Button>
-      </div>
 
-      <div className="flex flex-col gap-1">
-        <Label className="text-xs text-[#d1d7db]">Max answers</Label>
-        <Input
-          type="number"
-          min={1}
-          value={maxAnswer}
-          onChange={(e) => setMaxAnswer(Number(e.target.value) || 1)}
-          className="border-white/15 bg-[#0b141a] text-white"
+        <TouchableOpacity
+          style={styles.addOptionBtn}
+          onPress={() => setOptions((prev) => [...prev, ''])}
+          activeOpacity={0.75}
+        >
+          <Text style={styles.addOptionText}>+ Add option</Text>
+        </TouchableOpacity>
+      </View>
+
+      <View style={styles.fieldGroup}>
+        <Text style={styles.label}>Max answers</Text>
+        <TextInput
+          style={styles.input}
+          value={maxAnswerText}
+          onChangeText={setMaxAnswerText}
+          keyboardType="number-pad"
+          placeholder="1"
+          placeholderTextColor="#8696a0"
         />
-      </div>
+      </View>
 
       <ScheduleFields draft={draft} patch={patch} />
 
-      <Button
-        type="submit"
-        disabled={mutation.isPending || !phone}
-        className="bg-[#25d366] text-[#0b141a] hover:bg-[#2ee573]"
+      <TouchableOpacity
+        style={[styles.primaryBtn, !canSubmit && styles.primaryBtnDisabled]}
+        disabled={!canSubmit}
+        onPress={onSubmit}
+        activeOpacity={0.8}
       >
-        {mutation.isPending ? 'Sending...' : 'Send poll'}
-      </Button>
-    </form>
+        {mutation.isPending ? (
+          <ActivityIndicator size="small" color="#0b141a" />
+        ) : (
+          <Text style={styles.primaryBtnText}>
+            {mutation.isPending ? 'Sending...' : 'Send poll'}
+          </Text>
+        )}
+      </TouchableOpacity>
+    </View>
   )
 }
 
@@ -551,127 +586,354 @@ export function ComposerAttachmentTray({
       id === 'location' ||
       id === 'contact' ||
       id === 'poll' ||
-      id === 'quick-reply'
+      id === 'quick-reply' ||
+      id === 'payments' ||
+      id === 'catalogue' ||
+      id === 'event'
     ) {
       setActiveTool(id)
     }
   }
 
   return (
-    <div className="relative shrink-0 border-t border-white/10 bg-[#111b21] px-4 pb-3 pt-2 text-white">
-      <div className="mb-2 flex items-center justify-between">
-        <span className="mx-auto h-1 w-9 rounded-full bg-white/20" />
-        <button
-          type="button"
-          onClick={closeAll}
-          aria-label="Close panel"
-          className="absolute right-3 top-2 flex h-7 w-7 items-center justify-center rounded-full text-[#9aa0a6] transition hover:bg-white/10 hover:text-white"
+    <View style={styles.trayContainer}>
+      <View style={styles.trayTopBar}>
+        <View style={styles.dragHandle} />
+        <TouchableOpacity
+          style={styles.closeTrayBtn}
+          onPress={closeAll}
+          activeOpacity={0.75}
+          accessibilityRole="button"
+          accessibilityLabel="Close panel"
         >
-          <X className="size-4" />
-        </button>
-      </div>
+          <Text style={styles.closeTrayGlyph}>✕</Text>
+        </TouchableOpacity>
+      </View>
 
-      {activeTool === null && (
-        <div className="grid grid-cols-5 gap-y-3 pt-1">
-          {TRAY_ITEMS.map((item) => {
-            const Icon = item.icon
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handlePick(item.id)}
-                className="group relative flex flex-col items-center gap-1.5 text-center transition hover:opacity-95"
+      {activeTool === null ? (
+        <View style={styles.grid}>
+          {TRAY_ITEMS.map((item) => (
+            <TouchableOpacity
+              key={item.id}
+              style={styles.gridCell}
+              onPress={() => handlePick(item.id)}
+              activeOpacity={0.75}
+            >
+              {item.badge ? (
+                <View style={styles.badgePill}>
+                  <Text style={styles.badgeText}>{item.badge}</Text>
+                </View>
+              ) : null}
+              <View
+                style={[
+                  styles.iconCircle,
+                  {
+                    backgroundColor: item.iconBg,
+                    borderColor: item.borderColor,
+                  },
+                ]}
               >
-                {item.badge && (
-                  <span className="absolute -top-2 right-1 z-10 rounded-full bg-[#25d366] px-1.5 py-0.5 text-[10px] leading-none font-bold text-[#0b141a]">
-                    {item.badge}
-                  </span>
-                )}
-                <span
-                  className={cn(
-                    'flex h-11 w-11 items-center justify-center rounded-full border transition-transform group-hover:scale-105',
-                    item.iconWrapClass,
-                  )}
-                >
-                  <Icon className="size-5" />
-                </span>
-                <span className="text-[11px] leading-tight text-[#d1d7db]">{item.label}</span>
-              </button>
-            )
-          })}
-        </div>
-      )}
+                <Text style={[styles.iconGlyph, { color: item.iconColor }]}>{item.glyph}</Text>
+              </View>
+              <Text style={styles.gridLabel} numberOfLines={1}>
+                {item.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      ) : (
+        <ScrollView
+          style={styles.toolScroll}
+          contentContainerStyle={styles.toolScrollContent}
+          keyboardShouldPersistTaps="handled"
+        >
+          {activeTool === 'document' ||
+          activeTool === 'camera' ||
+          activeTool === 'gallery' ? (
+            <TrayMediaForm
+              mode={activeTool}
+              phone={targetPhone}
+              onDone={() => setActiveTool(null)}
+            />
+          ) : null}
 
-      {activeTool !== null && (
-        <div className="max-h-72 overflow-y-auto pr-1 pt-1">
-          {(activeTool === 'document' ||
-            activeTool === 'camera' ||
-            activeTool === 'gallery') && (
-            <TrayMediaForm mode={activeTool} phone={targetPhone} onDone={() => setActiveTool(null)} />
-          )}
-
-          {activeTool === 'location' && (
+          {activeTool === 'location' ? (
             <TrayLocationForm phone={targetPhone} onDone={() => setActiveTool(null)} />
-          )}
+          ) : null}
 
-          {activeTool === 'contact' && (
+          {activeTool === 'contact' ? (
             <TrayContactForm phone={targetPhone} onDone={() => setActiveTool(null)} />
-          )}
+          ) : null}
 
-          {activeTool === 'poll' && (
+          {activeTool === 'poll' ? (
             <TrayPollForm phone={targetPhone} onDone={() => setActiveTool(null)} />
-          )}
+          ) : null}
 
-          {activeTool === 'quick-reply' && (
-            <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between border-b border-white/10 pb-2">
-                <span className="text-sm font-semibold text-[#25d366]">Quick Reply</span>
-                <button
-                  type="button"
-                  onClick={() => setActiveTool(null)}
-                  className="rounded-full px-2.5 py-0.5 text-xs text-[#9aa0a6] hover:bg-white/10 hover:text-white"
+          {activeTool === 'quick-reply' ? (
+            <View style={styles.formStack}>
+              <View style={styles.formHeader}>
+                <Text style={styles.formTitle}>Quick Reply</Text>
+                <TouchableOpacity
+                  style={styles.backBtn}
+                  onPress={() => setActiveTool(null)}
+                  activeOpacity={0.75}
                 >
-                  Back
-                </button>
-              </div>
+                  <Text style={styles.backBtnText}>Back</Text>
+                </TouchableOpacity>
+              </View>
               {QUICK_REPLIES.map((reply) => (
-                <button
+                <TouchableOpacity
                   key={reply}
-                  type="button"
-                  onClick={() => {
+                  style={styles.quickReplyItem}
+                  onPress={() => {
                     onInsertQuickReply?.(reply)
                     closeAll()
                   }}
-                  className="rounded-xl border border-white/10 bg-[#0b141a] px-3 py-2 text-left text-sm text-[#e4e6eb] hover:border-[#25d366]/50 hover:bg-white/5"
+                  activeOpacity={0.75}
                 >
-                  {reply}
-                </button>
+                  <Text style={styles.quickReplyText}>{reply}</Text>
+                </TouchableOpacity>
               ))}
-            </div>
-          )}
+            </View>
+          ) : null}
 
-          {(activeTool === 'payments' ||
-            activeTool === 'catalogue' ||
-            activeTool === 'event') && (
-            <div className="flex flex-col gap-2 py-2 text-sm text-[#9aa0a6]">
-              <div className="flex items-center justify-between border-b border-white/10 pb-2">
-                <span className="font-semibold text-white capitalize">{activeTool}</span>
-                <button
-                  type="button"
-                  onClick={() => setActiveTool(null)}
-                  className="rounded-full px-2.5 py-0.5 text-xs text-[#9aa0a6] hover:bg-white/10 hover:text-white"
+          {activeTool === 'payments' ||
+          activeTool === 'catalogue' ||
+          activeTool === 'event' ? (
+            <View style={styles.formStack}>
+              <View style={styles.formHeader}>
+                <Text style={styles.formTitle}>{activeTool}</Text>
+                <TouchableOpacity
+                  style={styles.backBtn}
+                  onPress={() => setActiveTool(null)}
+                  activeOpacity={0.75}
                 >
-                  Back
-                </button>
-              </div>
-              <p>
-                Endpoint ya <span className="font-mono text-[#e4e6eb]">{activeTool}</span> haipo
-                kwenye <span className="font-mono text-[#e4e6eb]">src/api/send.ts</span> bado.
-              </p>
-            </div>
-          )}
-        </div>
+                  <Text style={styles.backBtnText}>Back</Text>
+                </TouchableOpacity>
+              </View>
+              <Text style={styles.unsupportedNote}>
+                Endpoint ya <Text style={styles.monoInline}>{activeTool}</Text> haipo kwenye{' '}
+                <Text style={styles.monoInline}>src/api/send.ts</Text> bado.
+              </Text>
+            </View>
+          ) : null}
+        </ScrollView>
       )}
-    </div>
+    </View>
   )
 }
+
+const styles = StyleSheet.create({
+  trayContainer: {
+    backgroundColor: '#111b21',
+    borderTopWidth: 1,
+    borderTopColor: '#222e35',
+    paddingHorizontal: 14,
+    paddingTop: 8,
+    paddingBottom: 12,
+  },
+  trayTopBar: {
+    height: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  dragHandle: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: 'rgba(233, 237, 239, 0.22)',
+  },
+  closeTrayBtn: {
+    position: 'absolute',
+    right: 0,
+    top: 0,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#202c33',
+  },
+  closeTrayGlyph: {
+    fontSize: 13,
+    color: '#e9edef',
+  },
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    paddingTop: 4,
+  },
+  gridCell: {
+    width: '20%',
+    alignItems: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+    gap: 6,
+    position: 'relative',
+  },
+  badgePill: {
+    position: 'absolute',
+    top: 2,
+    right: 4,
+    zIndex: 2,
+    borderRadius: 999,
+    backgroundColor: '#25d366',
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+  },
+  badgeText: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#0b141a',
+  },
+  iconCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconGlyph: {
+    fontSize: 20,
+  },
+  gridLabel: {
+    fontSize: 11,
+    color: '#d1d7db',
+    textAlign: 'center',
+  },
+  toolScroll: {
+    maxHeight: 280,
+  },
+  toolScrollContent: {
+    paddingTop: 4,
+    paddingBottom: 6,
+  },
+  formStack: {
+    gap: 10,
+  },
+  formHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderBottomWidth: 1,
+    borderBottomColor: '#222e35',
+    paddingBottom: 8,
+  },
+  formTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#25d366',
+    textTransform: 'capitalize',
+  },
+  backBtn: {
+    borderRadius: 999,
+    backgroundColor: '#202c33',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  backBtnText: {
+    fontSize: 12,
+    color: '#e9edef',
+  },
+  fieldGroup: {
+    gap: 5,
+  },
+  label: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#d1d7db',
+  },
+  input: {
+    borderWidth: 1,
+    borderColor: '#2a3942',
+    backgroundColor: '#0b141a',
+    color: '#e9edef',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    fontSize: 13.5,
+  },
+  twoColRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  halfCol: {
+    flex: 1,
+  },
+  optionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  optionInput: {
+    flex: 1,
+  },
+  removeOptionBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 8,
+    backgroundColor: '#202c33',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  removeOptionGlyph: {
+    fontSize: 13,
+    color: '#e9edef',
+  },
+  disabledBtn: {
+    opacity: 0.4,
+  },
+  addOptionBtn: {
+    alignSelf: 'flex-start',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#2a3942',
+    backgroundColor: '#202c33',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  addOptionText: {
+    fontSize: 12.5,
+    fontWeight: '500',
+    color: '#e9edef',
+  },
+  primaryBtn: {
+    height: 40,
+    borderRadius: 8,
+    backgroundColor: '#25d366',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+  },
+  primaryBtnDisabled: {
+    opacity: 0.45,
+  },
+  primaryBtnText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#0b141a',
+  },
+  quickReplyItem: {
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#222e35',
+    backgroundColor: '#0b141a',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  quickReplyText: {
+    fontSize: 13.5,
+    color: '#e9edef',
+  },
+  unsupportedNote: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: '#8696a0',
+  },
+  monoInline: {
+    fontFamily: 'monospace',
+    color: '#e9edef',
+  },
+})
