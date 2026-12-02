@@ -1,18 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { toast } from 'sonner'
-import * as devicesApi from '@/api/devices'
-import type { RegistryDevice } from '@/api/types'
-import { toApiError } from '@/lib/api-error'
-import { useConnection } from '@/stores/connection'
-import { useDeviceStore } from '@/stores/device'
+import { Alert, StyleSheet, Text, View } from 'react-native'
+import * as devicesApi from '../api/devices'
+import type { RegistryDevice } from '../api/types'
+import { toApiError } from '../lib/api-error'
+import { useConnection } from '../stores/connection'
+import { useDeviceStore } from '../stores/device'
 
 function generateAutoDeviceId(): string {
-  const token =
-    typeof crypto !== 'undefined' && 'randomUUID' in crypto
-      ? crypto.randomUUID().replace(/-/g, '').slice(0, 10)
-      : Math.random().toString(36).slice(2, 12)
-  return `dev-${token}`
+  const randomPart = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`
+  return `dev-${randomPart.slice(0, 12)}`
 }
 
 function isDeviceLinked(dev: unknown): boolean {
@@ -45,13 +41,30 @@ async function checkDeviceIsLoggedIn(deviceId: string): Promise<boolean> {
   }
 }
 
-export default function Loda() {
-  const navigate = useNavigate()
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms)
+  })
+}
+
+interface LodaProps {
+  onNavigate?: (route: '/chats' | '/login/qr') => void
+}
+
+export default function Loda({ onNavigate }: LodaProps) {
   const selectDevice = useDeviceStore((s) => s.selectDevice)
   const bootConnection = useConnection((s) => s.boot)
   const startedRef = useRef(false)
+  const mountedRef = useRef(true)
 
   const [progress, setProgress] = useState(15)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   const runLoader = useCallback(async () => {
     if (startedRef.current) return
@@ -61,21 +74,26 @@ export default function Loda() {
 
     try {
       await bootConnection()
+      if (!mountedRef.current) return
       setProgress(45)
 
       const allDevices = await fetchAllDevices()
+      if (!mountedRef.current) return
 
       // 1. Angalia kama kuna device yoyote iliyounganishwa (logged in)
       const linkedDevice = allDevices.find((d) => isDeviceLinked(d))
       if (linkedDevice?.id) {
         const confirmed = await checkDeviceIsLoggedIn(linkedDevice.id)
+        if (!mountedRef.current) return
         if (confirmed || isDeviceLinked(linkedDevice)) {
           selectDevice(linkedDevice.id)
           setProgress(85)
-          await new Promise((r) => window.setTimeout(r, 200))
+          await delay(200)
+          if (!mountedRef.current) return
           setProgress(100)
-          await new Promise((r) => window.setTimeout(r, 200))
-          navigate('/chats', { replace: true })
+          await delay(200)
+          if (!mountedRef.current) return
+          onNavigate?.('/chats')
           return
         }
       }
@@ -96,6 +114,7 @@ export default function Loda() {
       if (!targetDeviceId) {
         const generatedId = generateAutoDeviceId()
         const created = await devicesApi.addDevice({ device_id: generatedId })
+        if (!mountedRef.current) return
         targetDeviceId = created?.id || generatedId
       }
 
@@ -103,19 +122,21 @@ export default function Loda() {
 
       // Haijai 100% kwa sababu bado haja-pair (QR au Phone Pairing Code)
       setProgress(70)
-      await new Promise((r) => window.setTimeout(r, 250))
-      navigate('/login/qr', { replace: true })
+      await delay(250)
+      if (!mountedRef.current) return
+      onNavigate?.('/login/qr')
     } catch (err) {
+      if (!mountedRef.current) return
       const msg = toApiError(err).message
       if (!msg.toLowerCase().includes('connection changed')) {
-        toast.error(msg)
+        Alert.alert('Connection', msg)
       }
       setProgress(70)
-      window.setTimeout(() => {
-        navigate('/login/qr', { replace: true })
-      }, 300)
+      await delay(300)
+      if (!mountedRef.current) return
+      onNavigate?.('/login/qr')
     }
-  }, [bootConnection, navigate, selectDevice])
+  }, [bootConnection, onNavigate, selectDevice])
 
   useEffect(() => {
     void runLoader()
@@ -124,43 +145,87 @@ export default function Loda() {
   const clampedProgress = Math.min(100, Math.max(0, progress))
 
   return (
-    <div className="fixed inset-0 flex items-center justify-center bg-[#f7f8fa] font-sans select-none overflow-hidden">
-      <div className="flex flex-col items-center w-full max-w-[340px] px-5">
-        {/* Nembo ya WhatsApp */}
-        <svg
-          className="w-[52px] h-[52px] fill-[#d1d7db] mb-6"
-          viewBox="0 0 39 39"
-          xmlns="http://www.w3.org/2000/svg"
-          aria-hidden="true"
-        >
-          <path d="M19.5 3C10.4 3 3 10.4 3 19.5c0 2.9.8 5.7 2.2 8.2L3 36l8.5-2.2c2.4 1.3 5.1 2 8 2 9.1 0 16.5-7.4 16.5-16.5S28.6 3 19.5 3zm0 29.8c-2.5 0-4.9-.7-7-1.9l-.5-.3-5.1 1.3 1.4-4.9-.3-.5c-1.4-2.1-2.1-4.6-2.1-7.1 0-7.4 6.1-13.5 13.5-13.5s13.5 6.1 13.5 13.5-6 13.4-13.4 13.4zm7.4-10.1c-.4-.2-2.4-1.2-2.8-1.3-.4-.1-.6-.2-.9.2-.3.4-1 1.3-1.3 1.6-.2.3-.5.3-.9.1-.4-.2-1.7-.6-3.3-2-1.2-1.1-2-2.4-2.3-2.8-.2-.4 0-.6.2-.8.2-.2.4-.5.6-.7.2-.2.3-.4.4-.7.1-.3.1-.5 0-.7-.1-.2-.9-2.2-1.3-3-.3-.8-.7-.7-.9-.7h-.8c-.3 0-.7.1-1.1.5-.4.4-1.5 1.4-1.5 3.5s1.5 4.1 1.7 4.4c.2.3 3 4.5 7.2 6.3 1 .4 1.8.7 2.4.9 1 .3 1.9.3 2.6.2.8-.1 2.4-1 2.8-1.9.3-.9.3-1.7.2-1.9-.1-.2-.4-.3-.8-.5z" />
-        </svg>
+    <View style={styles.screenRoot}>
+      <View style={styles.centerCard}>
+        <View style={styles.logoBadge}>
+          <Text style={styles.logoGlyph}>💬</Text>
+        </View>
 
-        <div className="text-[18px] font-normal text-[#41525d] mb-[26px] tracking-[0.2px]">
-          WhatsApp
-        </div>
+        <Text style={styles.brandLabel}>WhatsApp</Text>
 
-        {/* Mstari wa wino wa kijani unaojaa kimya kimya */}
-        <div className="w-full h-[3px] bg-[#e9edef] rounded-[2px] overflow-hidden mb-7 relative">
-          <div
-            className="h-full bg-[#00a884] rounded-[2px] transition-all duration-300 ease-out"
-            style={{ width: `${clampedProgress}%` }}
-          />
-        </div>
+        {/* Mstari wa kijani unaojaa */}
+        <View style={styles.progressTrack}>
+          <View style={[styles.progressFill, { width: `${clampedProgress}%` }]} />
+        </View>
 
-        {/* Maelezo ya usalama chini */}
-        <div className="flex items-center gap-1.5 text-[13px] text-[#8696a0]">
-          <svg
-            className="w-3 h-3 fill-[#8696a0]"
-            viewBox="0 0 12 16"
-            xmlns="http://www.w3.org/2000/svg"
-            aria-hidden="true"
-          >
-            <path d="M9.5 6h-.7V4.3C8.8 2.5 7.4 1 5.6 1 3.8 1 2.4 2.5 2.4 4.3V6h-.7C.8 6 0 6.8 0 7.7v5.6C0 14.2.8 15 1.7 15h7.8c.9 0 1.7-.8 1.7-1.7V7.7C11.2 6.8 10.4 6 9.5 6zM3.8 4.3c0-1 .8-1.8 1.8-1.8s1.8.8 1.8 1.8V6H3.8V4.3zm5.9 9c0 .2-.1.3-.2.3H1.7c-.1 0-.2-.1-.2-.3V7.7c0-.2.1-.3.2-.3h7.8c.1 0 .2.1.2.3v5.6z" />
-          </svg>
-          <span>from Apex</span>
-        </div>
-      </div>
-    </div>
+        {/* Maelezo ya chini */}
+        <View style={styles.footerRow}>
+          <Text style={styles.lockGlyph}>🔒</Text>
+          <Text style={styles.footerText}>from Apex</Text>
+        </View>
+      </View>
+    </View>
   )
 }
+
+const styles = StyleSheet.create({
+  screenRoot: {
+    flex: 1,
+    backgroundColor: '#0b141a',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 20,
+  },
+  centerCard: {
+    width: '100%',
+    maxWidth: 340,
+    alignItems: 'center',
+  },
+  logoBadge: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: '#111b21',
+    borderWidth: 1,
+    borderColor: '#222e35',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 20,
+  },
+  logoGlyph: {
+    fontSize: 30,
+  },
+  brandLabel: {
+    fontSize: 19,
+    fontWeight: '500',
+    color: '#e9edef',
+    letterSpacing: 0.2,
+    marginBottom: 24,
+  },
+  progressTrack: {
+    width: '100%',
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#202c33',
+    overflow: 'hidden',
+    marginBottom: 26,
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: 2,
+    backgroundColor: '#25d366',
+  },
+  footerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  lockGlyph: {
+    fontSize: 12,
+    color: '#8696a0',
+  },
+  footerText: {
+    fontSize: 13,
+    color: '#8696a0',
+  },
+})
