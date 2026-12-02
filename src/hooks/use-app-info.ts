@@ -1,6 +1,6 @@
-import { appInfo } from '@/api/app'
-import { usePrivateQuery } from '@/lib/private-query'
-import { useConnection } from '@/stores/connection'
+import { appInfo } from '../api/app'
+import { usePrivateQuery } from '../lib/private-query'
+import { useConnection } from '../stores/connection'
 
 export function useAppInfo() {
   const status = useConnection((state) => state.status)
