@@ -1,17 +1,32 @@
+import { Platform, ToastAndroid } from 'react-native'
 import { useMutation } from '@tanstack/react-query'
-import { toast } from 'sonner'
-import { toApiError } from '@/lib/api-error'
+import { toApiError } from '../lib/api-error'
+
+export type ActionToastKind = 'success' | 'error'
+
+export interface ActionNotifyPayload {
+  kind: ActionToastKind
+  message: string
+}
+
+function showNativeToast(message: string) {
+  if (Platform.OS === 'android') {
+    ToastAndroid.show(message, ToastAndroid.SHORT)
+  }
+}
 
 /**
- * Wraps a mutation with the standard toast-on-success/error behaviour used by
- * every action form. Returns the mutation plus the last successful result for
- * inline display.
+ * Wraps a mutation with native feedback on success/error used by action forms.
+ * Uses Android ToastAndroid by default and optionally forwards notifications to
+ * a custom listener (e.g. a native banner/toast store).
  */
 export function useActionMutation<TData, TVars>(
   mutationFn: (vars: TVars) => Promise<TData>,
   options?: {
     successMessage?: string | ((data: TData) => string)
     onSuccess?: (data: TData, vars: TVars) => void
+    onError?: (error: unknown, message: string, vars: TVars) => void
+    onNotify?: (notification: ActionNotifyPayload) => void
   },
 ) {
   return useMutation<TData, unknown, TVars>({
@@ -21,9 +36,15 @@ export function useActionMutation<TData, TVars>(
         typeof options?.successMessage === 'function'
           ? options.successMessage(data)
           : (options?.successMessage ?? 'Done')
-      toast.success(message)
+      showNativeToast(message)
+      options?.onNotify?.({ kind: 'success', message })
       options?.onSuccess?.(data, vars)
     },
-    onError: (error) => toast.error(toApiError(error).message),
+    onError: (error, vars) => {
+      const message = toApiError(error).message
+      showNativeToast(message)
+      options?.onNotify?.({ kind: 'error', message })
+      options?.onError?.(error, message, vars)
+    },
   })
 }
