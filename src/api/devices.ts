@@ -1,5 +1,5 @@
-import type { DeviceStatus, LoginQr, PairCode, RegistryDevice } from '@/api/types'
-import { http, results } from '@/lib/http'
+import type { DeviceStatus, LoginQr, PairCode, RegistryDevice } from './types'
+import { http, results } from '../lib/http'
 
 export interface AddDevicePayload {
   device_id?: string
