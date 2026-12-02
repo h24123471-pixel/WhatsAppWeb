@@ -1,11 +1,21 @@
 import { useState } from 'react'
 import {
+  ActivityIndicator,
+  Image,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native'
+import {
   useInfiniteQuery,
   useQuery,
   useQueryClient,
   type InfiniteData,
 } from '@tanstack/react-query'
-import { Download, Eye, Forward, Loader2, RefreshCw } from 'lucide-react'
 import {
   downloadNewsletterMedia,
   getNewsletterMessageUpdates,
@@ -13,56 +23,82 @@ import {
   type NewsletterMessage,
   type NewsletterMessagesResponse,
   type NewsletterMetadata,
-} from '@/api/newsletter'
-import { IdText } from '@/components/shared/id-text'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet'
-import { Skeleton } from '@/components/ui/skeleton'
-import { useActionMutation } from '@/hooks/use-action-mutation'
-import { useAppInfo } from '@/hooks/use-app-info'
-import { useSelectedDevice } from '@/hooks/use-device-guard'
-import { toApiError } from '@/lib/api-error'
-import { formatBytes, formatDate } from '@/lib/format'
-import { trackedQueryFn } from '@/lib/private-query'
-import { rerootServerUrl } from '@/lib/url'
-import { useConnection } from '@/stores/connection'
-import { channelName } from '@/features/newsletter/channel'
-import { LiveUpdatesSwitch } from '@/features/newsletter/live-updates'
+} from '../../api/newsletter'
+import { useActionMutation } from '../../hooks/use-action-mutation'
+import { useAppInfo } from '../../hooks/use-app-info'
+import { useSelectedDevice } from '../../hooks/use-device-guard'
+import { toApiError } from '../../lib/api-error'
+import { formatBytes, formatDate } from '../../lib/format'
+import { trackedQueryFn } from '../../lib/private-query'
+import { rerootServerUrl } from '../../lib/url'
+import { useConnection } from '../../stores/connection'
+import { channelName } from './channel'
+import { LiveUpdatesSwitch } from './live-updates'
 
 const PAGE_SIZE = 20
+
+export type OpenExternalMediaHandler = (url: string, filename?: string) => void | Promise<void>
 
 export function ChannelMessagesSheet({
   channel,
   onOpenChange,
+  onOpenMedia,
 }: {
   channel: NewsletterMetadata | null
   onOpenChange: (open: boolean) => void
+  onOpenMedia?: OpenExternalMediaHandler
 }) {
   return (
-    <Sheet open={!!channel} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
-        <SheetHeader>
-          <SheetTitle className="truncate pr-8">
-            {channel ? channelName(channel) : 'Channel'}
-          </SheetTitle>
-          <SheetDescription asChild>
-            <IdText value={channel?.id ?? ''} />
-          </SheetDescription>
-        </SheetHeader>
-        {channel && <ChannelMessages key={channel.id} newsletterId={channel.id} />}
-      </SheetContent>
-    </Sheet>
+    <Modal
+      visible={Boolean(channel)}
+      transparent
+      animationType="slide"
+      onRequestClose={() => onOpenChange(false)}
+    >
+      <Pressable style={styles.backdrop} onPress={() => onOpenChange(false)}>
+        <Pressable style={styles.sheetCard} onPress={() => {}}>
+          <View style={styles.sheetHeader}>
+            <View style={styles.headerTextCol}>
+              <Text style={styles.sheetTitle} numberOfLines={1} ellipsizeMode="tail">
+                {channel ? channelName(channel) : 'Channel'}
+              </Text>
+              {channel?.id ? (
+                <Text style={styles.sheetSubtitle} selectable numberOfLines={1} ellipsizeMode="tail">
+                  {channel.id}
+                </Text>
+              ) : null}
+            </View>
+            <TouchableOpacity
+              style={styles.closeBtn}
+              onPress={() => onOpenChange(false)}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.closeBtnText}>✕</Text>
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView style={styles.sheetBody} contentContainerStyle={styles.sheetContent}>
+            {channel ? (
+              <ChannelMessages
+                key={channel.id}
+                newsletterId={channel.id}
+                onOpenMedia={onOpenMedia}
+              />
+            ) : null}
+          </ScrollView>
+        </Pressable>
+      </Pressable>
+    </Modal>
   )
 }
 
-function ChannelMessages({ newsletterId }: { newsletterId: string }) {
+function ChannelMessages({
+  newsletterId,
+  onOpenMedia,
+}: {
+  newsletterId: string
+  onOpenMedia?: OpenExternalMediaHandler
+}) {
   const device = useSelectedDevice()
   const connectionId = useConnection((state) => state.connectionId)
   const queryClient = useQueryClient()
@@ -128,95 +164,128 @@ function ChannelMessages({ newsletterId }: { newsletterId: string }) {
     },
   )
 
+  const canRefreshCounters = !refresh.isPending && messages.length > 0
+
   return (
-    <div className="flex flex-col gap-4 px-4 pb-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <View style={styles.messagesContainer}>
+      <View style={styles.toolbarRow}>
         <LiveUpdatesSwitch newsletterId={newsletterId} />
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={refresh.isPending || messages.length === 0}
-          onClick={() => refresh.mutate()}
+        <TouchableOpacity
+          style={[styles.refreshBtn, !canRefreshCounters && styles.btnDisabled]}
+          disabled={!canRefreshCounters}
+          onPress={() => refresh.mutate()}
+          activeOpacity={0.8}
         >
           {refresh.isPending ? (
-            <Loader2 className="size-4 animate-spin" />
+            <ActivityIndicator size="small" color="#e9edef" />
           ) : (
-            <RefreshCw className="size-4" />
+            <Text style={styles.refreshBtnText}>↻ Refresh counters</Text>
           )}
-          Refresh counters
-        </Button>
-      </div>
+        </TouchableOpacity>
+      </View>
 
-      {query.isLoading && <Skeleton className="h-40" />}
-      {query.error && <p className="text-destructive text-sm">{toApiError(query.error).message}</p>}
-      {query.isSuccess && messages.length === 0 && (
-        <p className="text-muted-foreground text-sm">No recent posts.</p>
-      )}
+      {query.isLoading ? <View style={styles.skeletonBox} /> : null}
 
-      <ul className="flex flex-col divide-y">
-        {messages.map((message) => (
-          <MessageRow key={message.server_id} newsletterId={newsletterId} message={message} />
-        ))}
-      </ul>
+      {query.error ? (
+        <Text style={styles.errorText}>{toApiError(query.error).message}</Text>
+      ) : null}
 
-      {query.hasNextPage && (
-        <Button
-          variant="outline"
-          size="sm"
-          className="self-center"
+      {query.isSuccess && messages.length === 0 ? (
+        <Text style={styles.mutedText}>No recent posts.</Text>
+      ) : null}
+
+      {messages.length > 0 ? (
+        <View style={styles.listCard}>
+          {messages.map((message, index) => (
+            <MessageRow
+              key={message.server_id}
+              newsletterId={newsletterId}
+              message={message}
+              onOpenMedia={onOpenMedia}
+              isLast={index === messages.length - 1}
+            />
+          ))}
+        </View>
+      ) : null}
+
+      {query.hasNextPage ? (
+        <TouchableOpacity
+          style={[styles.loadMoreBtn, query.isFetchingNextPage && styles.btnDisabled]}
           disabled={query.isFetchingNextPage}
-          onClick={() => void query.fetchNextPage()}
+          onPress={() => void query.fetchNextPage()}
+          activeOpacity={0.8}
         >
-          {query.isFetchingNextPage && <Loader2 className="size-4 animate-spin" />}
-          Load older
-        </Button>
-      )}
-    </div>
+          {query.isFetchingNextPage ? (
+            <ActivityIndicator size="small" color="#e9edef" />
+          ) : null}
+          <Text style={styles.loadMoreText}>Load older</Text>
+        </TouchableOpacity>
+      ) : null}
+    </View>
   )
 }
 
 function MessageRow({
   newsletterId,
   message,
+  onOpenMedia,
+  isLast = false,
 }: {
   newsletterId: string
   message: NewsletterMessage
+  onOpenMedia?: OpenExternalMediaHandler
+  isLast?: boolean
 }) {
   const reactions = Object.entries(message.reaction_counts ?? {})
 
   return (
-    <li className="flex flex-col gap-1.5 py-3">
-      <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-        <span className="font-mono">#{message.server_id}</span>
-        {message.type && <Badge variant="outline">{message.type}</Badge>}
-        {message.timestamp && <span>{formatDate(message.timestamp)}</span>}
-      </div>
-      {message.text && <p className="text-sm break-words whitespace-pre-wrap">{message.text}</p>}
-      {message.type === 'media' && (
-        <NewsletterMedia newsletterId={newsletterId} serverId={message.server_id} />
-      )}
-      <div className="text-muted-foreground flex flex-wrap items-center gap-3 text-xs">
-        {message.views_count > 0 && (
-          <span className="flex items-center gap-1" title="Views (reported to admins only)">
-            <Eye className="size-3.5" />
-            {message.views_count}
-          </span>
-        )}
-        <span className="flex items-center gap-1" title="Forwards">
-          <Forward className="size-3.5" />
-          {message.forwards_count}
-        </span>
+    <View style={[styles.messageRow, !isLast && styles.rowBorder]}>
+      <View style={styles.metaLine}>
+        <Text style={styles.serverIdText}>#{message.server_id}</Text>
+        {message.type ? (
+          <View style={styles.typeBadge}>
+            <Text style={styles.typeBadgeText}>{message.type}</Text>
+          </View>
+        ) : null}
+        {message.timestamp ? (
+          <Text style={styles.timestampText}>{formatDate(message.timestamp)}</Text>
+        ) : null}
+      </View>
+
+      {message.text ? <Text style={styles.bodyText}>{message.text}</Text> : null}
+
+      {message.type === 'media' ? (
+        <NewsletterMedia
+          newsletterId={newsletterId}
+          serverId={message.server_id}
+          onOpenMedia={onOpenMedia}
+        />
+      ) : null}
+
+      <View style={styles.countersRow}>
+        {message.views_count > 0 ? (
+          <Text style={styles.counterText}>👁 {message.views_count}</Text>
+        ) : null}
+        <Text style={styles.counterText}>↪ {message.forwards_count}</Text>
         {reactions.map(([emoji, count]) => (
-          <span key={emoji}>
+          <Text key={emoji} style={styles.counterText}>
             {emoji} {count}
-          </span>
+          </Text>
         ))}
-      </div>
-    </li>
+      </View>
+    </View>
   )
 }
 
-function NewsletterMedia({ newsletterId, serverId }: { newsletterId: string; serverId: number }) {
+function NewsletterMedia({
+  newsletterId,
+  serverId,
+  onOpenMedia,
+}: {
+  newsletterId: string
+  serverId: number
+  onOpenMedia?: OpenExternalMediaHandler
+}) {
   const [open, setOpen] = useState(false)
   const device = useSelectedDevice()
   const baseUrl = useConnection((state) => state.baseUrl)
@@ -233,45 +302,305 @@ function NewsletterMedia({ newsletterId, serverId }: { newsletterId: string; ser
 
   if (!open) {
     return (
-      <Button variant="outline" size="sm" className="self-start" onClick={() => setOpen(true)}>
-        <Download className="size-3.5" />
-        Download media
-      </Button>
+      <TouchableOpacity
+        style={styles.downloadBtn}
+        onPress={() => setOpen(true)}
+        activeOpacity={0.8}
+      >
+        <Text style={styles.downloadBtnText}>↓ Download media</Text>
+      </TouchableOpacity>
     )
   }
 
-  if (query.isLoading) return <Loader2 className="text-muted-foreground size-4 animate-spin" />
+  if (query.isLoading) {
+    return <ActivityIndicator size="small" color="#25d366" />
+  }
 
   if (query.isError || !query.data) {
     return (
-      <div className="flex items-center gap-2">
-        <p className="text-destructive text-xs">
+      <View style={styles.mediaErrorRow}>
+        <Text style={styles.errorText}>
           {query.error ? toApiError(query.error).message : 'Download failed'}
-        </p>
-        <Button
-          variant="outline"
-          size="sm"
+        </Text>
+        <TouchableOpacity
+          style={[styles.retryBtn, query.isFetching && styles.btnDisabled]}
           disabled={query.isFetching}
-          onClick={() => void query.refetch()}
+          onPress={() => void query.refetch()}
+          activeOpacity={0.8}
         >
-          Retry
-        </Button>
-      </div>
+          <Text style={styles.retryBtnText}>Retry</Text>
+        </TouchableOpacity>
+      </View>
     )
   }
 
   const src = rerootServerUrl(baseUrl ?? '', query.data.file_path, info?.base_path ?? '')
   const type = query.data.media_type
 
-  return type === 'image' || type === 'sticker' ? (
-    <img src={src} alt={query.data.filename} className="max-h-64 self-start rounded-md" />
-  ) : type === 'video' || type === 'video_note' ? (
-    <video src={src} controls className="max-h-64 self-start rounded-md" />
-  ) : type === 'audio' ? (
-    <audio src={src} controls />
-  ) : (
-    <a href={src} target="_blank" rel="noreferrer" className="text-primary text-sm underline">
-      {query.data.filename || 'Download file'} · {formatBytes(query.data.file_size)}
-    </a>
+  if (type === 'image' || type === 'sticker') {
+    return (
+      <Image
+        source={{ uri: src }}
+        style={styles.mediaImage}
+        resizeMode="contain"
+        accessibilityLabel={query.data.filename}
+      />
+    )
+  }
+
+  return (
+    <TouchableOpacity
+      style={styles.attachmentBtn}
+      onPress={() => {
+        if (onOpenMedia) void onOpenMedia(src, query.data?.filename)
+      }}
+      activeOpacity={0.8}
+    >
+      <Text style={styles.attachmentText} numberOfLines={1} ellipsizeMode="middle">
+        {query.data.filename || `${type || 'Media'} file`} · {formatBytes(query.data.file_size)}
+      </Text>
+    </TouchableOpacity>
   )
 }
+
+const styles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(11, 20, 26, 0.82)',
+    justifyContent: 'flex-end',
+  },
+  sheetCard: {
+    maxHeight: '88%',
+    backgroundColor: '#0b141a',
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    borderWidth: 1,
+    borderColor: '#222e35',
+    overflow: 'hidden',
+  },
+  sheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    backgroundColor: '#111b21',
+    borderBottomWidth: 1,
+    borderBottomColor: '#222e35',
+  },
+  headerTextCol: {
+    flex: 1,
+    gap: 2,
+  },
+  sheetTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#e9edef',
+  },
+  sheetSubtitle: {
+    fontSize: 11,
+    fontFamily: 'monospace',
+    color: '#8696a0',
+  },
+  closeBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#202c33',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  closeBtnText: {
+    fontSize: 14,
+    color: '#e9edef',
+    fontWeight: '600',
+  },
+  sheetBody: {
+    flexGrow: 0,
+  },
+  sheetContent: {
+    padding: 16,
+    paddingBottom: 28,
+  },
+  messagesContainer: {
+    flexDirection: 'column',
+    gap: 14,
+  },
+  toolbarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  refreshBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#2a3942',
+    backgroundColor: '#202c33',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  refreshBtnText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#e9edef',
+  },
+  skeletonBox: {
+    height: 150,
+    borderRadius: 10,
+    backgroundColor: '#111b21',
+    borderWidth: 1,
+    borderColor: '#222e35',
+    opacity: 0.65,
+  },
+  errorText: {
+    fontSize: 13,
+    color: '#f15c6d',
+    flexShrink: 1,
+  },
+  mutedText: {
+    fontSize: 13,
+    color: '#8696a0',
+  },
+  listCard: {
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#222e35',
+    backgroundColor: '#111b21',
+    paddingHorizontal: 12,
+  },
+  messageRow: {
+    flexDirection: 'column',
+    gap: 6,
+    paddingVertical: 12,
+  },
+  rowBorder: {
+    borderBottomWidth: 1,
+    borderBottomColor: '#222e35',
+  },
+  metaLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  serverIdText: {
+    fontSize: 11,
+    fontFamily: 'monospace',
+    color: '#8696a0',
+  },
+  typeBadge: {
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#2a3942',
+    backgroundColor: '#202c33',
+    paddingHorizontal: 8,
+    paddingVertical: 1,
+  },
+  typeBadgeText: {
+    fontSize: 11,
+    color: '#25d366',
+    fontWeight: '500',
+  },
+  timestampText: {
+    fontSize: 11,
+    color: '#8696a0',
+  },
+  bodyText: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: '#e9edef',
+  },
+  countersRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 12,
+    marginTop: 2,
+  },
+  counterText: {
+    fontSize: 12,
+    color: '#8696a0',
+  },
+  downloadBtn: {
+    alignSelf: 'flex-start',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#2a3942',
+    backgroundColor: '#202c33',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  downloadBtnText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#25d366',
+  },
+  mediaErrorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  retryBtn: {
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#2a3942',
+    backgroundColor: '#202c33',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  retryBtnText: {
+    fontSize: 12,
+    color: '#e9edef',
+    fontWeight: '500',
+  },
+  mediaImage: {
+    width: '100%',
+    maxWidth: 320,
+    height: 220,
+    borderRadius: 8,
+    backgroundColor: '#202c33',
+  },
+  attachmentBtn: {
+    alignSelf: 'flex-start',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(37, 211, 102, 0.35)',
+    backgroundColor: 'rgba(37, 211, 102, 0.1)',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  attachmentText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#25d366',
+  },
+  loadMoreBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    alignSelf: 'center',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#2a3942',
+    backgroundColor: '#202c33',
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+  },
+  loadMoreText: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: '#e9edef',
+  },
+  btnDisabled: {
+    opacity: 0.45,
+  },
+})
