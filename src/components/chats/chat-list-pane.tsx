@@ -1,16 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Image,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Archive, Check, Pin, Search } from 'lucide-react'
-import { getChatMessages, listChats, type ChatInfo } from '@/api/chat'
-import { getUserAvatar } from '@/api/user'
-import { Switch } from '@/components/ui/switch'
-import { chatListQueryKey } from '@/features/chat/device-scope'
-import { chatDisplayName, senderDisplayName } from '@/features/chat/display-name'
-import { isMessageOrChatEvent, onWsEvent } from '@/lib/events'
-import { isZeroTime } from '@/lib/format'
-import { connectionPlaceholder, trackedQueryFn } from '@/lib/private-query'
-import { cn } from '@/lib/utils'
-import { useConnection } from '@/stores/connection'
+import { getChatMessages, listChats, type ChatInfo } from '../../api/chat'
+import { getUserAvatar } from '../../api/user'
+import { chatListQueryKey } from '../../features/chat/device-scope'
+import { chatDisplayName, senderDisplayName } from '../../features/chat/display-name'
+import { isMessageOrChatEvent, onWsEvent } from '../../lib/events'
+import { isZeroTime } from '../../lib/format'
+import { connectionPlaceholder, trackedQueryFn } from '../../lib/private-query'
+import { useConnection } from '../../stores/connection'
 
 export const CHAT_PAGE_SIZE = 25
 
@@ -215,39 +224,38 @@ function formatWhatsAppListTime(timestamp: string | undefined): string {
 
 function ChatListSkeleton({ count = 12 }: { count?: number }) {
   return (
-    <div className="flex flex-col divide-y divide-white/[0.04]">
+    <View style={styles.skeletonList}>
       {Array.from({ length: count }).map((_, index) => (
-        <div
-          key={index}
-          className="flex animate-pulse items-center gap-3.5 px-4 py-3"
-          aria-hidden="true"
-        >
-          <div className="h-10 w-10 shrink-0 rounded-full bg-[#2a2f32]" />
-          <div className="min-w-0 flex-1 space-y-2">
-            <div className="h-3 w-3/4 rounded bg-[#2a2f32]" />
-            <div className="h-2.5 w-1/2 rounded bg-[#202427]" />
-          </div>
-          <div className="h-2.5 w-8 shrink-0 rounded bg-[#2a2f32]" />
-        </div>
+        <View key={index} style={styles.skeletonRow}>
+          <View style={styles.skeletonAvatar} />
+          <View style={styles.skeletonLines}>
+            <View style={styles.skeletonLinePrimary} />
+            <View style={styles.skeletonLineSecondary} />
+          </View>
+          <View style={styles.skeletonTime} />
+        </View>
       ))}
-    </div>
+    </View>
   )
 }
 
 export function ChatAvatar({
   chat,
   deviceId,
-  className,
+  size = 40,
+  style,
   selected,
 }: {
   chat: ChatInfo
   deviceId: string
-  className?: string
+  size?: number
+  style?: StyleProp<ViewStyle>
   selected?: boolean
 }) {
   const title = chatDisplayName(chat)
   const initial = title.slice(0, 1).toUpperCase() || '?'
   const connectionId = useConnection((state) => state.connectionId)
+  const palette = avatarStyleFor(chat.jid)
 
   const avatarQuery = useQuery({
     queryKey: ['chat-avatar', deviceId, chat.jid, connectionId],
@@ -264,26 +272,32 @@ export function ChatAvatar({
   const avatarUrl = avatarQuery.data?.url
 
   return (
-    <span className="relative inline-flex shrink-0">
-      <span
-        className={cn('wa-avatar shrink-0 overflow-hidden', className)}
-        style={avatarStyleFor(chat.jid)}
+    <View style={[styles.avatarWrap, { width: size, height: size }, style]}>
+      <View
+        style={[
+          styles.avatarCircle,
+          {
+            width: size,
+            height: size,
+            borderRadius: size / 2,
+            backgroundColor: palette.bg,
+          },
+        ]}
       >
         {avatarUrl ? (
-          <img src={avatarUrl} alt={title} className="h-full w-full object-cover" />
+          <Image source={{ uri: avatarUrl }} style={styles.avatarImage} resizeMode="cover" />
         ) : (
-          initial
+          <Text style={[styles.avatarInitial, { color: palette.color, fontSize: Math.max(12, size * 0.4) }]}>
+            {initial}
+          </Text>
         )}
-      </span>
-      {selected && (
-        <span
-          aria-label="Selected"
-          className="absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full border border-[#0b141a] bg-[#25d366] text-[#0b141a]"
-        >
-          <Check className="size-2.5 stroke-[3]" />
-        </span>
-      )}
-    </span>
+      </View>
+      {selected ? (
+        <View style={styles.selectedBadge}>
+          <Text style={styles.selectedBadgeGlyph}>✓</Text>
+        </View>
+      ) : null}
+    </View>
   )
 }
 
@@ -314,10 +328,7 @@ function ChatListRow({
   const rawUnread = getChatUnreadCount(chat)
   const unreadCount = isActive || isMarkedRead ? 0 : rawUnread
   const hasUnread = unreadCount > 0
-
-  const longPressTimerRef = useRef<number | null>(null)
   const longPressLockUntilRef = useRef<number>(0)
-  const startPointRef = useRef<{ x: number; y: number } | null>(null)
 
   const latestMsgQuery = useQuery({
     queryKey: ['chat-last-sender-preview', deviceId, chat.jid, chat.last_message_time, connectionId],
@@ -340,49 +351,14 @@ function ChatListRow({
   const preview =
     (baseInfo.needsMessageLookup ? fallbackPreview : baseInfo.preview) || baseInfo.preview
 
-  const clearLongPress = () => {
-    if (longPressTimerRef.current !== null) {
-      window.clearTimeout(longPressTimerRef.current)
-      longPressTimerRef.current = null
-    }
-  }
-
-  useEffect(() => {
-    return () => clearLongPress()
-  }, [])
-
-  const triggerLongPressSelect = () => {
-    clearLongPress()
+  const handleLongPress = () => {
     longPressLockUntilRef.current = Date.now() + 750
     if (!isSelected) {
       onToggleSelect(chat.jid)
     }
   }
 
-  const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
-    if (e.pointerType === 'mouse' && e.button !== 0) return
-    startPointRef.current = { x: e.clientX, y: e.clientY }
-    clearLongPress()
-    longPressTimerRef.current = window.setTimeout(() => {
-      triggerLongPressSelect()
-    }, 450)
-  }
-
-  const handlePointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
-    if (!startPointRef.current || longPressTimerRef.current === null) return
-    const dx = Math.abs(e.clientX - startPointRef.current.x)
-    const dy = Math.abs(e.clientY - startPointRef.current.y)
-    if (dx > 8 || dy > 8) {
-      clearLongPress()
-    }
-  }
-
-  const handlePointerEnd = () => {
-    startPointRef.current = null
-    clearLongPress()
-  }
-
-  const handleClick = () => {
+  const handlePress = () => {
     if (Date.now() < longPressLockUntilRef.current) {
       return
     }
@@ -394,51 +370,46 @@ function ChatListRow({
   }
 
   return (
-    <button
-      type="button"
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerEnd}
-      onPointerCancel={handlePointerEnd}
-      onContextMenu={(e) => {
-        e.preventDefault()
-        triggerLongPressSelect()
-      }}
-      onClick={handleClick}
-      className={cn(
-        'wa-chat-item select-none',
-        isActive && !selectionMode && 'active',
-        isSelected && 'bg-[#25d366]/10',
-      )}
+    <TouchableOpacity
+      style={[
+        styles.chatRow,
+        isActive && !selectionMode && styles.chatRowActive,
+        isSelected && styles.chatRowSelected,
+      ]}
+      onPress={handlePress}
+      onLongPress={handleLongPress}
+      delayLongPress={450}
+      activeOpacity={0.75}
     >
-      <ChatAvatar chat={chat} deviceId={deviceId} selected={isSelected} />
-      <span className="wa-chat-info">
-        <span className="wa-chat-top">
-          <span className="wa-chat-name">{title}</span>
-          <span className={cn('wa-chat-time', hasUnread && 'is-unread')}>
+      <ChatAvatar chat={chat} deviceId={deviceId} size={42} selected={isSelected} />
+
+      <View style={styles.chatInfo}>
+        <View style={styles.chatTop}>
+          <Text style={styles.chatName} numberOfLines={1}>
+            {title}
+          </Text>
+          <Text style={[styles.chatTime, hasUnread && styles.chatTimeUnread]} numberOfLines={1}>
             {formatWhatsAppListTime(chat.last_message_time)}
-          </span>
-        </span>
-        <span className="wa-chat-bottom">
-          {preview ? (
-            <span className="wa-chat-preview">{preview}</span>
-          ) : (
-            <span className="wa-chat-preview" />
-          )}
-          <span className="flex shrink-0 items-center gap-1.5">
-            {isPinned && <Pin className="size-3.5 text-[#9aa0a6]" />}
-            {hasUnread && (
-              <span
-                className="wa-unread-badge"
-                aria-label={`${unreadCount} unread messages`}
-              >
-                {unreadCount > 99 ? '99+' : unreadCount}
-              </span>
-            )}
-          </span>
-        </span>
-      </span>
-    </button>
+          </Text>
+        </View>
+
+        <View style={styles.chatBottom}>
+          <Text style={styles.chatPreview} numberOfLines={1}>
+            {preview || ' '}
+          </Text>
+          <View style={styles.chatBadges}>
+            {isPinned ? <Text style={styles.pinGlyph}>📌</Text> : null}
+            {hasUnread ? (
+              <View style={styles.unreadBadge}>
+                <Text style={styles.unreadBadgeText}>
+                  {unreadCount > 99 ? '99+' : unreadCount}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        </View>
+      </View>
+    </TouchableOpacity>
   )
 }
 
@@ -557,58 +528,54 @@ export function ConnectedChatList({
   const visibleChats = viewingArchived ? activeAndArchived.archived : activeAndArchived.active
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-1.5">
-      {(showSearch || search.length > 0 || hasMedia) && (
-        <div className="wa-filter-box">
-          <div className="wa-search-wrap">
-            <Search className="wa-search-icon size-3.5" />
-            <input
-              type="text"
-              className="wa-search-input"
+    <View style={styles.root}>
+      {showSearch || search.length > 0 || hasMedia ? (
+        <View style={styles.filterBox}>
+          <View style={styles.searchWrap}>
+            <Text style={styles.searchGlyph}>🔍</Text>
+            <TextInput
+              style={styles.searchInput}
               placeholder="Search chats & groups"
+              placeholderTextColor="#8696a0"
               value={search}
-              onChange={(event) => {
-                setSearch(event.target.value)
-              }}
+              onChangeText={setSearch}
+              autoCapitalize="none"
+              autoCorrect={false}
             />
-          </div>
-          <label className="wa-switch-row">
+          </View>
+          <View style={styles.switchRow}>
             <Switch
-              checked={hasMedia}
-              onCheckedChange={(value) => {
-                setHasMedia(value)
-              }}
+              value={hasMedia}
+              onValueChange={setHasMedia}
+              trackColor={{ false: '#2a3942', true: 'rgba(37, 211, 102, 0.45)' }}
+              thumbColor={hasMedia ? '#25d366' : '#8696a0'}
             />
-            <span>Media only</span>
-          </label>
-        </div>
-      )}
+            <Text style={styles.switchLabel}>Media only</Text>
+          </View>
+        </View>
+      ) : null}
 
-      <div className="wa-chat-list">
-        {!viewingArchived && activeAndArchived.archived.length > 0 && (
-          <button
-            type="button"
-            onClick={() => onOpenArchived?.()}
-            className="wa-chat-item flex w-full items-center justify-between px-4 py-2.5 text-left"
+      <ScrollView style={styles.listScroll} keyboardShouldPersistTaps="handled">
+        {!viewingArchived && activeAndArchived.archived.length > 0 ? (
+          <TouchableOpacity
+            style={styles.archivedRow}
+            onPress={() => onOpenArchived?.()}
+            activeOpacity={0.75}
           >
-            <span className="flex items-center gap-3.5">
-              <span className="flex h-10 w-10 items-center justify-center text-[#9aa0a6]">
-                <Archive className="size-4" />
-              </span>
-              <span className="text-sm font-medium text-[#e9edef]">Archived</span>
-            </span>
-            <span className="text-xs font-medium text-[#25d366]">
-              {activeAndArchived.archived.length}
-            </span>
-          </button>
-        )}
+            <View style={styles.archivedLeft}>
+              <Text style={styles.archivedGlyph}>🗄</Text>
+              <Text style={styles.archivedLabel}>Archived</Text>
+            </View>
+            <Text style={styles.archivedCount}>{activeAndArchived.archived.length}</Text>
+          </TouchableOpacity>
+        ) : null}
 
         {query.isLoading ? (
           <ChatListSkeleton count={12} />
         ) : visibleChats.length === 0 ? (
-          <p className="p-6 text-center text-xs text-[#9aa0a6]">
+          <Text style={styles.emptyText}>
             {viewingArchived ? 'No archived chats' : 'No active chats yet'}
-          </p>
+          </Text>
         ) : (
           visibleChats.map((chat) => (
             <ChatListRow
@@ -625,7 +592,236 @@ export function ConnectedChatList({
             />
           ))
         )}
-      </div>
-    </div>
+      </ScrollView>
+    </View>
   )
 }
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    minHeight: 0,
+    backgroundColor: '#0b141a',
+    gap: 6,
+  },
+  filterBox: {
+    backgroundColor: '#111b21',
+    borderBottomWidth: 1,
+    borderBottomColor: '#222e35',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 10,
+  },
+  searchWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#202c33',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    gap: 8,
+  },
+  searchGlyph: {
+    fontSize: 13,
+    color: '#8696a0',
+  },
+  searchInput: {
+    flex: 1,
+    height: 38,
+    fontSize: 14,
+    color: '#e9edef',
+  },
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  switchLabel: {
+    fontSize: 13,
+    color: '#e9edef',
+  },
+  listScroll: {
+    flex: 1,
+  },
+  archivedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(233, 237, 239, 0.05)',
+  },
+  archivedLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  archivedGlyph: {
+    fontSize: 15,
+    color: '#8696a0',
+  },
+  archivedLabel: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: '#e9edef',
+  },
+  archivedCount: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#25d366',
+  },
+  emptyText: {
+    padding: 24,
+    textAlign: 'center',
+    fontSize: 12.5,
+    color: '#8696a0',
+  },
+  chatRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(233, 237, 239, 0.04)',
+  },
+  chatRowActive: {
+    backgroundColor: '#202c33',
+  },
+  chatRowSelected: {
+    backgroundColor: 'rgba(37, 211, 102, 0.12)',
+  },
+  chatInfo: {
+    flex: 1,
+    minWidth: 0,
+    gap: 3,
+  },
+  chatTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  chatName: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '500',
+    color: '#e9edef',
+  },
+  chatTime: {
+    fontSize: 11.5,
+    color: '#8696a0',
+  },
+  chatTimeUnread: {
+    color: '#25d366',
+    fontWeight: '600',
+  },
+  chatBottom: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  chatPreview: {
+    flex: 1,
+    fontSize: 13,
+    color: '#8696a0',
+  },
+  chatBadges: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  pinGlyph: {
+    fontSize: 12,
+    color: '#8696a0',
+  },
+  unreadBadge: {
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    paddingHorizontal: 6,
+    backgroundColor: '#25d366',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  unreadBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#0b141a',
+  },
+  avatarWrap: {
+    position: 'relative',
+  },
+  avatarCircle: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  avatarImage: {
+    width: '100%',
+    height: '100%',
+  },
+  avatarInitial: {
+    fontWeight: '700',
+  },
+  selectedBadge: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#25d366',
+    borderWidth: 1.5,
+    borderColor: '#0b141a',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  selectedBadgeGlyph: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#0b141a',
+    lineHeight: 12,
+  },
+  skeletonList: {
+    flexDirection: 'column',
+  },
+  skeletonRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(233, 237, 239, 0.04)',
+  },
+  skeletonAvatar: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: '#202c33',
+  },
+  skeletonLines: {
+    flex: 1,
+    gap: 7,
+  },
+  skeletonLinePrimary: {
+    height: 12,
+    width: '70%',
+    borderRadius: 6,
+    backgroundColor: '#202c33',
+  },
+  skeletonLineSecondary: {
+    height: 10,
+    width: '45%',
+    borderRadius: 5,
+    backgroundColor: '#111b21',
+  },
+  skeletonTime: {
+    width: 34,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: '#202c33',
+  },
+})
