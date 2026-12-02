@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type ComponentRef } from 'react'
 import { Image, ScrollView, StyleSheet, Text, View } from 'react-native'
 import type { ChatInfo } from '../api/chat'
 import type { NewsletterMetadata } from '../api/newsletter'
@@ -38,7 +38,7 @@ export default function UpdatesPage() {
   const device = useSelectedDevice()
   const [selection, setSelection] = useState<ChatSelection | null>(null)
   const [selectedMeta, setSelectedMeta] = useState<NewsletterMetadata | undefined>(undefined)
-  const scrollViewRef = useRef<ScrollView>(null)
+  const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null)
 
   const selectedChannel = selectedChatForDevice(selection, device)
 
