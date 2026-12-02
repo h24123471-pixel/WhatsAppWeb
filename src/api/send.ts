@@ -1,4 +1,4 @@
-import { clean, exec, type ApiRequest } from '@/api/request'
+import { clean, exec, type ApiRequest, type NativeFormFile } from './request'
 
 export interface SendResult {
   message_id?: string
@@ -63,7 +63,7 @@ export function sendText(payload: TextPayload): Promise<SendResult> {
 export interface MediaPayload extends ScheduleFields {
   phone: string
   caption?: string
-  file?: File
+  file?: File | NativeFormFile
   fileUrl?: string
   reply_message_id?: string
   is_forwarded?: boolean
