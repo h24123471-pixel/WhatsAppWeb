@@ -1,20 +1,9 @@
-import {
-  ChevronRight,
-  DoorOpen,
-  MessageSquare,
-  Pencil,
-  Timer,
-  UserPlus,
-  type LucideIcon,
-} from 'lucide-react'
-import { getGroupInfo, type GroupInfo } from '@/api/group'
-import { IdText } from '@/components/shared/id-text'
-import { Badge } from '@/components/ui/badge'
-import { Skeleton } from '@/components/ui/skeleton'
-import { toApiError } from '@/lib/api-error'
-import { usePrivateQuery } from '@/lib/private-query'
-import { formatDate, formatDay, isZeroTime } from '@/lib/format'
-import { cn } from '@/lib/utils'
+import { useState, type ReactNode } from 'react'
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { getGroupInfo, type GroupInfo } from '../../api/group'
+import { toApiError } from '../../lib/api-error'
+import { formatDate, formatDay, isZeroTime } from '../../lib/format'
+import { usePrivateQuery } from '../../lib/private-query'
 
 const DAY_SECONDS = 86_400
 const HOUR_SECONDS = 3_600
@@ -49,90 +38,110 @@ function shortId(jid: string): string {
   return jid.split('@')[0]
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-2">
-      <h3 className="text-sm font-medium">{title}</h3>
+    <View style={styles.section}>
+      <Text style={styles.sectionTitle}>{title}</Text>
       {children}
-    </div>
+    </View>
   )
 }
 
 function StatTile({ label, value }: { label: string; value: string }) {
   return (
-    <div className="bg-muted/40 flex flex-col gap-1 rounded-lg border p-3">
-      <span className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
-        {label}
-      </span>
-      <span className="font-heading text-xl leading-none font-semibold">{value}</span>
-    </div>
+    <View style={styles.statTile}>
+      <Text style={styles.statLabel}>{label}</Text>
+      <Text style={styles.statValue}>{value}</Text>
+    </View>
   )
 }
 
 function SettingRow({
-  icon: Icon,
+  glyph,
   label,
   value,
   restricted,
+  isLast = false,
 }: {
-  icon: LucideIcon
+  glyph: string
   label: string
   value: string
   restricted: boolean
+  isLast?: boolean
 }) {
   return (
-    <div className="flex items-center gap-3 py-2">
-      <Icon className="text-muted-foreground size-4 shrink-0" />
-      <span className="flex-1 text-sm">{label}</span>
-      <span className={cn('text-sm', restricted ? 'font-medium' : 'text-muted-foreground')}>
+    <View style={[styles.listRow, !isLast && styles.rowBorder]}>
+      <Text style={styles.rowGlyph}>{glyph}</Text>
+      <Text style={styles.rowLabel}>{label}</Text>
+      <Text style={[styles.rowValue, restricted ? styles.restrictedValue : styles.mutedValue]}>
         {value}
-      </span>
-    </div>
+      </Text>
+    </View>
   )
 }
 
-function DetailRow({ label, children }: { label: string; children: React.ReactNode }) {
+function DetailRow({
+  label,
+  value,
+  mono = false,
+  isLast = false,
+}: {
+  label: string
+  value: string
+  mono?: boolean
+  isLast?: boolean
+}) {
   return (
-    <div className="flex items-baseline justify-between gap-3 py-2">
-      <span className="text-muted-foreground shrink-0 text-sm">{label}</span>
-      <span className="min-w-0 text-right text-sm">{children}</span>
-    </div>
+    <View style={[styles.listRow, !isLast && styles.rowBorder]}>
+      <Text style={styles.detailLabel}>{label}</Text>
+      <Text
+        style={[styles.detailValue, mono && styles.monoText]}
+        selectable={mono}
+        numberOfLines={1}
+        ellipsizeMode="tail"
+      >
+        {value}
+      </Text>
+    </View>
   )
 }
 
 /** Rare states worth calling out; the everyday settings get their own rows. */
 function flagBadges(info: GroupInfo) {
-  const flags: { label: string; variant: 'destructive' | 'secondary' | 'outline' }[] = []
-  if (info.Suspended) flags.push({ label: 'Suspended', variant: 'destructive' })
-  if (info.IsParent) flags.push({ label: 'Community parent', variant: 'secondary' })
-  if (info.IsDefaultSubGroup) flags.push({ label: 'Community sub-group', variant: 'secondary' })
-  if (info.LinkedParentJID) flags.push({ label: 'Linked to a community', variant: 'outline' })
-  if (info.IsIncognito) flags.push({ label: 'Incognito', variant: 'outline' })
+  const flags: { label: string; tone: 'danger' | 'accent' | 'neutral' }[] = []
+  if (info.Suspended) flags.push({ label: 'Suspended', tone: 'danger' })
+  if (info.IsParent) flags.push({ label: 'Community parent', tone: 'accent' })
+  if (info.IsDefaultSubGroup) flags.push({ label: 'Community sub-group', tone: 'accent' })
+  if (info.LinkedParentJID) flags.push({ label: 'Linked to a community', tone: 'neutral' })
+  if (info.IsIncognito) flags.push({ label: 'Incognito', tone: 'neutral' })
   return flags
 }
 
 export function GroupOverview({ groupJid }: { groupJid: string }) {
+  const [rawOpen, setRawOpen] = useState(false)
   const { data, isLoading, error } = usePrivateQuery({
     queryKey: ['group-info', groupJid],
     queryFn: () => getGroupInfo({ group_id: groupJid }),
-    enabled: !!groupJid,
+    enabled: Boolean(groupJid),
   })
 
   if (isLoading) {
     return (
-      <div className="flex flex-col gap-4">
-        <Skeleton className="h-16" />
-        <div className="grid grid-cols-2 gap-3">
-          <Skeleton className="h-16" />
-          <Skeleton className="h-16" />
-        </div>
-        <Skeleton className="h-36" />
-      </div>
+      <View style={styles.container}>
+        <View style={styles.skeletonLg} />
+        <View style={styles.statsRow}>
+          <View style={[styles.skeletonSm, styles.flex1]} />
+          <View style={[styles.skeletonSm, styles.flex1]} />
+        </View>
+        <View style={styles.skeletonMd} />
+      </View>
     )
   }
+
   if (error) {
-    return <p className="text-destructive text-sm">{toApiError(error).message}</p>
+    return <Text style={styles.errorText}>{toApiError(error).message}</Text>
   }
+
   if (!data) return null
 
   const participants = data.Participants ?? []
@@ -143,99 +152,338 @@ export function GroupOverview({ groupJid }: { groupJid: string }) {
   const badges = flagBadges(data)
 
   return (
-    <div className="flex flex-col gap-6">
+    <View style={styles.container}>
       <Section title="Topic">
         {data.Topic ? (
-          <div className="bg-muted/40 rounded-lg border p-3">
-            <p className="text-sm whitespace-pre-wrap">{data.Topic}</p>
-            {data.TopicSetAt && !isZeroTime(data.TopicSetAt) && (
-              <p className="text-muted-foreground mt-2 text-xs">
-                Updated {formatDay(data.TopicSetAt)}
-              </p>
-            )}
-          </div>
+          <View style={styles.topicBox}>
+            <Text style={styles.topicText}>{data.Topic}</Text>
+            {data.TopicSetAt && !isZeroTime(data.TopicSetAt) ? (
+              <Text style={styles.topicMeta}>Updated {formatDay(data.TopicSetAt)}</Text>
+            ) : null}
+          </View>
         ) : (
-          <p className="text-muted-foreground text-sm">No topic set.</p>
+          <Text style={styles.mutedText}>No topic set.</Text>
         )}
       </Section>
 
-      <div className="grid grid-cols-2 gap-3">
+      <View style={styles.statsRow}>
         <StatTile label="Participants" value={String(participantCount)} />
-        {participants.length > 0 && <StatTile label="Admins" value={String(adminCount)} />}
-      </div>
+        {participants.length > 0 ? (
+          <StatTile label="Admins" value={String(adminCount)} />
+        ) : null}
+      </View>
 
-      {badges.length > 0 && (
-        <div className="flex flex-wrap gap-2">
+      {badges.length > 0 ? (
+        <View style={styles.badgeRow}>
           {badges.map((flag) => (
-            <Badge key={flag.label} variant={flag.variant}>
-              {flag.label}
-            </Badge>
+            <View
+              key={flag.label}
+              style={[
+                styles.badge,
+                flag.tone === 'danger' && styles.badgeDanger,
+                flag.tone === 'accent' && styles.badgeAccent,
+                flag.tone === 'neutral' && styles.badgeNeutral,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.badgeText,
+                  flag.tone === 'danger' && styles.badgeDangerText,
+                  flag.tone === 'accent' && styles.badgeAccentText,
+                  flag.tone === 'neutral' && styles.badgeNeutralText,
+                ]}
+              >
+                {flag.label}
+              </Text>
+            </View>
           ))}
-        </div>
-      )}
+        </View>
+      ) : null}
 
       <Section title="Who can do what">
-        <div className="flex flex-col divide-y">
+        <View style={styles.groupListCard}>
           <SettingRow
-            icon={MessageSquare}
+            glyph="💬"
             label="Send messages"
             value={data.IsAnnounce ? 'Admins only' : 'All participants'}
-            restricted={!!data.IsAnnounce}
+            restricted={Boolean(data.IsAnnounce)}
           />
           <SettingRow
-            icon={Pencil}
+            glyph="✎"
             label="Edit group info"
             value={data.IsLocked ? 'Admins only' : 'All participants'}
-            restricted={!!data.IsLocked}
+            restricted={Boolean(data.IsLocked)}
           />
           <SettingRow
-            icon={UserPlus}
+            glyph="➕"
             label="Add participants"
             value={memberAddLabel(data.MemberAddMode)}
             restricted={data.MemberAddMode === 'admin_add'}
           />
           <SettingRow
-            icon={DoorOpen}
+            glyph="🚪"
             label="Join via invite link"
             value={data.IsJoinApprovalRequired ? 'Needs approval' : 'Open'}
-            restricted={!!data.IsJoinApprovalRequired}
+            restricted={Boolean(data.IsJoinApprovalRequired)}
           />
           <SettingRow
-            icon={Timer}
+            glyph="⏱"
             label="Disappearing messages"
             value={timer ? formatTimer(timer) : 'Off'}
-            restricted={!!timer}
+            restricted={Boolean(timer)}
+            isLast
           />
-        </div>
+        </View>
       </Section>
 
       <Section title="Details">
-        <div className="flex flex-col divide-y">
-          <DetailRow label="Owner">
-            <IdText value={owner ? shortId(owner) : '—'} />
-          </DetailRow>
-          <DetailRow label="Created">
-            {isZeroTime(data.GroupCreated) ? '—' : formatDate(data.GroupCreated)}
-          </DetailRow>
-          {data.NameSetAt && !isZeroTime(data.NameSetAt) && (
-            <DetailRow label="Name set">{formatDay(data.NameSetAt)}</DetailRow>
-          )}
-          <DetailRow label="Addressing mode">{addressingLabel(data.AddressingMode)}</DetailRow>
-          {data.CreatorCountryCode && (
-            <DetailRow label="Creator region">{data.CreatorCountryCode}</DetailRow>
-          )}
-        </div>
+        <View style={styles.groupListCard}>
+          <DetailRow label="Owner" value={owner ? shortId(owner) : '—'} mono={Boolean(owner)} />
+          <DetailRow
+            label="Created"
+            value={isZeroTime(data.GroupCreated) ? '—' : formatDate(data.GroupCreated)}
+          />
+          {data.NameSetAt && !isZeroTime(data.NameSetAt) ? (
+            <DetailRow label="Name set" value={formatDay(data.NameSetAt)} />
+          ) : null}
+          <DetailRow label="Addressing mode" value={addressingLabel(data.AddressingMode)} />
+          {data.CreatorCountryCode ? (
+            <DetailRow label="Creator region" value={data.CreatorCountryCode} isLast />
+          ) : null}
+        </View>
       </Section>
 
-      <details className="group/raw rounded-lg border">
-        <summary className="text-muted-foreground hover:text-foreground flex cursor-pointer items-center gap-1.5 p-3 text-xs font-medium select-none">
-          <ChevronRight className="size-3.5 transition-transform group-open/raw:rotate-90" />
-          Raw response
-        </summary>
-        <pre className="text-muted-foreground overflow-x-auto border-t p-3 font-mono text-xs">
-          {JSON.stringify(data, null, 2)}
-        </pre>
-      </details>
-    </div>
+      <View style={styles.rawCard}>
+        <TouchableOpacity
+          style={styles.rawHeader}
+          onPress={() => setRawOpen((prev) => !prev)}
+          activeOpacity={0.75}
+        >
+          <Text style={styles.rawChevron}>{rawOpen ? '▾' : '▸'}</Text>
+          <Text style={styles.rawTitle}>Raw response</Text>
+        </TouchableOpacity>
+        {rawOpen ? (
+          <ScrollView horizontal style={styles.rawBody}>
+            <Text style={styles.rawCode} selectable>
+              {JSON.stringify(data, null, 2)}
+            </Text>
+          </ScrollView>
+        ) : null}
+      </View>
+    </View>
   )
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flexDirection: 'column',
+    gap: 20,
+  },
+  flex1: {
+    flex: 1,
+  },
+  section: {
+    flexDirection: 'column',
+    gap: 8,
+  },
+  sectionTitle: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#e9edef',
+  },
+  topicBox: {
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#222e35',
+    backgroundColor: '#111b21',
+    padding: 12,
+    gap: 6,
+  },
+  topicText: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: '#e9edef',
+  },
+  topicMeta: {
+    fontSize: 12,
+    color: '#8696a0',
+  },
+  mutedText: {
+    fontSize: 13,
+    color: '#8696a0',
+  },
+  errorText: {
+    fontSize: 13,
+    color: '#f15c6d',
+  },
+  statsRow: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  statTile: {
+    flex: 1,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#222e35',
+    backgroundColor: '#111b21',
+    padding: 12,
+    gap: 6,
+  },
+  statLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 0.5,
+    textTransform: 'uppercase',
+    color: '#8696a0',
+  },
+  statValue: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#25d366',
+  },
+  badgeRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  badge: {
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+  },
+  badgeAccent: {
+    borderColor: 'rgba(37, 211, 102, 0.35)',
+    backgroundColor: 'rgba(37, 211, 102, 0.14)',
+  },
+  badgeAccentText: {
+    color: '#25d366',
+  },
+  badgeNeutral: {
+    borderColor: '#2a3942',
+    backgroundColor: '#202c33',
+  },
+  badgeNeutralText: {
+    color: '#aebac1',
+  },
+  badgeDanger: {
+    borderColor: 'rgba(241, 92, 109, 0.45)',
+    backgroundColor: 'rgba(241, 92, 109, 0.14)',
+  },
+  badgeDangerText: {
+    color: '#f15c6d',
+  },
+  badgeText: {
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  groupListCard: {
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#222e35',
+    backgroundColor: '#111b21',
+    paddingHorizontal: 12,
+  },
+  listRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingVertical: 10,
+  },
+  rowBorder: {
+    borderBottomWidth: 1,
+    borderBottomColor: '#222e35',
+  },
+  rowGlyph: {
+    fontSize: 14,
+    color: '#8696a0',
+  },
+  rowLabel: {
+    flex: 1,
+    fontSize: 13,
+    color: '#e9edef',
+  },
+  rowValue: {
+    fontSize: 13,
+  },
+  restrictedValue: {
+    fontWeight: '600',
+    color: '#25d366',
+  },
+  mutedValue: {
+    color: '#8696a0',
+  },
+  detailLabel: {
+    fontSize: 13,
+    color: '#8696a0',
+  },
+  detailValue: {
+    flex: 1,
+    textAlign: 'right',
+    fontSize: 13,
+    color: '#e9edef',
+  },
+  monoText: {
+    fontFamily: 'monospace',
+    fontSize: 12,
+    color: '#25d366',
+  },
+  rawCard: {
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#222e35',
+    backgroundColor: '#111b21',
+    overflow: 'hidden',
+  },
+  rawHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 12,
+  },
+  rawChevron: {
+    fontSize: 12,
+    color: '#8696a0',
+  },
+  rawTitle: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#aebac1',
+  },
+  rawBody: {
+    borderTopWidth: 1,
+    borderTopColor: '#222e35',
+    padding: 12,
+    maxHeight: 240,
+  },
+  rawCode: {
+    fontFamily: 'monospace',
+    fontSize: 11,
+    color: '#aebac1',
+  },
+  skeletonLg: {
+    height: 64,
+    borderRadius: 10,
+    backgroundColor: '#111b21',
+    borderWidth: 1,
+    borderColor: '#222e35',
+    opacity: 0.65,
+  },
+  skeletonSm: {
+    height: 64,
+    borderRadius: 10,
+    backgroundColor: '#111b21',
+    borderWidth: 1,
+    borderColor: '#222e35',
+    opacity: 0.65,
+  },
+  skeletonMd: {
+    height: 140,
+    borderRadius: 10,
+    backgroundColor: '#111b21',
+    borderWidth: 1,
+    borderColor: '#222e35',
+    opacity: 0.65,
+  },
+})
