@@ -1,6 +1,6 @@
 /**
  * Parser for WhatsApp text formatting. It is pure and returns a small tree, so
- * the renderer can build React elements from it and message text is never
+ * the renderer can build React Native elements from it and message text is never
  * injected as HTML.
  *
  * Inline: *bold*, _italic_, ~strike~, `code` and ```monospace```.
@@ -150,7 +150,7 @@ function parseLine(pieces: Piece[]): FormattedLine {
 /** Removes a matched line prefix from the first text piece of a line. */
 function stripPrefix(pieces: Piece[], length: number): Piece[] {
   const [first, ...rest] = pieces
-  if (first.kind !== 'text') return pieces
+  if (!first || first.kind !== 'text') return pieces
   const value = first.value.slice(length)
   return value ? [{ kind: 'text', value }, ...rest] : rest
 }
