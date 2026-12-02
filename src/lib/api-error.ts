@@ -1,6 +1,6 @@
 import { AxiosError } from 'axios'
-import type { ApiError, ResponseData } from '@/api/types'
-import { b64encode } from '@/lib/url'
+import type { ApiError, ResponseData } from '../api/types'
+import { b64encode } from './url'
 
 export type TransportGuardCode = 'STALE_CONNECTION' | 'INSECURE_TRANSPORT'
 
@@ -27,12 +27,11 @@ export function isApiError(value: unknown): value is ApiError {
   )
 }
 
-/** gowa rejects changes from browser origins it does not trust; say which setting fixes it. */
 function crossSiteHint(): string {
-  const origin = globalThis.location?.origin
+  const origin = (globalThis as { location?: { origin?: string } }).location?.origin
   return origin?.startsWith('http')
     ? ` — add ${origin} to the server's APP_TRUSTED_ORIGINS`
-    : " — open this dashboard from an http(s) origin listed in the server's APP_TRUSTED_ORIGINS"
+    : ''
 }
 
 export function toApiError(error: unknown): ApiError {
