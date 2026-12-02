@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { keepPreviousData, useQuery, type QueryKey } from '@tanstack/react-query'
-import { assertActiveConnection } from '@/lib/connection-guard'
-import { useConnection } from '@/stores/connection'
+import { assertActiveConnection } from './connection-guard'
+import { useConnection } from '../stores/connection'
 
 export function scopedQueryKey(queryKey: QueryKey, connectionId: string | null) {
   return [...queryKey, connectionId] as const
