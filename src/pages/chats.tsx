@@ -1,55 +1,41 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
-import { useQueryClient } from '@tanstack/react-query'
 import {
-  Archive,
-  ArchiveRestore,
-  ArrowLeft,
-  MessageSquare,
-  MoreVertical,
-  Pin,
-  PinOff,
-  Search,
-  Sparkles,
-} from 'lucide-react'
-import { toast } from 'sonner'
+  Alert,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   archiveChat,
   pinChat,
   type ChatInfo,
-} from '@/api/chat'
-import { WhatsAppBottomNav } from '@/components/shared/whatsapp-bottom-nav'
-import { ProfileMenu } from '@/components/shared/profile-menu'
-import { ConnectedChatList } from '@/components/chats/chat-list-pane'
-import { ConnectedMessageView } from '@/components/chats/message-pane'
-import { selectedChatForDevice, type ChatSelection } from '@/features/chat/device-scope'
-import { DeviceGuard, useSelectedDevice } from '@/hooks/use-device-guard'
-import { cn } from '@/lib/utils'
-import '@/styles/whatsapp-ui.css'
+} from '../api/chat'
+import { WhatsAppBottomNav } from '../components/shared/whatsapp-bottom-nav'
+import { ProfileMenu } from '../components/shared/profile-menu'
+import { ConnectedChatList } from '../components/chats/chat-list-pane'
+import { ConnectedMessageView } from '../components/chats/message-pane'
+import { selectedChatForDevice, type ChatSelection } from '../features/chat/device-scope'
+import { DeviceGuard, useSelectedDevice } from '../hooks/use-device-guard'
 
-function loadBoolMap(storageKey: string): Record<string, boolean> {
-  try {
-    const raw = window.localStorage.getItem(storageKey)
-    if (!raw) return {}
-    const parsed = JSON.parse(raw)
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, boolean>) : {}
-  } catch {
-    return {}
-  }
+interface ChatsPageProps {
+  initialJid?: string
+  onOpenContact?: () => void
+  onSelectChat?: (chat: ChatInfo) => void
 }
 
-function saveBoolMap(storageKey: string, map: Record<string, boolean>) {
-  try {
-    window.localStorage.setItem(storageKey, JSON.stringify(map))
-  } catch {
-    // ignore storage quota errors
-  }
+function notifyUser(message: string) {
+  Alert.alert('Chats', message)
 }
 
-export default function ChatsPage() {
-  const navigate = useNavigate()
+export default function ChatsPage({
+  initialJid,
+  onOpenContact,
+  onSelectChat,
+}: ChatsPageProps) {
   const queryClient = useQueryClient()
-  const [searchParams] = useSearchParams()
   const device = useSelectedDevice()
   const [selection, setSelection] = useState<ChatSelection | null>(null)
   const [showSearch, setShowSearch] = useState(false)
@@ -60,9 +46,7 @@ export default function ChatsPage() {
   const [archivedCount, setArchivedCount] = useState(0)
   const [isActing, setIsActing] = useState(false)
 
-  const rootRef = useRef<HTMLDivElement>(null)
-  const viewportRef = useRef<HTMLDivElement>(null)
-  const messagePane = useRef<HTMLElement>(null)
+  const scrollViewRef = useRef<ScrollView>(null)
   const selected = selectedChatForDevice(selection, device)
 
   useEffect(() => {
@@ -74,21 +58,9 @@ export default function ChatsPage() {
       setArchivedCount(0)
       return
     }
-    setPinnedMap(loadBoolMap(`wa_pinned_chats:${device}`))
-    setArchivedJids(loadBoolMap(`wa_archived_chats:${device}`))
     setSelectedJids([])
     setViewingArchived(false)
   }, [device])
-
-  useEffect(() => {
-    if (!device) return
-    saveBoolMap(`wa_pinned_chats:${device}`, pinnedMap)
-  }, [device, pinnedMap])
-
-  useEffect(() => {
-    if (!device) return
-    saveBoolMap(`wa_archived_chats:${device}`, archivedJids)
-  }, [device, archivedJids])
 
   useEffect(() => {
     if (viewingArchived && archivedCount === 0) {
@@ -97,54 +69,29 @@ export default function ChatsPage() {
   }, [viewingArchived, archivedCount])
 
   useEffect(() => {
-    const jidFromQuery = searchParams.get('jid')?.trim()
-    if (!device || !jidFromQuery) return
+    const jidFromProp = initialJid?.trim()
+    if (!device || !jidFromProp) return
     setSelection((prev) => {
-      if (prev?.deviceId === device && prev.chat.jid === jidFromQuery) return prev
+      if (prev?.deviceId === device && prev.chat.jid === jidFromProp) return prev
       return {
         deviceId: device,
         chat: {
-          jid: jidFromQuery,
-          name: jidFromQuery.split('@')[0]?.split(':')[0] || jidFromQuery,
+          jid: jidFromProp,
+          name: jidFromProp.split('@')[0]?.split(':')[0] || jidFromProp,
           last_message_time: '',
         } as ChatInfo,
       }
     })
-  }, [device, searchParams])
-
-  useEffect(() => {
-    const initialFullHeight =
-      window.visualViewport?.height || window.innerHeight || document.documentElement.clientHeight
-
-    const syncViewport = () => {
-      const rootEl = rootRef.current
-      if (!rootEl) return
-      const vvHeight =
-        window.visualViewport?.height || window.innerHeight || document.documentElement.clientHeight
-      if (viewportRef.current) {
-        viewportRef.current.style.top = '0px'
-      }
-      rootEl.style.setProperty('--full-h', `${initialFullHeight}px`)
-      rootEl.style.setProperty('--chat-h', `${vvHeight}px`)
-      rootEl.style.setProperty('--ui-scale', '1')
-      rootEl.style.setProperty('--inv-scale', '1')
-    }
-    syncViewport()
-    window.visualViewport?.addEventListener('resize', syncViewport)
-    window.addEventListener('resize', syncViewport)
-    return () => {
-      window.visualViewport?.removeEventListener('resize', syncViewport)
-      window.removeEventListener('resize', syncViewport)
-    }
-  }, [])
+  }, [device, initialJid])
 
   const handleSelect = useCallback(
     (chat: ChatInfo) => {
       if (!device) return
       setSelection({ deviceId: device, chat })
-      messagePane.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+      onSelectChat?.(chat)
+      scrollViewRef.current?.scrollTo({ y: 0, animated: true })
     },
-    [device],
+    [device, onSelectChat],
   )
 
   const handleToggleSelect = useCallback((jid: string) => {
@@ -177,11 +124,11 @@ export default function ChatsPage() {
         }
         return next
       })
-      toast.success(pinned ? 'Chat pinned' : 'Chat unpinned')
+      notifyUser(pinned ? 'Chat pinned' : 'Chat unpinned')
       refreshChatsQueries()
       clearSelection()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to update pin status')
+      notifyUser(err instanceof Error ? err.message : 'Failed to update pin status')
     } finally {
       setIsActing(false)
     }
@@ -203,11 +150,11 @@ export default function ChatsPage() {
       if (selected && selectedJids.includes(selected.jid)) {
         setSelection(null)
       }
-      toast.success(nextArchived ? 'Chat archived' : 'Chat unarchived')
+      notifyUser(nextArchived ? 'Chat archived' : 'Chat unarchived')
       refreshChatsQueries()
       clearSelection()
     } catch (err) {
-      toast.error(
+      notifyUser(
         err instanceof Error
           ? err.message
           : nextArchived
@@ -220,190 +167,347 @@ export default function ChatsPage() {
   }
 
   if (!device) {
-    return <DeviceGuard />
+    return (
+      <ScrollView style={styles.screenRoot} contentContainerStyle={styles.guardContent}>
+        <DeviceGuard />
+      </ScrollView>
+    )
   }
 
   const isSelectionMode = selectedJids.length > 0
   const anySelectedPinned = selectedJids.some((jid) => Boolean(pinnedMap[jid]))
 
   return (
-    <div ref={rootRef} className="wa-root">
-      <div ref={viewportRef} className="wa-scale-viewport">
-        <div className="wa-app-container">
-          <aside className="wa-left-panel">
-            {isSelectionMode ? (
-              <div className="wa-sidebar-header">
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={clearSelection}
-                    aria-label="Clear selection"
-                    className="wa-icon-btn"
-                  >
-                    <ArrowLeft className="size-4" />
-                  </button>
-                  <span className="text-base font-semibold text-white">
-                    {selectedJids.length}
-                  </span>
-                </div>
+    <View style={styles.screenRoot}>
+      <ScrollView
+        ref={scrollViewRef}
+        style={styles.scrollArea}
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View style={styles.listCard}>
+          {isSelectionMode ? (
+            <View style={styles.headerBar}>
+              <View style={styles.headerLeft}>
+                <TouchableOpacity
+                  style={styles.iconBtn}
+                  onPress={clearSelection}
+                  activeOpacity={0.75}
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear selection"
+                >
+                  <Text style={styles.iconGlyph}>←</Text>
+                </TouchableOpacity>
+                <Text style={styles.selectionCountText}>{selectedJids.length}</Text>
+              </View>
 
-                <div className="wa-header-actions">
-                  {anySelectedPinned ? (
-                    <button
-                      type="button"
-                      disabled={isActing}
-                      onClick={() => void handlePinSelected(false)}
-                      title="Unpin"
-                      className="wa-icon-btn"
-                    >
-                      <PinOff className="size-4" />
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={isActing}
-                      onClick={() => void handlePinSelected(true)}
-                      title="Pin"
-                      className="wa-icon-btn"
-                    >
-                      <Pin className="size-4" />
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
+              <View style={styles.headerActions}>
+                {anySelectedPinned ? (
+                  <TouchableOpacity
+                    style={styles.iconBtn}
                     disabled={isActing}
-                    onClick={() => void handleArchiveToggleSelected()}
-                    title={viewingArchived ? 'Unarchive' : 'Archive'}
-                    aria-label={viewingArchived ? 'Unarchive' : 'Archive'}
-                    className="wa-icon-btn"
+                    onPress={() => void handlePinSelected(false)}
+                    activeOpacity={0.75}
+                    accessibilityRole="button"
+                    accessibilityLabel="Unpin"
                   >
-                    {viewingArchived ? (
-                      <ArchiveRestore className="size-4" />
-                    ) : (
-                      <Archive className="size-4" />
-                    )}
-                  </button>
+                    <Text style={styles.iconGlyph}>📌</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <TouchableOpacity
+                    style={styles.iconBtn}
+                    disabled={isActing}
+                    onPress={() => void handlePinSelected(true)}
+                    activeOpacity={0.75}
+                    accessibilityRole="button"
+                    accessibilityLabel="Pin"
+                  >
+                    <Text style={styles.iconGlyph}>📍</Text>
+                  </TouchableOpacity>
+                )}
 
-                  <button
-                    type="button"
-                    onClick={clearSelection}
-                    title="Done"
-                    className="wa-icon-btn"
-                  >
-                    <MoreVertical className="size-4" />
-                  </button>
-                </div>
-              </div>
-            ) : viewingArchived ? (
-              <div className="wa-sidebar-header">
-                <div className="flex items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      clearSelection()
-                      setViewingArchived(false)
-                    }}
-                    aria-label="Back to chats"
-                    className="wa-icon-btn"
-                  >
-                    <ArrowLeft className="size-4" />
-                  </button>
-                  <span className="wa-brand-title">Archived</span>
-                </div>
+                <TouchableOpacity
+                  style={styles.iconBtn}
+                  disabled={isActing}
+                  onPress={() => void handleArchiveToggleSelected()}
+                  activeOpacity={0.75}
+                  accessibilityRole="button"
+                  accessibilityLabel={viewingArchived ? 'Unarchive' : 'Archive'}
+                >
+                  <Text style={styles.iconGlyph}>{viewingArchived ? '📤' : '📥'}</Text>
+                </TouchableOpacity>
 
-                <div className="wa-header-actions">
-                  <button
-                    type="button"
-                    className={cn('wa-icon-btn', showSearch && 'is-active')}
-                    onClick={() => setShowSearch((prev) => !prev)}
-                    title="Search"
-                  >
-                    <Search className="size-4" />
-                  </button>
-                  <ProfileMenu deviceId={device} />
-                </div>
-              </div>
-            ) : (
-              <div className="wa-sidebar-header">
-                <span className="wa-brand-title">
-                  Whatsapp
-                  <br />
-                  Messages
-                </span>
-                <div className="wa-header-actions">
-                  <button
-                    type="button"
-                    className={cn('wa-icon-btn', showSearch && 'is-active')}
-                    onClick={() => setShowSearch((prev) => !prev)}
-                    title="Search"
-                  >
-                    <Search className="size-4" />
-                  </button>
-                  <ProfileMenu deviceId={device} />
-                </div>
-              </div>
-            )}
-
-            <div className="wa-messages-card">
-              <div className="wa-tab-panel active">
-                <ConnectedChatList
-                  key={`chats:${device}`}
-                  deviceId={device}
-                  selectedJid={selected?.jid ?? null}
-                  onSelect={handleSelect}
-                  showSearch={showSearch}
-                  selectedJids={selectedJids}
-                  onToggleSelect={handleToggleSelect}
-                  pinnedMap={pinnedMap}
-                  archivedJids={archivedJids}
-                  viewingArchived={viewingArchived}
-                  onOpenArchived={() => {
+                <TouchableOpacity
+                  style={styles.iconBtn}
+                  onPress={clearSelection}
+                  activeOpacity={0.75}
+                  accessibilityRole="button"
+                  accessibilityLabel="Done"
+                >
+                  <Text style={styles.iconGlyph}>⋮</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          ) : viewingArchived ? (
+            <View style={styles.headerBar}>
+              <View style={styles.headerLeft}>
+                <TouchableOpacity
+                  style={styles.iconBtn}
+                  onPress={() => {
                     clearSelection()
-                    setViewingArchived(true)
+                    setViewingArchived(false)
                   }}
-                  onArchivedCountChange={setArchivedCount}
-                />
-              </div>
-
-              <div className="wa-fab-group">
-                <button
-                  type="button"
-                  className="wa-gemini-fab"
-                  title="Search"
-                  onClick={() => setShowSearch(true)}
+                  activeOpacity={0.75}
+                  accessibilityRole="button"
+                  accessibilityLabel="Back to chats"
                 >
-                  <Sparkles className="size-4" />
-                </button>
-                <button
-                  type="button"
-                  className="wa-start-chat-fab"
-                  onClick={() => navigate('/contact')}
+                  <Text style={styles.iconGlyph}>←</Text>
+                </TouchableOpacity>
+                <Text style={styles.brandTitleSingle}>Archived</Text>
+              </View>
+
+              <View style={styles.headerActions}>
+                <TouchableOpacity
+                  style={[styles.iconBtn, showSearch && styles.iconBtnActive]}
+                  onPress={() => setShowSearch((prev) => !prev)}
+                  activeOpacity={0.75}
+                  accessibilityRole="button"
+                  accessibilityLabel="Search"
                 >
-                  <MessageSquare className="size-4" />
-                  <span>Start chat</span>
-                </button>
-              </div>
-            </div>
+                  <Text style={[styles.iconGlyph, showSearch && styles.iconGlyphActive]}>🔍</Text>
+                </TouchableOpacity>
+                <ProfileMenu deviceId={device} />
+              </View>
+            </View>
+          ) : (
+            <View style={styles.headerBar}>
+              <Text style={styles.brandTitle}>{'Whatsapp\nMessages'}</Text>
+              <View style={styles.headerActions}>
+                <TouchableOpacity
+                  style={[styles.iconBtn, showSearch && styles.iconBtnActive]}
+                  onPress={() => setShowSearch((prev) => !prev)}
+                  activeOpacity={0.75}
+                  accessibilityRole="button"
+                  accessibilityLabel="Search"
+                >
+                  <Text style={[styles.iconGlyph, showSearch && styles.iconGlyphActive]}>🔍</Text>
+                </TouchableOpacity>
+                <ProfileMenu deviceId={device} />
+              </View>
+            </View>
+          )}
 
-            <WhatsAppBottomNav activeTab="chats" />
-          </aside>
+          <View style={styles.listBody}>
+            <ConnectedChatList
+              key={`chats:${device}`}
+              deviceId={device}
+              selectedJid={selected?.jid ?? null}
+              onSelect={handleSelect}
+              showSearch={showSearch}
+              selectedJids={selectedJids}
+              onToggleSelect={handleToggleSelect}
+              pinnedMap={pinnedMap}
+              archivedJids={archivedJids}
+              viewingArchived={viewingArchived}
+              onOpenArchived={() => {
+                clearSelection()
+                setViewingArchived(true)
+              }}
+              onArchivedCountChange={setArchivedCount}
+            />
 
-          <main ref={messagePane} className="wa-chat-pane">
-            {selected ? (
-              <ConnectedMessageView
-                key={`${device}:${selected.jid}`}
-                chat={selected}
-                deviceId={device}
-              />
-            ) : (
-              <div className="wa-empty-state">
+            <View style={styles.fabRow}>
+              <TouchableOpacity
+                style={styles.searchFab}
+                onPress={() => setShowSearch(true)}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel="Search"
+              >
+                <Text style={styles.searchFabGlyph}>✦</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.startChatFab}
+                onPress={() => onOpenContact?.()}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+              >
+                <Text style={styles.startChatGlyph}>💬</Text>
+                <Text style={styles.startChatText}>Start chat</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+
+        <View style={styles.conversationCard}>
+          {selected ? (
+            <ConnectedMessageView
+              key={`${device}:${selected.jid}`}
+              chat={selected}
+              deviceId={device}
+            />
+          ) : (
+            <View style={styles.emptyConversation}>
+              <Text style={styles.emptyConversationText}>
                 Select a conversation from the list on the left
-              </div>
-            )}
-          </main>
-        </div>
-      </div>
-    </div>
+              </Text>
+            </View>
+          )}
+        </View>
+      </ScrollView>
+
+      <WhatsAppBottomNav activeTab="chats" />
+    </View>
   )
 }
+
+const styles = StyleSheet.create({
+  screenRoot: {
+    flex: 1,
+    backgroundColor: '#0b141a',
+  },
+  scrollArea: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: 24,
+    gap: 14,
+  },
+  guardContent: {
+    flexGrow: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 24,
+  },
+  listCard: {
+    backgroundColor: '#111b21',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#222e35',
+    overflow: 'hidden',
+  },
+  headerBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    backgroundColor: '#111b21',
+    borderBottomWidth: 1,
+    borderBottomColor: '#222e35',
+    gap: 8,
+  },
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flex: 1,
+    minWidth: 0,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  brandTitle: {
+    fontSize: 19,
+    fontWeight: '700',
+    lineHeight: 23,
+    color: '#e9edef',
+  },
+  brandTitleSingle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#e9edef',
+  },
+  selectionCountText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#e9edef',
+  },
+  iconBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#202c33',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconBtnActive: {
+    backgroundColor: 'rgba(37, 211, 102, 0.16)',
+    borderWidth: 1,
+    borderColor: '#25d366',
+  },
+  iconGlyph: {
+    fontSize: 15,
+    color: '#e9edef',
+  },
+  iconGlyphActive: {
+    color: '#25d366',
+  },
+  listBody: {
+    padding: 10,
+    gap: 12,
+    backgroundColor: '#0b141a',
+  },
+  fabRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 10,
+    paddingTop: 4,
+  },
+  searchFab: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: '#202c33',
+    borderWidth: 1,
+    borderColor: '#2a3942',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  searchFabGlyph: {
+    fontSize: 16,
+    color: '#25d366',
+  },
+  startChatFab: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: 999,
+    backgroundColor: '#25d366',
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+  },
+  startChatGlyph: {
+    fontSize: 14,
+  },
+  startChatText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#0b141a',
+  },
+  conversationCard: {
+    minHeight: 360,
+    backgroundColor: '#111b21',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#222e35',
+    overflow: 'hidden',
+  },
+  emptyConversation: {
+    flex: 1,
+    minHeight: 360,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  emptyConversationText: {
+    fontSize: 13.5,
+    color: '#8696a0',
+    textAlign: 'center',
+  },
+})
