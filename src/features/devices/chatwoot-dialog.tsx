@@ -1,84 +1,115 @@
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
+import {
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Copy, Loader2, Trash2 } from 'lucide-react'
-import { toast } from 'sonner'
 import {
   deleteChatwootConfig,
   getChatwootConfig,
   saveChatwootConfig,
   type ChatwootConfig,
-} from '@/api/chatwoot'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Switch } from '@/components/ui/switch'
-import { useAppInfo } from '@/hooks/use-app-info'
-import { toApiError } from '@/lib/api-error'
-import { scopedQueryKey, usePrivateQuery } from '@/lib/private-query'
-import { rerootServerUrl, sameOriginBaseUrl } from '@/lib/url'
-import { useConnection } from '@/stores/connection'
-import type { RegistryDevice } from '@/api/types'
+} from '../../api/chatwoot'
+import type { RegistryDevice } from '../../api/types'
+import { useAppInfo } from '../../hooks/use-app-info'
+import { toApiError } from '../../lib/api-error'
+import { scopedQueryKey, usePrivateQuery } from '../../lib/private-query'
+import { rerootServerUrl } from '../../lib/url'
+import { useConnection } from '../../stores/connection'
+
+export type FeedbackHandler = (message: string, variant: 'success' | 'error') => void
 
 export function DeviceChatwootDialog({
   device,
   open,
   onOpenChange,
+  onFeedback,
+  onCopyUrl,
 }: {
   device: RegistryDevice
   open: boolean
   onOpenChange: (open: boolean) => void
+  onFeedback?: FeedbackHandler
+  onCopyUrl?: (url: string) => void | Promise<void>
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Chatwoot for {device.display_name || device.id}</DialogTitle>
-          <DialogDescription>
-            Route this device&apos;s chats to its own Chatwoot inbox. Once any device has a config,
-            devices without one are skipped.
-          </DialogDescription>
-        </DialogHeader>
-        {/* Content unmounts on close, so every open starts a fresh draft. */}
-        <ChatwootEditor device={device} />
-      </DialogContent>
-    </Dialog>
+    <Modal
+      visible={open}
+      transparent
+      animationType="fade"
+      onRequestClose={() => onOpenChange(false)}
+    >
+      <Pressable style={styles.backdrop} onPress={() => onOpenChange(false)}>
+        <Pressable style={styles.dialogCard} onPress={() => {}}>
+          <View style={styles.dialogHeader}>
+            <Text style={styles.dialogTitle}>
+              Chatwoot for {device.display_name || device.id}
+            </Text>
+            <Text style={styles.dialogDescription}>
+              Route this device&apos;s chats to its own Chatwoot inbox. Once any device has a
+              config, devices without one are skipped.
+            </Text>
+          </View>
+
+          <ScrollView style={styles.dialogBody} contentContainerStyle={styles.dialogBodyContent}>
+            {/* Content unmounts on close, so every open starts a fresh draft. */}
+            {open ? (
+              <ChatwootEditor
+                device={device}
+                onFeedback={onFeedback}
+                onCopyUrl={onCopyUrl}
+              />
+            ) : null}
+          </ScrollView>
+
+          <View style={styles.topCloseRow}>
+            <TouchableOpacity
+              style={styles.closeBtn}
+              onPress={() => onOpenChange(false)}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.closeBtnText}>Close</Text>
+            </TouchableOpacity>
+          </View>
+        </Pressable>
+      </Pressable>
+    </Modal>
   )
 }
 
-function ChatwootEditor({ device }: { device: RegistryDevice }) {
+function ChatwootEditor({
+  device,
+  onFeedback,
+  onCopyUrl,
+}: {
+  device: RegistryDevice
+  onFeedback?: FeedbackHandler
+  onCopyUrl?: (url: string) => void | Promise<void>
+}) {
   const queryKey = ['device-chatwoot', device.id]
   const config = usePrivateQuery({ queryKey, queryFn: () => getChatwootConfig(device.id) })
 
   if (config.isError && config.data === undefined) {
-    return <p className="text-destructive text-sm">{toApiError(config.error).message}</p>
+    return <Text style={styles.errorText}>{toApiError(config.error).message}</Text>
   }
+
   // Seed the form from a fetch made for this open, not from an older cached copy.
   if (!config.isFetchedAfterMount || config.data === undefined) {
     return (
-      <div className="flex items-center justify-center py-8">
-        <Loader2 className="text-muted-foreground size-5 animate-spin" />
-      </div>
+      <View style={styles.loadingBox}>
+        <ActivityIndicator size="small" color="#25d366" />
+      </View>
     )
   }
+
   // Remount when a config is created or deleted so the draft starts from what now exists.
   return (
     <ChatwootForm
@@ -86,6 +117,8 @@ function ChatwootEditor({ device }: { device: RegistryDevice }) {
       device={device}
       queryKey={queryKey}
       existing={config.data}
+      onFeedback={onFeedback}
+      onCopyUrl={onCopyUrl}
     />
   )
 }
@@ -94,10 +127,14 @@ function ChatwootForm({
   device,
   queryKey,
   existing,
+  onFeedback,
+  onCopyUrl,
 }: {
   device: RegistryDevice
   queryKey: string[]
   existing: ChatwootConfig | null
+  onFeedback?: FeedbackHandler
+  onCopyUrl?: (url: string) => void | Promise<void>
 }) {
   const queryClient = useQueryClient()
   const connectionId = useConnection((state) => state.connectionId)
@@ -122,214 +159,527 @@ function ChatwootForm({
         webhook_secret: removeSecret ? '' : secret.trim() || undefined,
       }),
     onSuccess: (saved) => {
-      toast.success(`Chatwoot config saved for ${device.id}`)
+      onFeedback?.(`Chatwoot config saved for ${device.id}`, 'success')
       queryClient.setQueryData(scopedQueryKey(queryKey, connectionId), saved)
       setToken('')
       setSecret('')
       setRemoveSecret(false)
     },
-    onError: (error) => toast.error(toApiError(error).message),
+    onError: (error) => onFeedback?.(toApiError(error).message, 'error'),
   })
 
   const remove = useMutation({
     mutationFn: () => deleteChatwootConfig(device.id),
     onSuccess: () => {
-      toast.success(`Chatwoot config removed for ${device.id}`)
+      setConfirmDelete(false)
+      onFeedback?.(`Chatwoot config removed for ${device.id}`, 'success')
       queryClient.setQueryData(scopedQueryKey(queryKey, connectionId), null)
     },
-    onError: (error) => toast.error(toApiError(error).message),
+    onError: (error) => onFeedback?.(toApiError(error).message, 'error'),
   })
-  const busy = save.isPending || remove.isPending
 
-  const onSubmit = (event: FormEvent) => {
-    event.preventDefault()
+  const busy = save.isPending || remove.isPending
+  const isSaveDisabled =
+    busy ||
+    !url.trim() ||
+    !Number.isFinite(Number(accountId)) ||
+    Number(accountId) < 1 ||
+    !Number.isFinite(Number(inboxId)) ||
+    Number(inboxId) < 1 ||
+    (!existing && !token.trim())
+
+  const onSubmit = () => {
+    if (isSaveDisabled) return
     save.mutate()
   }
 
   return (
-    <>
-      <form className="flex flex-col gap-4" onSubmit={onSubmit}>
-        {existing && <WebhookUrl config={existing} />}
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="chatwoot-url">Chatwoot URL</Label>
-          <Input
-            id="chatwoot-url"
-            placeholder="https://app.chatwoot.com"
-            value={url}
-            onChange={(event) => setUrl(event.target.value)}
-            required
-          />
-        </div>
-        <div className="grid grid-cols-2 gap-4">
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="chatwoot-account">Account ID</Label>
-            <Input
-              id="chatwoot-account"
-              type="number"
-              min={1}
-              value={accountId}
-              onChange={(event) => setAccountId(event.target.value)}
-              required
-            />
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="chatwoot-inbox">Inbox ID</Label>
-            <Input
-              id="chatwoot-inbox"
-              type="number"
-              min={1}
-              value={inboxId}
-              onChange={(event) => setInboxId(event.target.value)}
-              required
-            />
-          </div>
-        </div>
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="chatwoot-token">API token</Label>
-          <Input
-            id="chatwoot-token"
-            type="password"
-            autoComplete="off"
-            placeholder={
-              existing ? `stored (${existing.api_token}) — leave blank to keep` : undefined
-            }
-            value={token}
-            onChange={(event) => setToken(event.target.value)}
-            required={!existing}
-          />
-        </div>
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-2">
-            <Label htmlFor="chatwoot-secret">Webhook secret (optional)</Label>
-            {removeSecret ? (
-              <Badge variant="destructive">Removed on save</Badge>
-            ) : (
-              <Badge variant={existing?.webhook_secret_set ? 'secondary' : 'outline'}>
-                {existing?.webhook_secret_set ? 'Set' : 'Not set'}
-              </Badge>
-            )}
-          </div>
-          <div className="flex gap-2">
-            <Input
-              id="chatwoot-secret"
-              type="password"
-              autoComplete="off"
-              placeholder={
-                existing?.webhook_secret_set
-                  ? 'leave blank to keep the stored secret'
-                  : "the inbox API channel's secret"
-              }
-              value={secret}
-              disabled={removeSecret}
-              onChange={(event) => setSecret(event.target.value)}
-            />
-            {existing?.webhook_secret_set && (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  setSecret('')
-                  setRemoveSecret(!removeSecret)
-                }}
-              >
-                {removeSecret ? 'Keep' : 'Remove'}
-              </Button>
-            )}
-          </div>
-          <p className="text-muted-foreground text-xs">
-            Without one, the global CHATWOOT_WEBHOOK_SECRET protects this device&apos;s webhooks.
-          </p>
-        </div>
-        <div className="flex items-center justify-between gap-4">
-          <Label htmlFor="chatwoot-enabled" className="font-normal">
-            Enabled
-          </Label>
-          <Switch id="chatwoot-enabled" checked={enabled} onCheckedChange={setEnabled} />
-        </div>
-        <DialogFooter className="sm:justify-between">
-          {existing ? (
-            <Button
-              type="button"
-              variant="outline"
-              className="text-destructive"
-              disabled={busy}
-              onClick={() => setConfirmDelete(true)}
-            >
-              {remove.isPending ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                <Trash2 className="size-4" />
-              )}
-              Delete config
-            </Button>
-          ) : (
-            <span />
-          )}
-          <Button type="submit" disabled={busy}>
-            {save.isPending && <Loader2 className="size-4 animate-spin" />}
-            Save config
-          </Button>
-        </DialogFooter>
-      </form>
+    <View style={styles.formStack}>
+      {existing ? <WebhookUrl config={existing} onCopyUrl={onCopyUrl} /> : null}
 
-      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete Chatwoot config for {device.id}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This also removes the links between its WhatsApp messages and Chatwoot conversations.
-              The action cannot be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => remove.mutate()}
-              className="bg-destructive hover:bg-destructive/90 text-white"
+      <View style={styles.field}>
+        <Text style={styles.label}>Chatwoot URL</Text>
+        <TextInput
+          style={styles.input}
+          placeholder="https://app.chatwoot.com"
+          placeholderTextColor="#8696a0"
+          value={url}
+          onChangeText={setUrl}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="url"
+        />
+      </View>
+
+      <View style={styles.gridRow}>
+        <View style={[styles.field, styles.gridCol]}>
+          <Text style={styles.label}>Account ID</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="1"
+            placeholderTextColor="#8696a0"
+            value={accountId}
+            onChangeText={setAccountId}
+            keyboardType="number-pad"
+          />
+        </View>
+        <View style={[styles.field, styles.gridCol]}>
+          <Text style={styles.label}>Inbox ID</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="1"
+            placeholderTextColor="#8696a0"
+            value={inboxId}
+            onChangeText={setInboxId}
+            keyboardType="number-pad"
+          />
+        </View>
+      </View>
+
+      <View style={styles.field}>
+        <Text style={styles.label}>API token</Text>
+        <TextInput
+          style={styles.input}
+          secureTextEntry
+          autoCapitalize="none"
+          autoCorrect={false}
+          placeholder={
+            existing ? `stored (${existing.api_token}) — leave blank to keep` : 'Enter API token'
+          }
+          placeholderTextColor="#8696a0"
+          value={token}
+          onChangeText={setToken}
+        />
+      </View>
+
+      <View style={styles.field}>
+        <View style={styles.secretHeader}>
+          <Text style={styles.label}>Webhook secret (optional)</Text>
+          {removeSecret ? (
+            <View style={[styles.badge, styles.badgeDestructive]}>
+              <Text style={styles.badgeDestructiveText}>Removed on save</Text>
+            </View>
+          ) : (
+            <View
+              style={[
+                styles.badge,
+                existing?.webhook_secret_set ? styles.badgeActive : styles.badgeOutline,
+              ]}
             >
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </>
+              <Text
+                style={[
+                  styles.badgeText,
+                  existing?.webhook_secret_set ? styles.badgeActiveText : styles.badgeOutlineText,
+                ]}
+              >
+                {existing?.webhook_secret_set ? 'Set' : 'Not set'}
+              </Text>
+            </View>
+          )}
+        </View>
+
+        <View style={styles.inlineRow}>
+          <TextInput
+            style={[styles.input, styles.flex1, removeSecret && styles.inputDisabled]}
+            secureTextEntry
+            autoCapitalize="none"
+            autoCorrect={false}
+            editable={!removeSecret}
+            placeholder={
+              existing?.webhook_secret_set
+                ? 'leave blank to keep the stored secret'
+                : "the inbox API channel's secret"
+            }
+            placeholderTextColor="#8696a0"
+            value={secret}
+            onChangeText={setSecret}
+          />
+          {existing?.webhook_secret_set ? (
+            <TouchableOpacity
+              style={styles.outlineBtn}
+              onPress={() => {
+                setSecret('')
+                setRemoveSecret(!removeSecret)
+              }}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.outlineBtnText}>{removeSecret ? 'Keep' : 'Remove'}</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+
+        <Text style={styles.hintText}>
+          Without one, the global CHATWOOT_WEBHOOK_SECRET protects this device&apos;s webhooks.
+        </Text>
+      </View>
+
+      <View style={styles.switchRow}>
+        <Text style={styles.label}>Enabled</Text>
+        <Switch
+          value={enabled}
+          onValueChange={setEnabled}
+          trackColor={{ false: '#2a3942', true: '#128c7e' }}
+          thumbColor={enabled ? '#25d366' : '#8696a0'}
+        />
+      </View>
+
+      <View style={styles.footerRow}>
+        {existing ? (
+          <TouchableOpacity
+            style={[styles.deleteBtn, busy && styles.btnDisabled]}
+            disabled={busy}
+            onPress={() => setConfirmDelete(true)}
+            activeOpacity={0.8}
+          >
+            {remove.isPending ? (
+              <ActivityIndicator size="small" color="#f15c6d" />
+            ) : (
+              <Text style={styles.deleteBtnText}>🗑 Delete config</Text>
+            )}
+          </TouchableOpacity>
+        ) : (
+          <View />
+        )}
+
+        <TouchableOpacity
+          style={[styles.saveBtn, isSaveDisabled && styles.btnDisabled]}
+          disabled={isSaveDisabled}
+          onPress={onSubmit}
+          activeOpacity={0.8}
+        >
+          {save.isPending ? <ActivityIndicator size="small" color="#0b141a" /> : null}
+          <Text style={styles.saveBtnText}>Save config</Text>
+        </TouchableOpacity>
+      </View>
+
+      <Modal
+        visible={confirmDelete}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setConfirmDelete(false)}
+      >
+        <Pressable style={styles.backdrop} onPress={() => setConfirmDelete(false)}>
+          <Pressable style={styles.confirmCard} onPress={() => {}}>
+            <Text style={styles.confirmTitle}>Delete Chatwoot config for {device.id}?</Text>
+            <Text style={styles.confirmDescription}>
+              This also removes the links between its WhatsApp messages and Chatwoot
+              conversations. The action cannot be undone.
+            </Text>
+            <View style={styles.confirmActions}>
+              <TouchableOpacity
+                style={styles.outlineBtn}
+                onPress={() => setConfirmDelete(false)}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.outlineBtnText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.confirmDeleteBtn, remove.isPending && styles.btnDisabled]}
+                disabled={remove.isPending}
+                onPress={() => remove.mutate()}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.confirmDeleteBtnText}>Delete</Text>
+              </TouchableOpacity>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </View>
   )
 }
 
 /** The per-device URL to paste into the Chatwoot inbox, made absolute when the server sent a path. */
-function WebhookUrl({ config }: { config: ChatwootConfig }) {
+function WebhookUrl({
+  config,
+  onCopyUrl,
+}: {
+  config: ChatwootConfig
+  onCopyUrl?: (url: string) => void | Promise<void>
+}) {
   const baseUrl = useConnection((state) => state.baseUrl)
   const { data: info } = useAppInfo()
   const webhookUrl = config.webhook_url.startsWith('/')
-    ? rerootServerUrl(baseUrl ?? sameOriginBaseUrl(), config.webhook_url, info?.base_path ?? '')
+    ? rerootServerUrl(baseUrl ?? '', config.webhook_url, info?.base_path ?? '')
     : config.webhook_url
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(webhookUrl)
-      toast.success('Webhook URL copied')
+      await onCopyUrl?.(webhookUrl)
     } catch {
-      toast.error('Copy failed; select the URL and copy it manually')
+      // Handled by caller if needed.
     }
   }
 
   return (
-    <div className="flex flex-col gap-2">
-      <Label htmlFor="chatwoot-webhook-url">Inbox webhook URL</Label>
-      <div className="flex gap-2">
-        <Input
-          id="chatwoot-webhook-url"
-          className="font-mono text-xs"
+    <View style={styles.field}>
+      <Text style={styles.label}>Inbox webhook URL</Text>
+      <View style={styles.inlineRow}>
+        <TextInput
+          style={[styles.input, styles.flex1, styles.monoInput]}
           value={webhookUrl}
-          readOnly
+          editable={false}
+          selectTextOnFocus
         />
-        <Button type="button" variant="outline" size="icon" aria-label="Copy" onClick={copy}>
-          <Copy className="size-4" />
-        </Button>
-      </div>
-      <p className="text-muted-foreground text-xs">
+        <TouchableOpacity
+          style={styles.outlineBtn}
+          accessibilityLabel="Copy"
+          onPress={copy}
+          activeOpacity={0.8}
+        >
+          <Text style={styles.outlineBtnText}>Copy</Text>
+        </TouchableOpacity>
+      </View>
+      <Text style={styles.hintText}>
         Set this on the Chatwoot inbox so agent replies route back to this device.
-      </p>
-    </div>
+      </Text>
+    </View>
   )
 }
+
+const styles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(11, 20, 26, 0.8)',
+    justifyContent: 'center',
+    padding: 16,
+  },
+  dialogCard: {
+    maxHeight: '88%',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#222e35',
+    backgroundColor: '#111b21',
+    padding: 16,
+    gap: 12,
+  },
+  dialogHeader: {
+    gap: 4,
+  },
+  dialogTitle: {
+    fontSize: 17,
+    fontWeight: '600',
+    color: '#e9edef',
+  },
+  dialogDescription: {
+    fontSize: 13,
+    color: '#8696a0',
+    lineHeight: 18,
+  },
+  dialogBody: {
+    flexGrow: 0,
+  },
+  dialogBodyContent: {
+    paddingBottom: 4,
+  },
+  topCloseRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    borderTopWidth: 1,
+    borderTopColor: '#222e35',
+    paddingTop: 10,
+  },
+  closeBtn: {
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    backgroundColor: '#202c33',
+  },
+  closeBtnText: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: '#e9edef',
+  },
+  loadingBox: {
+    paddingVertical: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  errorText: {
+    fontSize: 13,
+    color: '#f15c6d',
+  },
+  formStack: {
+    flexDirection: 'column',
+    gap: 14,
+  },
+  field: {
+    flexDirection: 'column',
+    gap: 6,
+  },
+  label: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: '#e9edef',
+  },
+  input: {
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#222e35',
+    backgroundColor: '#0b141a',
+    color: '#e9edef',
+    fontSize: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  monoInput: {
+    fontFamily: 'monospace',
+    fontSize: 12,
+  },
+  inputDisabled: {
+    opacity: 0.5,
+  },
+  flex1: {
+    flex: 1,
+  },
+  gridRow: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  gridCol: {
+    flex: 1,
+  },
+  secretHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  inlineRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  badge: {
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  badgeActive: {
+    borderColor: 'rgba(37, 211, 102, 0.35)',
+    backgroundColor: 'rgba(37, 211, 102, 0.12)',
+  },
+  badgeActiveText: {
+    color: '#25d366',
+  },
+  badgeOutline: {
+    borderColor: '#2a3942',
+    backgroundColor: '#202c33',
+  },
+  badgeOutlineText: {
+    color: '#8696a0',
+  },
+  badgeDestructive: {
+    borderColor: 'rgba(241, 92, 109, 0.4)',
+    backgroundColor: 'rgba(241, 92, 109, 0.14)',
+  },
+  badgeDestructiveText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#f15c6d',
+  },
+  badgeText: {
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  hintText: {
+    fontSize: 12,
+    color: '#8696a0',
+    lineHeight: 16,
+  },
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  footerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingTop: 4,
+  },
+  deleteBtn: {
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(241, 92, 109, 0.4)',
+    backgroundColor: 'rgba(241, 92, 109, 0.1)',
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  deleteBtnText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#f15c6d',
+  },
+  outlineBtn: {
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#2a3942',
+    backgroundColor: '#202c33',
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  outlineBtnText: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: '#e9edef',
+  },
+  saveBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderRadius: 8,
+    backgroundColor: '#25d366',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  saveBtnText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#0b141a',
+  },
+  btnDisabled: {
+    opacity: 0.45,
+  },
+  confirmCard: {
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#222e35',
+    backgroundColor: '#111b21',
+    padding: 16,
+    gap: 10,
+  },
+  confirmTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#e9edef',
+  },
+  confirmDescription: {
+    fontSize: 13,
+    color: '#8696a0',
+    lineHeight: 18,
+  },
+  confirmActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 10,
+    marginTop: 6,
+  },
+  confirmDeleteBtn: {
+    borderRadius: 8,
+    backgroundColor: '#f15c6d',
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+  confirmDeleteBtnText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#0b141a',
+  },
+})
