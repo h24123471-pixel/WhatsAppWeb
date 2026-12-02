@@ -1,10 +1,7 @@
-import { CircleUserRound } from 'lucide-react'
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
-import { Card, CardContent } from '@/components/ui/card'
-import { Skeleton } from '@/components/ui/skeleton'
-import { useSelectedDevice } from '@/hooks/use-device-guard'
-import { useDeviceAvatar } from '@/hooks/use-device-avatar'
-import { useDevices } from '@/hooks/use-devices'
+import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native'
+import { useSelectedDevice } from '../../hooks/use-device-guard'
+import { useDeviceAvatar } from '../../hooks/use-device-avatar'
+import { useDevices } from '../../hooks/use-devices'
 
 export function MyProfileCard() {
   const deviceId = useSelectedDevice()
@@ -12,28 +9,84 @@ export function MyProfileCard() {
   const device = devices?.find((item) => item.id === deviceId)
   const avatar = useDeviceAvatar(device)
 
+  const avatarUri = avatar.data?.url
+  const displayName = device?.display_name || 'No push name set'
+  const subtitle = device?.phone_number || device?.jid || 'not paired yet'
+
   return (
-    <Card>
-      <CardContent className="flex items-center gap-4">
-        <Avatar className="size-16">
-          {avatar.data?.url && <AvatarImage src={avatar.data.url} alt="My avatar" />}
-          <AvatarFallback>
-            {avatar.isLoading ? (
-              <Skeleton className="size-full rounded-full" />
-            ) : (
-              <CircleUserRound className="text-muted-foreground size-8" />
-            )}
-          </AvatarFallback>
-        </Avatar>
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <p className="truncate text-base font-semibold">
-            {device?.display_name || 'No push name set'}
-          </p>
-          <p className="text-muted-foreground truncate text-sm">
-            {device?.phone_number || device?.jid || 'not paired yet'}
-          </p>
-        </div>
-      </CardContent>
-    </Card>
+    <View style={styles.card}>
+      <View style={styles.row}>
+        <View style={styles.avatar}>
+          {avatarUri ? (
+            <Image
+              source={{ uri: avatarUri }}
+              accessibilityLabel="My avatar"
+              style={styles.avatarImage}
+              resizeMode="cover"
+            />
+          ) : avatar.isLoading ? (
+            <ActivityIndicator size="small" color="#25d366" />
+          ) : (
+            <Text style={styles.fallbackIcon}>👤</Text>
+          )}
+        </View>
+
+        <View style={styles.meta}>
+          <Text style={styles.title} numberOfLines={1} ellipsizeMode="tail">
+            {displayName}
+          </Text>
+          <Text style={styles.subtitle} numberOfLines={1} ellipsizeMode="tail">
+            {subtitle}
+          </Text>
+        </View>
+      </View>
+    </View>
   )
 }
+
+const styles = StyleSheet.create({
+  card: {
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#222e35',
+    backgroundColor: '#111b21',
+    padding: 14,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  avatar: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: '#202c33',
+    borderWidth: 1,
+    borderColor: '#2a3942',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  avatarImage: {
+    width: '100%',
+    height: '100%',
+  },
+  fallbackIcon: {
+    fontSize: 28,
+  },
+  meta: {
+    flex: 1,
+    flexDirection: 'column',
+    gap: 2,
+  },
+  title: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#e9edef',
+  },
+  subtitle: {
+    fontSize: 13,
+    color: '#8696a0',
+  },
+})
