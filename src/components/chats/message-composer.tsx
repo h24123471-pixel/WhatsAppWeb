@@ -1,12 +1,18 @@
-import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
-import { Camera, Loader2, Mic, Paperclip, Send, Smile } from 'lucide-react'
+import { useRef, useState, type RefObject } from 'react'
+import {
+  ActivityIndicator,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native'
 import {
   ComposerAttachmentTray,
   type ComposerTrayActionId,
-} from '@/components/chats/composer-attachment-tray'
-import { ScheduleFields } from '@/features/send/schedule-fields'
-import { useScheduleDraft } from '@/features/send/use-schedule-draft'
-import { cn } from '@/lib/utils'
+} from './composer-attachment-tray'
+import { ScheduleFields } from '../../features/send/schedule-fields'
+import { useScheduleDraft } from '../../features/send/use-schedule-draft'
 
 const COMPOSER_MAX_HEIGHT_PX = 256
 
@@ -20,7 +26,7 @@ interface MessageComposerProps {
   isSending: boolean
   scheduleDraft: ScheduleDraftValue
   onPatchSchedule: SchedulePatchFn
-  inputRef?: RefObject<HTMLTextAreaElement | null>
+  inputRef?: RefObject<TextInput | null>
   onOpenEmoji?: () => void
   onAttachFile?: () => void
   onOpenCamera?: () => void
@@ -42,57 +48,22 @@ export function MessageComposer({
   onStartVoiceRecord,
   onSelectTrayAction,
 }: MessageComposerProps) {
-  const localRef = useRef<HTMLTextAreaElement>(null)
-  const textareaRef = inputRef ?? localRef
+  const localRef = useRef<TextInput>(null)
+  const textInputRef = inputRef ?? localRef
   const [showSchedule, setShowSchedule] = useState(false)
   const [showTray, setShowTray] = useState(false)
-
-  const resizeTextarea = (el: HTMLTextAreaElement | null) => {
-    if (!el) return
-    el.style.height = 'auto'
-    const nextHeight = Math.min(el.scrollHeight, COMPOSER_MAX_HEIGHT_PX)
-    el.style.height = `${nextHeight}px`
-    el.style.overflowY = el.scrollHeight > COMPOSER_MAX_HEIGHT_PX ? 'auto' : 'hidden'
-  }
-
-  useEffect(() => {
-    resizeTextarea(textareaRef.current)
-  }, [draft, textareaRef])
-
-  useEffect(() => {
-    if (!showTray || typeof window === 'undefined') return
-    const vv = window.visualViewport
-    if (!vv) return
-
-    const initialHeight = vv.height
-    const handleViewportResize = () => {
-      if (vv.height < initialHeight - 100) {
-        setShowTray(false)
-      }
-    }
-
-    vv.addEventListener('resize', handleViewportResize)
-    return () => vv.removeEventListener('resize', handleViewportResize)
-  }, [showTray])
+  const [inputHeight, setInputHeight] = useState<number>(42)
 
   const submitDraft = () => {
     const trimmed = draft.trim()
     if (!trimmed || isSending) return
     onSendMessage(trimmed)
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto'
-      textareaRef.current.style.overflowY = 'hidden'
-    }
-  }
-
-  const handleSubmit = (event: FormEvent) => {
-    event.preventDefault()
-    submitDraft()
+    setInputHeight(42)
   }
 
   const handleAttachClick = () => {
     if (!showTray) {
-      textareaRef.current?.blur()
+      textInputRef.current?.blur()
     }
     setShowTray((prev) => !prev)
   }
@@ -112,110 +83,231 @@ export function MessageComposer({
   const hasText = draft.trim().length > 0
 
   return (
-    <div className="flex shrink-0 flex-col">
-      <form className="wa-composer-wrap" onSubmit={handleSubmit}>
-        {showSchedule && (
-          <div className="wa-schedule-drawer">
+    <View style={styles.root}>
+      <View style={styles.composerWrap}>
+        {showSchedule ? (
+          <View style={styles.scheduleDrawer}>
             <ScheduleFields draft={scheduleDraft} patch={onPatchSchedule} />
-          </div>
-        )}
+          </View>
+        ) : null}
 
-        <div className="wa-composer-card">
-          <div className="wa-composer-input-row">
-            <textarea
-              ref={textareaRef}
-              rows={1}
+        <View style={styles.composerCard}>
+          <View style={styles.inputRow}>
+            <TextInput
+              ref={textInputRef}
+              style={[
+                styles.input,
+                { height: Math.min(Math.max(42, inputHeight), COMPOSER_MAX_HEIGHT_PX) },
+              ]}
+              multiline
+              scrollEnabled={inputHeight > COMPOSER_MAX_HEIGHT_PX}
               placeholder="Message"
+              placeholderTextColor="#8696a0"
               value={draft}
               onFocus={() => {
                 if (showTray) {
                   setShowTray(false)
                 }
               }}
-              onChange={(event) => {
-                onDraftChange(event.target.value)
-                resizeTextarea(event.currentTarget)
+              onChangeText={(text) => {
+                onDraftChange(text)
               }}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && !event.shiftKey) {
-                  event.preventDefault()
-                  submitDraft()
-                }
+              onContentSizeChange={(e) => {
+                setInputHeight(e.nativeEvent.contentSize.height)
               }}
             />
-          </div>
+          </View>
 
-          <div className="wa-composer-bottom-bar">
-            <button
-              type="button"
-              className={cn('wa-reply-chip', showSchedule && 'is-open')}
-              onClick={() => setShowSchedule((prev) => !prev)}
+          <View style={styles.bottomBar}>
+            <TouchableOpacity
+              style={[styles.replyChip, showSchedule && styles.replyChipOpen]}
+              onPress={() => setShowSchedule((prev) => !prev)}
+              activeOpacity={0.75}
             >
-              My reply
-            </button>
+              <Text style={[styles.replyChipText, showSchedule && styles.replyChipTextOpen]}>
+                My reply
+              </Text>
+            </TouchableOpacity>
 
-            <div className="wa-composer-actions">
-              <button
-                type="button"
-                className="wa-tool-btn"
-                onClick={onOpenEmoji}
-                aria-label="Emoji"
+            <View style={styles.actionsRow}>
+              <TouchableOpacity
+                style={styles.toolBtn}
+                onPress={onOpenEmoji}
+                activeOpacity={0.75}
+                accessibilityRole="button"
+                accessibilityLabel="Emoji"
               >
-                <Smile className="size-5" />
-              </button>
+                <Text style={styles.toolGlyph}>☺</Text>
+              </TouchableOpacity>
 
-              <button
-                type="button"
-                className={cn('wa-tool-btn', showTray && 'text-[#25d366]')}
-                onClick={handleAttachClick}
-                aria-label="Attach"
+              <TouchableOpacity
+                style={styles.toolBtn}
+                onPress={handleAttachClick}
+                activeOpacity={0.75}
+                accessibilityRole="button"
+                accessibilityLabel="Attach"
               >
-                <Paperclip className="size-5" />
-              </button>
+                <Text style={[styles.toolGlyph, showTray && styles.toolGlyphActive]}>📎</Text>
+              </TouchableOpacity>
 
-              <button
-                type="button"
-                className="wa-tool-btn"
-                onClick={onOpenCamera}
-                aria-label="Camera"
+              <TouchableOpacity
+                style={styles.toolBtn}
+                onPress={onOpenCamera}
+                activeOpacity={0.75}
+                accessibilityRole="button"
+                accessibilityLabel="Camera"
               >
-                <Camera className="size-5" />
-              </button>
+                <Text style={styles.toolGlyph}>📷</Text>
+              </TouchableOpacity>
 
               {hasText ? (
-                <button
-                  type="submit"
+                <TouchableOpacity
+                  style={[styles.sendBtn, styles.sendBtnReady]}
                   disabled={isSending}
-                  className="wa-send-btn ready-send"
-                  aria-label="Send"
+                  onPress={submitDraft}
+                  activeOpacity={0.8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Send"
                 >
                   {isSending ? (
-                    <Loader2 className="size-4 animate-spin" />
+                    <ActivityIndicator size="small" color="#0b141a" />
                   ) : (
-                    <Send className="size-4" />
+                    <Text style={styles.sendGlyph}>➤</Text>
                   )}
-                </button>
+                </TouchableOpacity>
               ) : (
-                <button
-                  type="button"
+                <TouchableOpacity
+                  style={[styles.sendBtn, styles.sendBtnMic]}
                   disabled={isSending}
-                  onClick={onStartVoiceRecord}
-                  className="wa-send-btn is-mic"
-                  aria-label="Record voice message"
+                  onPress={onStartVoiceRecord}
+                  activeOpacity={0.8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Record voice message"
                 >
-                  <Mic className="size-5" />
-                </button>
+                  <Text style={styles.micGlyph}>🎤</Text>
+                </TouchableOpacity>
               )}
-            </div>
-          </div>
-        </div>
-      </form>
+            </View>
+          </View>
+        </View>
+      </View>
 
       <ComposerAttachmentTray
         open={showTray}
         onClose={() => setShowTray(false)}
         onSelect={handleTraySelect}
       />
-    </div>
+    </View>
   )
 }
+
+const styles = StyleSheet.create({
+  root: {
+    backgroundColor: '#0b141a',
+  },
+  composerWrap: {
+    backgroundColor: '#111b21',
+    borderTopWidth: 1,
+    borderTopColor: '#222e35',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 8,
+  },
+  scheduleDrawer: {
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#222e35',
+    backgroundColor: '#0b141a',
+    padding: 10,
+  },
+  composerCard: {
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#2a3942',
+    backgroundColor: '#202c33',
+    paddingHorizontal: 12,
+    paddingTop: 6,
+    paddingBottom: 8,
+    gap: 6,
+  },
+  inputRow: {
+    minHeight: 40,
+    justifyContent: 'center',
+  },
+  input: {
+    fontSize: 15,
+    lineHeight: 20,
+    color: '#e9edef',
+    paddingVertical: 6,
+    textAlignVertical: 'top',
+  },
+  bottomBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  replyChip: {
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#2a3942',
+    backgroundColor: '#111b21',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  replyChipOpen: {
+    borderColor: '#25d366',
+    backgroundColor: 'rgba(37, 211, 102, 0.16)',
+  },
+  replyChipText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#8696a0',
+  },
+  replyChipTextOpen: {
+    color: '#25d366',
+    fontWeight: '600',
+  },
+  actionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  toolBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  toolGlyph: {
+    fontSize: 16,
+    color: '#8696a0',
+  },
+  toolGlyphActive: {
+    color: '#25d366',
+  },
+  sendBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 2,
+  },
+  sendBtnReady: {
+    backgroundColor: '#25d366',
+  },
+  sendBtnMic: {
+    backgroundColor: '#2a3942',
+  },
+  sendGlyph: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#0b141a',
+  },
+  micGlyph: {
+    fontSize: 15,
+    color: '#e9edef',
+  },
+})
