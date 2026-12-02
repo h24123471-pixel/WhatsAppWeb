@@ -1,15 +1,20 @@
 import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import {
+  FlatList,
+  Image,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, CircleUserRound, MessageSquare, Search, X } from 'lucide-react'
-import { listContacts, getUserAvatar } from '@/api/user'
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
-import { Input } from '@/components/ui/input'
-import { Skeleton } from '@/components/ui/skeleton'
-import { DeviceGuard, useSelectedDevice } from '@/hooks/use-device-guard'
-import { toApiError } from '@/lib/api-error'
-import { connectionPlaceholder, trackedQueryFn, usePrivateQuery } from '@/lib/private-query'
-import { useConnection } from '@/stores/connection'
+import { listContacts, getUserAvatar } from '../api/user'
+import { DeviceGuard, useSelectedDevice } from '../hooks/use-device-guard'
+import { toApiError } from '../lib/api-error'
+import { connectionPlaceholder, trackedQueryFn, usePrivateQuery } from '../lib/private-query'
+import { useConnection } from '../stores/connection'
 
 const AVATAR_PALETTE = [
   { bg: '#81c784', color: '#0a3312' },
@@ -52,20 +57,17 @@ function ContactAvatarRow({
   })
 
   const palette = avatarStyleFor(jid)
-  const hasAvatarUrl = Boolean(avatarQuery.data?.url)
+  const avatarUrl = avatarQuery.data?.url
+  const initial = (name || jid || '?').trim().slice(0, 1).toUpperCase()
 
   return (
-    <Avatar className="size-10 shrink-0">
-      {hasAvatarUrl && (
-        <AvatarImage src={avatarQuery.data?.url} alt={name} className="object-cover" />
+    <View style={[styles.avatarCircle, { backgroundColor: palette.backgroundColor }]}>
+      {avatarUrl ? (
+        <Image source={{ uri: avatarUrl }} style={styles.avatarImage} resizeMode="cover" />
+      ) : (
+        <Text style={[styles.avatarFallbackText, { color: palette.color }]}>{initial}</Text>
       )}
-      <AvatarFallback
-        style={{ backgroundColor: palette.backgroundColor, color: palette.color }}
-        className="flex items-center justify-center"
-      >
-        <CircleUserRound className="size-6 stroke-[2]" style={{ color: palette.color }} />
-      </AvatarFallback>
-    </Avatar>
+    </View>
   )
 }
 
@@ -81,9 +83,13 @@ function formatContactNumber(jid: string): string {
   return userPart.startsWith('+') ? userPart : `+${userPart}`
 }
 
-export default function ContactPage() {
+interface ContactPageProps {
+  onBack?: () => void
+  onSelectContact?: (jid: string) => void
+}
+
+export default function ContactPage({ onBack, onSelectContact }: ContactPageProps) {
   const device = useSelectedDevice()
-  const navigate = useNavigate()
   const [searchOpen, setSearchOpen] = useState(false)
   const [search, setSearch] = useState('')
 
@@ -119,115 +125,321 @@ export default function ContactPage() {
   }, [contacts, search])
 
   const handleOpenChat = (jid: string) => {
-    navigate(`/chats?jid=${encodeURIComponent(jid)}`)
+    onSelectContact?.(jid)
   }
 
   if (!device) {
-    return <DeviceGuard />
+    return (
+      <ScrollView style={styles.screenRoot} contentContainerStyle={styles.guardContent}>
+        <DeviceGuard />
+      </ScrollView>
+    )
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 p-3 sm:p-5">
-      <div className="flex items-center justify-between gap-2 border-b pb-3">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => navigate(-1)}
-            aria-label="Back"
-            className="hover:bg-accent flex size-9 items-center justify-center rounded-full transition-colors"
+    <View style={styles.screenRoot}>
+      <View style={styles.topBar}>
+        <View style={styles.topLeft}>
+          <TouchableOpacity
+            style={styles.iconBtn}
+            onPress={() => onBack?.()}
+            activeOpacity={0.75}
+            accessibilityRole="button"
+            accessibilityLabel="Back"
           >
-            <ArrowLeft className="size-4" />
-          </button>
-          <div>
-            <h1 className="text-base font-semibold leading-tight">Select contact</h1>
-            <p className="text-muted-foreground text-xs">
+            <Text style={styles.iconGlyph}>←</Text>
+          </TouchableOpacity>
+          <View style={styles.headerTitles}>
+            <Text style={styles.pageTitle} numberOfLines={1}>
+              Select contact
+            </Text>
+            <Text style={styles.pageSubtitle} numberOfLines={1}>
               {search.trim()
                 ? `${sortedAndFiltered.length} of ${contacts.length} contacts`
                 : `${contacts.length} contacts`}
-            </p>
-          </div>
-        </div>
+            </Text>
+          </View>
+        </View>
 
-        <button
-          type="button"
-          onClick={() => {
+        <TouchableOpacity
+          style={styles.iconBtn}
+          onPress={() => {
             setSearchOpen((prev) => {
               if (prev) setSearch('')
               return !prev
             })
           }}
-          aria-label="Toggle search"
-          className="hover:bg-accent flex size-9 items-center justify-center rounded-full transition-colors"
+          activeOpacity={0.75}
+          accessibilityRole="button"
+          accessibilityLabel="Toggle search"
         >
-          {searchOpen ? <X className="size-4" /> : <Search className="size-4" />}
-        </button>
-      </div>
+          <Text style={styles.iconGlyph}>{searchOpen ? '✕' : '🔍'}</Text>
+        </TouchableOpacity>
+      </View>
 
-      {searchOpen && (
-        <div className="relative flex items-center">
-          <Search className="text-muted-foreground pointer-events-none absolute left-3 size-3.5" />
-          <Input
-            type="text"
-            autoFocus
+      {searchOpen ? (
+        <View style={styles.searchWrap}>
+          <Text style={styles.searchPrefix}>🔍</Text>
+          <TextInput
+            style={styles.searchInput}
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChangeText={setSearch}
             placeholder="Search name or number..."
-            className="h-9 pr-8 pl-8 text-sm"
+            placeholderTextColor="#8696a0"
+            autoFocus
+            autoCorrect={false}
           />
-          {search && (
-            <button
-              type="button"
-              onClick={() => setSearch('')}
-              aria-label="Clear search"
-              className="text-muted-foreground hover:text-foreground absolute right-2.5 p-0.5"
+          {search ? (
+            <TouchableOpacity
+              style={styles.clearSearchBtn}
+              onPress={() => setSearch('')}
+              activeOpacity={0.75}
+              accessibilityRole="button"
+              accessibilityLabel="Clear search"
             >
-              <X className="size-3.5" />
-            </button>
-          )}
-        </div>
-      )}
+              <Text style={styles.clearSearchGlyph}>✕</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+      ) : null}
 
-      <p className="text-muted-foreground px-1 text-xs font-medium">Contacts on WhatsApp</p>
+      <Text style={styles.sectionLabel}>Contacts on WhatsApp</Text>
 
       {isLoading ? (
-        <div className="flex flex-col gap-2">
-          <Skeleton className="h-14 w-full" />
-          <Skeleton className="h-14 w-full" />
-          <Skeleton className="h-14 w-full" />
-        </div>
+        <View style={styles.skeletonList}>
+          <View style={styles.skeletonRow} />
+          <View style={styles.skeletonRow} />
+          <View style={styles.skeletonRow} />
+        </View>
       ) : error ? (
-        <p className="text-destructive text-sm">{toApiError(error).message}</p>
+        <View style={styles.stateBox}>
+          <Text style={styles.errorText}>{toApiError(error).message}</Text>
+        </View>
       ) : sortedAndFiltered.length === 0 ? (
-        <p className="text-muted-foreground py-8 text-center text-sm">
-          {contacts.length === 0 ? 'No contacts synced.' : 'No matching contacts found.'}
-        </p>
+        <View style={styles.stateBox}>
+          <Text style={styles.emptyText}>
+            {contacts.length === 0 ? 'No contacts synced.' : 'No matching contacts found.'}
+          </Text>
+        </View>
       ) : (
-        <ul className="divide-y rounded-lg border">
-          {sortedAndFiltered.map((contact) => {
+        <FlatList
+          data={sortedAndFiltered}
+          keyExtractor={(contact) => contact.jid}
+          style={styles.listView}
+          contentContainerStyle={styles.listContent}
+          keyboardShouldPersistTaps="handled"
+          ItemSeparatorComponent={() => <View style={styles.rowDivider} />}
+          renderItem={({ item: contact }) => {
             const title = contact.name?.trim() || formatContactNumber(contact.jid)
             const subtitle = formatContactNumber(contact.jid)
 
             return (
-              <li key={contact.jid}>
-                <button
-                  type="button"
-                  onClick={() => handleOpenChat(contact.jid)}
-                  className="hover:bg-accent/60 flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors"
-                >
-                  <div className="flex min-w-0 flex-1 items-center gap-3">
-                    <ContactAvatarRow jid={contact.jid} name={title} deviceId={device} />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium">{title}</p>
-                      <p className="text-muted-foreground truncate font-mono text-xs">{subtitle}</p>
-                    </div>
-                  </div>
-                  <MessageSquare className="text-muted-foreground size-4 shrink-0" />
-                </button>
-              </li>
+              <TouchableOpacity
+                style={styles.contactRow}
+                onPress={() => handleOpenChat(contact.jid)}
+                activeOpacity={0.75}
+              >
+                <View style={styles.contactRowLeft}>
+                  <ContactAvatarRow jid={contact.jid} name={title} deviceId={device} />
+                  <View style={styles.contactMeta}>
+                    <Text style={styles.contactName} numberOfLines={1}>
+                      {title}
+                    </Text>
+                    <Text style={styles.contactNumber} numberOfLines={1}>
+                      {subtitle}
+                    </Text>
+                  </View>
+                </View>
+                <Text style={styles.messageGlyph}>💬</Text>
+              </TouchableOpacity>
             )
-          })}
-        </ul>
+          }}
+        />
       )}
-    </div>
+    </View>
   )
 }
+
+const styles = StyleSheet.create({
+  screenRoot: {
+    flex: 1,
+    backgroundColor: '#0b141a',
+    paddingHorizontal: 14,
+    paddingTop: 14,
+    paddingBottom: 16,
+    gap: 10,
+  },
+  guardContent: {
+    flexGrow: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 24,
+  },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#222e35',
+    gap: 8,
+  },
+  topLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minWidth: 0,
+  },
+  iconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#111b21',
+    borderWidth: 1,
+    borderColor: '#222e35',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconGlyph: {
+    fontSize: 16,
+    color: '#e9edef',
+  },
+  headerTitles: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  pageTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#e9edef',
+  },
+  pageSubtitle: {
+    fontSize: 12,
+    color: '#8696a0',
+  },
+  searchWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#2a3942',
+    backgroundColor: '#111b21',
+    paddingHorizontal: 10,
+    height: 40,
+    gap: 8,
+  },
+  searchPrefix: {
+    fontSize: 14,
+    color: '#8696a0',
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 14,
+    color: '#e9edef',
+    paddingVertical: 4,
+  },
+  clearSearchBtn: {
+    padding: 4,
+  },
+  clearSearchGlyph: {
+    fontSize: 13,
+    color: '#8696a0',
+  },
+  sectionLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#8696a0',
+    paddingHorizontal: 4,
+  },
+  skeletonList: {
+    gap: 8,
+  },
+  skeletonRow: {
+    height: 58,
+    borderRadius: 12,
+    backgroundColor: '#111b21',
+    borderWidth: 1,
+    borderColor: '#222e35',
+  },
+  stateBox: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 32,
+  },
+  errorText: {
+    fontSize: 13.5,
+    color: '#f15c6d',
+    textAlign: 'center',
+  },
+  emptyText: {
+    fontSize: 13.5,
+    color: '#8696a0',
+    textAlign: 'center',
+  },
+  listView: {
+    flex: 1,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#222e35',
+    backgroundColor: '#111b21',
+  },
+  listContent: {
+    paddingVertical: 4,
+  },
+  rowDivider: {
+    height: 1,
+    backgroundColor: '#222e35',
+    marginHorizontal: 12,
+  },
+  contactRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    gap: 12,
+  },
+  contactRowLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minWidth: 0,
+  },
+  avatarCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  avatarImage: {
+    width: '100%',
+    height: '100%',
+  },
+  avatarFallbackText: {
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  contactMeta: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  contactName: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: '#e9edef',
+  },
+  contactNumber: {
+    fontSize: 12,
+    color: '#8696a0',
+  },
+  messageGlyph: {
+    fontSize: 16,
+    color: '#25d366',
+  },
+})
