@@ -44,9 +44,9 @@ export function hashSeed(seed: string): number {
   return hash
 }
 
-export function avatarStyleFor(seed: string) {
+export function avatarStyleFor(seed: string): { bg: string; color: string } {
   const item = AVATAR_PALETTE[hashSeed(seed) % AVATAR_PALETTE.length]
-  return { backgroundColor: item.bg, color: item.color }
+  return { bg: item.bg, color: item.color }
 }
 
 export function cleanJidOrPhone(raw: string): string {
@@ -287,7 +287,12 @@ export function ChatAvatar({
         {avatarUrl ? (
           <Image source={{ uri: avatarUrl }} style={styles.avatarImage} resizeMode="cover" />
         ) : (
-          <Text style={[styles.avatarInitial, { color: palette.color, fontSize: Math.max(12, size * 0.4) }]}>
+          <Text
+            style={[
+              styles.avatarInitial,
+              { color: palette.color, fontSize: Math.max(12, size * 0.4) },
+            ]}
+          >
             {initial}
           </Text>
         )}
