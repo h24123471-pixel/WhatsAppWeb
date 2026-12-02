@@ -1,11 +1,38 @@
-import logoUrl from '@/assets/gowa-logo.webp'
-import { cn } from '@/lib/utils'
+import {
+  Image,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native'
 
-export function Logo({ className }: { className?: string }) {
+const logoSource = require('../../assets/gowa-logo.webp')
+
+export function Logo({ style }: { style?: StyleProp<ViewStyle> }) {
   return (
-    <div className={cn('flex items-center gap-2', className)}>
-      <img src={logoUrl} alt="gowa logo" className="size-8" />
-      <span className="text-lg font-semibold tracking-tight">gowa</span>
-    </div>
+    <View style={[styles.container, style]}>
+      <Image source={logoSource} style={styles.icon} resizeMode="contain" />
+      <Text style={styles.label}>gowa</Text>
+    </View>
   )
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  icon: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+  },
+  label: {
+    fontSize: 18,
+    fontWeight: '600',
+    letterSpacing: -0.3,
+    color: '#e9edef',
+  },
+})
