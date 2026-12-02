@@ -1,10 +1,19 @@
-import { cn } from '@/lib/utils'
+import { StyleSheet, Text, type StyleProp, type TextStyle } from 'react-native'
 
 /** Mono-styled identifier (phone, JID, message ID, group ID). */
-export function IdText({ value, className }: { value: string; className?: string }) {
+export function IdText({ value, style }: { value: string; style?: StyleProp<TextStyle> }) {
   return (
-    <span className={cn('text-muted-foreground font-mono text-xs break-all', className)}>
+    <Text style={[styles.text, style]} selectable>
       {value}
-    </span>
+    </Text>
   )
 }
+
+const styles = StyleSheet.create({
+  text: {
+    fontFamily: 'monospace',
+    fontSize: 12,
+    lineHeight: 16,
+    color: '#8696a0',
+  },
+})
