@@ -1,3 +1,4 @@
+import React, { useEffect, useMemo, useState } from 'react'
 import {
   Modal,
   Pressable,
@@ -19,6 +20,10 @@ import {
 } from './use-schedule-draft'
 
 export type ScheduleDraft = ApiScheduleFields
+
+type IntlWithSupportedValues = typeof Intl & {
+  supportedValuesOf?: (key: 'timeZone') => string[]
+}
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const ALL_WEEKDAYS = WEEKDAYS.map((_, day) => day)
@@ -106,9 +111,12 @@ function endAfter(end: string | undefined, first: string | undefined) {
   return end && first && new Date(end) <= new Date(first) ? undefined : end
 }
 
-function timezoneOptions(current: string) {
+function timezoneOptions(current: string): string[] {
+  const intlExtended = Intl as IntlWithSupportedValues
   const zones =
-    typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : []
+    typeof intlExtended.supportedValuesOf === 'function'
+      ? intlExtended.supportedValuesOf('timeZone')
+      : []
   return zones.includes(current) ? zones : [current, ...zones]
 }
 
@@ -139,13 +147,13 @@ function DateTimeField({
   const parsed = parseIso(value)
   const selected = parsed
 
-  const [dateText, setDateText] = react.useState(() => toDateInput(selected, timeZone))
-  const [timeText, setTimeText] = react.useState(() => toTimeInput(selected, timeZone))
+  const [dateText, setDateText] = useState(() => toDateInput(selected, timeZone))
+  const [timeText, setTimeText] = useState(() => toTimeInput(selected, timeZone))
 
-  react.useEffect(() => {
+  useEffect(() => {
     setDateText(toDateInput(selected, timeZone))
     setTimeText(toTimeInput(selected, timeZone))
-  }, [value, timeZone])
+  }, [value, timeZone, selected])
 
   const formattedSummary = selected
     ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone }).format(selected)
@@ -227,14 +235,14 @@ function DateTimeField({
 }
 
 function TimezoneField({ value, onChange }: { value: string; onChange: (zone: string) => void }) {
-  const [open, setOpen] = react.useState(false)
-  const [search, setSearch] = react.useState('')
-  const zones = react.useMemo(() => timezoneOptions(value), [value])
+  const [open, setOpen] = useState(false)
+  const [search, setSearch] = useState('')
+  const zones = useMemo<string[]>(() => timezoneOptions(value), [value])
 
-  const filteredZones = react.useMemo(() => {
+  const filteredZones = useMemo<string[]>(() => {
     const q = search.trim().toLowerCase()
     if (!q) return zones
-    return zones.filter((zone) => zone.toLowerCase().includes(q))
+    return zones.filter((zone: string) => zone.toLowerCase().includes(q))
   }, [zones, search])
 
   return (
@@ -279,7 +287,7 @@ function TimezoneField({ value, onChange }: { value: string; onChange: (zone: st
               {filteredZones.length === 0 ? (
                 <Text style={styles.emptyZoneText}>No timezone found.</Text>
               ) : (
-                filteredZones.map((zone) => {
+                filteredZones.map((zone: string) => {
                   const active = zone === value
                   return (
                     <TouchableOpacity
@@ -320,25 +328,28 @@ export function ScheduleFields({
   const { data: info } = useAppInfo()
   /** Derived so clearing the draft — after a send — also collapses the panel. */
   const enabled = Boolean(draft.scheduled_at)
-  const localTimezone = react.useMemo(() => draft.timezone || browserTimezone(), [draft.timezone])
+  const localTimezone = useMemo(
+    () => draft.timezone || browserTimezone(),
+    [draft.timezone],
+  )
   const recurrence = draft.recurrence || 'once'
   const now = new Date()
   const firstSend = parseIso(draft.scheduled_at)
 
-  const [recurrenceOpen, setRecurrenceOpen] = react.useState(false)
-  const [occurrencesInfoOpen, setOccurrencesInfoOpen] = react.useState(false)
-  const [dayOfMonthText, setDayOfMonthText] = react.useState(() =>
+  const [recurrenceOpen, setRecurrenceOpen] = useState(false)
+  const [occurrencesInfoOpen, setOccurrencesInfoOpen] = useState(false)
+  const [dayOfMonthText, setDayOfMonthText] = useState(() =>
     draft.day_of_month ? String(draft.day_of_month) : '',
   )
-  const [occurrenceLimitText, setOccurrenceLimitText] = react.useState(() =>
+  const [occurrenceLimitText, setOccurrenceLimitText] = useState(() =>
     draft.occurrence_limit ? String(draft.occurrence_limit) : '',
   )
 
-  react.useEffect(() => {
+  useEffect(() => {
     setDayOfMonthText(draft.day_of_month ? String(draft.day_of_month) : '')
   }, [draft.day_of_month])
 
-  react.useEffect(() => {
+  useEffect(() => {
     setOccurrenceLimitText(draft.occurrence_limit ? String(draft.occurrence_limit) : '')
   }, [draft.occurrence_limit])
 
