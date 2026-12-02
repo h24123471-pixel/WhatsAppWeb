@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
 import {
   ActivityIndicator,
   Image,
@@ -169,7 +169,7 @@ export function ChannelDetailPane({
 }) {
   const queryClient = useQueryClient()
   const connectionId = useConnection((state) => state.connectionId)
-  const scrollRef = useRef<ScrollView>(null)
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null)
   const [draft, setDraft] = useState('')
 
   const query = useQuery({
