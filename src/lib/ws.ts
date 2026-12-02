@@ -1,17 +1,19 @@
 import { create } from 'zustand'
-import { backoffDelay } from '@/lib/backoff'
-import { emitWsEvent, type WsEvent } from '@/lib/events'
-import { b64encode, refusesInsecureCredentials, toWebSocketUrl } from '@/lib/url'
-import { hasBasicCredentials, useConnection } from '@/stores/connection'
-import { useDeviceStore } from '@/stores/device'
+import { backoffDelay } from '../lib/backoff'
+import { emitWsEvent, type WsEvent } from '../lib/events'
+import { b64encode, refusesInsecureCredentials, toWebSocketUrl } from '../lib/url'
+import { hasBasicCredentials, useConnection } from './connection'
+import { useDeviceStore } from './device'
 
 export type WsStatus = 'disconnected' | 'connecting' | 'connected'
 
 export const useWsStore = create<{ status: WsStatus }>(() => ({ status: 'disconnected' }))
 
+type TimeoutHandle = ReturnType<typeof setTimeout>
+
 class WsClient {
   private socket: WebSocket | null = null
-  private reconnectTimer: number | null = null
+  private reconnectTimer: TimeoutHandle | null = null
   private attempt = 0
   private desired = false
   private url = ''
@@ -98,7 +100,7 @@ class WsClient {
 
   private scheduleReconnect(): void {
     this.clearTimer()
-    this.reconnectTimer = window.setTimeout(() => {
+    this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null
       this.reopen()
     }, backoffDelay(this.attempt++))
@@ -106,7 +108,7 @@ class WsClient {
 
   private clearTimer(): void {
     if (this.reconnectTimer !== null) {
-      window.clearTimeout(this.reconnectTimer)
+      clearTimeout(this.reconnectTimer)
       this.reconnectTimer = null
     }
   }
