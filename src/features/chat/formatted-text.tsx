@@ -1,86 +1,185 @@
 import { Fragment, type ReactNode } from 'react'
-import { cn } from '@/lib/utils'
+import { StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import {
   parseWhatsAppText,
   type FormattedBlock,
   type FormattedLine,
   type InlineNode,
-} from '@/features/chat/whatsapp-format'
+} from './whatsapp-format'
 
-function renderInline(nodes: InlineNode[]): ReactNode[] {
+function renderInline(nodes: InlineNode[], baseStyle?: StyleProp<TextStyle>): ReactNode[] {
   return nodes.map((node, index) => {
     switch (node.type) {
       case 'text':
-        return <Fragment key={index}>{node.text}</Fragment>
+        return (
+          <Text key={index} style={[styles.text, baseStyle]}>
+            {node.text}
+          </Text>
+        )
       case 'bold':
-        return <strong key={index}>{renderInline(node.children)}</strong>
+        return (
+          <Text key={index} style={[styles.text, baseStyle, styles.bold]}>
+            {renderInline(node.children, baseStyle)}
+          </Text>
+        )
       case 'italic':
-        return <em key={index}>{renderInline(node.children)}</em>
+        return (
+          <Text key={index} style={[styles.text, baseStyle, styles.italic]}>
+            {renderInline(node.children, baseStyle)}
+          </Text>
+        )
       case 'strike':
-        return <s key={index}>{renderInline(node.children)}</s>
+        return (
+          <Text key={index} style={[styles.text, baseStyle, styles.strike]}>
+            {renderInline(node.children, baseStyle)}
+          </Text>
+        )
       case 'code':
         return (
-          <code key={index} className="bg-muted rounded px-1 font-mono text-[0.9em]">
+          <Text key={index} style={[styles.text, baseStyle, styles.code]}>
             {node.text}
-          </code>
+          </Text>
         )
       case 'mono':
         return (
-          <code key={index} className="font-mono text-[0.9em]">
+          <Text key={index} style={[styles.text, baseStyle, styles.mono]}>
             {node.text}
-          </code>
+          </Text>
         )
     }
   })
 }
 
-/** Renders lines separated by line breaks; the container keeps whitespace-pre-wrap. */
-function renderLines(lines: FormattedLine[]): ReactNode[] {
+function renderLines(lines: FormattedLine[], baseStyle?: StyleProp<TextStyle>): ReactNode[] {
   return lines.map((line, index) => (
     <Fragment key={index}>
-      {index > 0 && '\n'}
-      {renderInline(line)}
+      {index > 0 ? '\n' : null}
+      {renderInline(line, baseStyle)}
     </Fragment>
   ))
 }
 
-function renderBlock(block: FormattedBlock, index: number): ReactNode {
+function renderBlock(
+  block: FormattedBlock,
+  index: number,
+  textStyle?: StyleProp<TextStyle>,
+): ReactNode {
   switch (block.type) {
     case 'paragraph':
-      return <div key={index}>{renderLines(block.lines)}</div>
+      return (
+        <View key={index} style={styles.paragraph}>
+          <Text style={[styles.text, textStyle]}>{renderLines(block.lines, textStyle)}</Text>
+        </View>
+      )
     case 'quote':
       return (
-        <blockquote key={index} className="border-l-2 border-current/30 pl-2 opacity-80">
-          {renderLines(block.lines)}
-        </blockquote>
+        <View key={index} style={styles.quote}>
+          <Text style={[styles.text, styles.quoteText, textStyle]}>
+            {renderLines(block.lines, [styles.quoteText, textStyle])}
+          </Text>
+        </View>
       )
     case 'list':
-      if (block.ordered) {
-        return (
-          <ol key={index} className="list-decimal pl-5">
-            {block.items.map((item, itemIndex) => (
-              <li key={itemIndex} value={item.number}>
-                {renderInline(item.content)}
-              </li>
-            ))}
-          </ol>
-        )
-      }
       return (
-        <ul key={index} className="list-disc pl-5">
-          {block.items.map((item, itemIndex) => (
-            <li key={itemIndex}>{renderInline(item.content)}</li>
-          ))}
-        </ul>
+        <View key={index} style={styles.list}>
+          {block.items.map((item, itemIndex) => {
+            const bullet = block.ordered ? `${item.number ?? itemIndex + 1}. ` : '• '
+            return (
+              <View key={itemIndex} style={styles.listItem}>
+                <Text style={[styles.text, styles.bullet, textStyle]}>{bullet}</Text>
+                <Text style={[styles.text, styles.listItemBody, textStyle]}>
+                  {renderInline(item.content, textStyle)}
+                </Text>
+              </View>
+            )
+          })}
+        </View>
       )
   }
 }
 
-/** Message text with WhatsApp formatting, rendered as React elements (never as HTML). */
-export function FormattedText({ text, className }: { text: string; className?: string }) {
+/** Message text with WhatsApp formatting, rendered as React Native components. */
+export function FormattedText({
+  text,
+  style,
+  textStyle,
+}: {
+  text: string
+  style?: StyleProp<ViewStyle>
+  textStyle?: StyleProp<TextStyle>
+}) {
   return (
-    <div className={cn('break-words whitespace-pre-wrap', className)}>
-      {parseWhatsAppText(text).map(renderBlock)}
-    </div>
+    <View style={[styles.container, style]}>
+      {parseWhatsAppText(text).map((block, index) => renderBlock(block, index, textStyle))}
+    </View>
   )
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flexDirection: 'column',
+    gap: 4,
+  },
+  paragraph: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  text: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: '#e9edef',
+  },
+  bold: {
+    fontWeight: '700',
+  },
+  italic: {
+    fontStyle: 'italic',
+  },
+  strike: {
+    textDecorationLine: 'line-through',
+  },
+  code: {
+    fontFamily: 'monospace',
+    fontSize: 12.5,
+    backgroundColor: '#202c33',
+    color: '#25d366',
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+    borderRadius: 4,
+  },
+  mono: {
+    fontFamily: 'monospace',
+    fontSize: 12.5,
+    color: '#e9edef',
+  },
+  quote: {
+    borderLeftWidth: 3,
+    borderLeftColor: '#25d366',
+    backgroundColor: '#111b21',
+    paddingLeft: 8,
+    paddingVertical: 4,
+    paddingRight: 6,
+    borderRadius: 4,
+    opacity: 0.9,
+  },
+  quoteText: {
+    color: '#aebac1',
+  },
+  list: {
+    flexDirection: 'column',
+    gap: 2,
+    paddingLeft: 6,
+  },
+  listItem: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  bullet: {
+    color: '#25d366',
+    fontWeight: '600',
+  },
+  listItemBody: {
+    flex: 1,
+    flexWrap: 'wrap',
+  },
+})
