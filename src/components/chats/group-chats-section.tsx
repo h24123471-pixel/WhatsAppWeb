@@ -1,18 +1,23 @@
 import { useEffect, useMemo } from 'react'
+import {
+  ActivityIndicator,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native'
 import { useQuery } from '@tanstack/react-query'
-import { Loader2 } from 'lucide-react'
-import { getChatMessages, listChats, type ChatInfo, type MessageInfo } from '@/api/chat'
-import { chatListQueryKey } from '@/features/chat/device-scope'
-import { chatDisplayName, senderDisplayName } from '@/features/chat/display-name'
-import { connectionPlaceholder, trackedQueryFn } from '@/lib/private-query'
-import { cn } from '@/lib/utils'
-import { useConnection } from '@/stores/connection'
+import { getChatMessages, listChats, type ChatInfo, type MessageInfo } from '../../api/chat'
 import {
   ChatAvatar,
   formatWhatsAppListTime,
   hasChattedActivity,
   sortChatsNewestFirst,
-} from '@/components/chats/direct-chats-section'
+} from './direct-chats-section'
+import { chatListQueryKey } from '../../features/chat/device-scope'
+import { chatDisplayName, senderDisplayName } from '../../features/chat/display-name'
+import { connectionPlaceholder, trackedQueryFn } from '../../lib/private-query'
+import { useConnection } from '../../stores/connection'
 
 export function isGroupChat(chat: ChatInfo): boolean {
   return chat.jid.toLowerCase().endsWith('@g.us')
@@ -170,22 +175,29 @@ function GroupChatRow({
     basePreview.preview
 
   return (
-    <button
-      type="button"
-      onClick={() => onSelect(chat)}
-      className={cn('wa-chat-item', isActive && 'active')}
+    <TouchableOpacity
+      style={[styles.chatRow, isActive && styles.chatRowActive]}
+      onPress={() => onSelect(chat)}
+      activeOpacity={0.75}
     >
-      <ChatAvatar chat={chat} deviceId={deviceId} />
-      <span className="wa-chat-info">
-        <span className="wa-chat-top">
-          <span className="wa-chat-name">{title}</span>
-          <span className="wa-chat-time">
+      <ChatAvatar chat={chat} deviceId={deviceId} size={42} />
+
+      <View style={styles.chatInfo}>
+        <View style={styles.chatTop}>
+          <Text style={styles.chatName} numberOfLines={1}>
+            {title}
+          </Text>
+          <Text style={styles.chatTime} numberOfLines={1}>
             {formatWhatsAppListTime(chat.last_message_time)}
-          </span>
-        </span>
-        {preview && <span className="wa-chat-preview">{preview}</span>}
-      </span>
-    </button>
+          </Text>
+        </View>
+        {preview ? (
+          <Text style={styles.chatPreview} numberOfLines={1}>
+            {preview}
+          </Text>
+        ) : null}
+      </View>
+    </TouchableOpacity>
   )
 }
 
@@ -240,14 +252,15 @@ export function GroupChatsSection({
   }, [groupChats.length, onCountChange])
 
   return (
-    <div>
-      <div className="wa-section-label">Groups</div>
+    <View style={styles.sectionRoot}>
+      <Text style={styles.sectionLabel}>Groups</Text>
+
       {query.isLoading ? (
-        <div className="flex justify-center p-4">
-          <Loader2 className="size-5 animate-spin text-[#25d366]" />
-        </div>
+        <View style={styles.loadingRow}>
+          <ActivityIndicator size="small" color="#25d366" />
+        </View>
       ) : groupChats.length === 0 ? (
-        <p className="px-3 py-2 text-xs text-[#9aa0a6]">No active groups yet</p>
+        <Text style={styles.emptyText}>No active groups yet</Text>
       ) : (
         groupChats.map((chat) => (
           <GroupChatRow
@@ -259,7 +272,7 @@ export function GroupChatsSection({
           />
         ))
       )}
-    </div>
+    </View>
   )
 }
 
@@ -314,14 +327,15 @@ export function NewsletterChatsSection({
   }, [newsletterChats.length, onCountChange])
 
   return (
-    <div>
-      <div className="wa-section-label">Newsletters</div>
+    <View style={styles.sectionRoot}>
+      <Text style={styles.sectionLabel}>Newsletters</Text>
+
       {query.isLoading ? (
-        <div className="flex justify-center p-4">
-          <Loader2 className="size-5 animate-spin text-[#25d366]" />
-        </div>
+        <View style={styles.loadingRow}>
+          <ActivityIndicator size="small" color="#25d366" />
+        </View>
       ) : newsletterChats.length === 0 ? (
-        <p className="px-3 py-2 text-xs text-[#9aa0a6]">No active newsletters yet</p>
+        <Text style={styles.emptyText}>No active newsletters yet</Text>
       ) : (
         newsletterChats.map((chat) => {
           const title = chatDisplayName(chat)
@@ -329,26 +343,96 @@ export function NewsletterChatsSection({
           const preview = extractNewsletterLastMessagePreview(chat)
 
           return (
-            <button
+            <TouchableOpacity
               key={chat.jid}
-              type="button"
-              onClick={() => onSelect(chat)}
-              className={cn('wa-chat-item', isActive && 'active')}
+              style={[styles.chatRow, isActive && styles.chatRowActive]}
+              onPress={() => onSelect(chat)}
+              activeOpacity={0.75}
             >
-              <ChatAvatar chat={chat} deviceId={deviceId} />
-              <span className="wa-chat-info">
-                <span className="wa-chat-top">
-                  <span className="wa-chat-name">{title}</span>
-                  <span className="wa-chat-time">
+              <ChatAvatar chat={chat} deviceId={deviceId} size={42} />
+
+              <View style={styles.chatInfo}>
+                <View style={styles.chatTop}>
+                  <Text style={styles.chatName} numberOfLines={1}>
+                    {title}
+                  </Text>
+                  <Text style={styles.chatTime} numberOfLines={1}>
                     {formatWhatsAppListTime(chat.last_message_time)}
-                  </span>
-                </span>
-                {preview && <span className="wa-chat-preview">{preview}</span>}
-              </span>
-            </button>
+                  </Text>
+                </View>
+                {preview ? (
+                  <Text style={styles.chatPreview} numberOfLines={1}>
+                    {preview}
+                  </Text>
+                ) : null}
+              </View>
+            </TouchableOpacity>
           )
         })
       )}
-    </div>
+    </View>
   )
 }
+
+const styles = StyleSheet.create({
+  sectionRoot: {
+    flexDirection: 'column',
+    gap: 4,
+  },
+  sectionLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    color: '#8696a0',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  loadingRow: {
+    padding: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyText: {
+    fontSize: 12,
+    color: '#8696a0',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  chatRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 10,
+  },
+  chatRowActive: {
+    backgroundColor: '#202c33',
+  },
+  chatInfo: {
+    flex: 1,
+    minWidth: 0,
+    gap: 3,
+  },
+  chatTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  chatName: {
+    flex: 1,
+    fontSize: 14.5,
+    fontWeight: '500',
+    color: '#e9edef',
+  },
+  chatTime: {
+    fontSize: 11.5,
+    color: '#8696a0',
+  },
+  chatPreview: {
+    fontSize: 12.5,
+    color: '#8696a0',
+  },
+})
