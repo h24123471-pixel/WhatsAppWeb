@@ -1,15 +1,22 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import {
+  ActivityIndicator,
+  Image,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Loader2, MessageSquarePlus } from 'lucide-react'
-import { listChats, type ChatInfo } from '@/api/chat'
-import { getUserAvatar } from '@/api/user'
-import { chatListQueryKey } from '@/features/chat/device-scope'
-import { chatDisplayName } from '@/features/chat/display-name'
-import { isZeroTime } from '@/lib/format'
-import { connectionPlaceholder, trackedQueryFn } from '@/lib/private-query'
-import { cn } from '@/lib/utils'
-import { useConnection } from '@/stores/connection'
+import { listChats, type ChatInfo } from '../../api/chat'
+import { getUserAvatar } from '../../api/user'
+import { chatListQueryKey } from '../../features/chat/device-scope'
+import { chatDisplayName } from '../../features/chat/display-name'
+import { isZeroTime } from '../../lib/format'
+import { connectionPlaceholder, trackedQueryFn } from '../../lib/private-query'
+import { useConnection } from '../../stores/connection'
 
 type ChatListQueryData = Awaited<ReturnType<typeof listChats>>
 
@@ -99,15 +106,18 @@ export function formatWhatsAppListTime(timestamp: string | undefined): string {
 export function ChatAvatar({
   chat,
   deviceId,
-  className,
+  size = 42,
+  style,
 }: {
   chat: ChatInfo
   deviceId: string
-  className?: string
+  size?: number
+  style?: StyleProp<ViewStyle>
 }) {
   const title = chatDisplayName(chat)
   const initial = title.slice(0, 1).toUpperCase() || '?'
   const connectionId = useConnection((state) => state.connectionId)
+  const palette = avatarStyleFor(chat.jid)
 
   const avatarQuery = useQuery({
     queryKey: ['chat-avatar', deviceId, chat.jid, connectionId],
@@ -122,16 +132,31 @@ export function ChatAvatar({
   const avatarUrl = avatarQuery.data?.url
 
   return (
-    <span
-      className={cn('wa-avatar overflow-hidden', className)}
-      style={avatarStyleFor(chat.jid)}
+    <View
+      style={[
+        styles.avatarCircle,
+        {
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          backgroundColor: palette.bg,
+        },
+        style,
+      ]}
     >
       {avatarUrl ? (
-        <img src={avatarUrl} alt={title} className="h-full w-full object-cover" />
+        <Image source={{ uri: avatarUrl }} style={styles.avatarImage} resizeMode="cover" />
       ) : (
-        initial
+        <Text
+          style={[
+            styles.avatarInitial,
+            { color: palette.color, fontSize: Math.max(12, size * 0.4) },
+          ]}
+        >
+          {initial}
+        </Text>
       )}
-    </span>
+    </View>
   )
 }
 
@@ -143,6 +168,7 @@ export function DirectChatsSection({
   offset,
   limit,
   onSelect,
+  onStartChat,
   onCountChange,
 }: {
   deviceId: string
@@ -152,9 +178,9 @@ export function DirectChatsSection({
   offset: number
   limit: number
   onSelect: (chat: ChatInfo) => void
+  onStartChat?: () => void
   onCountChange?: (count: number, rawLength: number) => void
 }) {
-  const navigate = useNavigate()
   const queryClient = useQueryClient()
   const connectionId = useConnection((state) => state.connectionId)
   const [readJids, setReadJids] = useState<Record<string, boolean>>({})
@@ -216,25 +242,27 @@ export function DirectChatsSection({
   }, [directChats.length, onCountChange, query.data?.data.length])
 
   return (
-    <div>
-      <div className="flex items-center justify-between pr-2">
-        <div className="wa-section-label">Chats</div>
-        <button
-          type="button"
-          onClick={() => navigate('/contact')}
-          className="inline-flex items-center gap-1 rounded-full bg-[#25d366]/15 px-2.5 py-1 text-xs font-medium text-[#25d366] transition hover:bg-[#25d366]/25"
+    <View style={styles.sectionRoot}>
+      <View style={styles.headerRow}>
+        <Text style={styles.sectionLabel}>Chats</Text>
+        <TouchableOpacity
+          style={styles.startChatBtn}
+          onPress={() => onStartChat?.()}
+          activeOpacity={0.75}
+          accessibilityRole="button"
+          accessibilityLabel="Start chat"
         >
-          <MessageSquarePlus className="size-3.5" />
-          <span>Start chat</span>
-        </button>
-      </div>
+          <Text style={styles.startChatGlyph}>✉</Text>
+          <Text style={styles.startChatText}>Start chat</Text>
+        </TouchableOpacity>
+      </View>
 
       {query.isLoading ? (
-        <div className="flex justify-center p-4">
-          <Loader2 className="size-5 animate-spin text-[#25d366]" />
-        </div>
+        <View style={styles.loadingRow}>
+          <ActivityIndicator size="small" color="#25d366" />
+        </View>
       ) : directChats.length === 0 ? (
-        <p className="px-3 py-2 text-xs text-[#9aa0a6]">No active chats yet</p>
+        <Text style={styles.emptyText}>No active chats yet</Text>
       ) : (
         directChats.map((chat) => {
           const title = chatDisplayName(chat)
@@ -246,40 +274,168 @@ export function DirectChatsSection({
           const preview = raw.last_message_text?.trim() || ''
 
           return (
-            <button
+            <TouchableOpacity
               key={chat.jid}
-              type="button"
-              onClick={() => handleSelectChat(chat)}
-              className={cn('wa-chat-item', isActive && 'active')}
+              style={[styles.chatRow, isActive && styles.chatRowActive]}
+              onPress={() => handleSelectChat(chat)}
+              activeOpacity={0.75}
             >
-              <ChatAvatar chat={chat} deviceId={deviceId} />
-              <span className="wa-chat-info">
-                <span className="wa-chat-top">
-                  <span className="wa-chat-name">{title}</span>
-                  <span className={cn('wa-chat-time', hasUnread && 'is-unread')}>
+              <ChatAvatar chat={chat} deviceId={deviceId} size={42} />
+
+              <View style={styles.chatInfo}>
+                <View style={styles.chatTop}>
+                  <Text style={styles.chatName} numberOfLines={1}>
+                    {title}
+                  </Text>
+                  <Text
+                    style={[styles.chatTime, hasUnread && styles.chatTimeUnread]}
+                    numberOfLines={1}
+                  >
                     {formatWhatsAppListTime(chat.last_message_time)}
-                  </span>
-                </span>
-                <span className="wa-chat-bottom">
-                  {preview ? (
-                    <span className="wa-chat-preview">{preview}</span>
-                  ) : (
-                    <span className="wa-chat-preview" />
-                  )}
-                  {hasUnread && (
-                    <span
-                      className="wa-unread-badge"
-                      aria-label={`${unreadCount} unread messages`}
-                    >
-                      {unreadCount > 99 ? '99+' : unreadCount}
-                    </span>
-                  )}
-                </span>
-              </span>
-            </button>
+                  </Text>
+                </View>
+
+                <View style={styles.chatBottom}>
+                  <Text style={styles.chatPreview} numberOfLines={1}>
+                    {preview || ' '}
+                  </Text>
+                  {hasUnread ? (
+                    <View style={styles.unreadBadge}>
+                      <Text style={styles.unreadBadgeText}>
+                        {unreadCount > 99 ? '99+' : unreadCount}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+              </View>
+            </TouchableOpacity>
           )
         })
       )}
-    </div>
+    </View>
   )
 }
+
+const styles = StyleSheet.create({
+  sectionRoot: {
+    flexDirection: 'column',
+    gap: 4,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingRight: 8,
+  },
+  sectionLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    color: '#8696a0',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  startChatBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderRadius: 999,
+    backgroundColor: 'rgba(37, 211, 102, 0.15)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  startChatGlyph: {
+    fontSize: 12,
+    color: '#25d366',
+  },
+  startChatText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#25d366',
+  },
+  loadingRow: {
+    padding: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyText: {
+    fontSize: 12,
+    color: '#8696a0',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  chatRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 10,
+  },
+  chatRowActive: {
+    backgroundColor: '#202c33',
+  },
+  chatInfo: {
+    flex: 1,
+    minWidth: 0,
+    gap: 3,
+  },
+  chatTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  chatName: {
+    flex: 1,
+    fontSize: 14.5,
+    fontWeight: '500',
+    color: '#e9edef',
+  },
+  chatTime: {
+    fontSize: 11.5,
+    color: '#8696a0',
+  },
+  chatTimeUnread: {
+    color: '#25d366',
+    fontWeight: '600',
+  },
+  chatBottom: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  chatPreview: {
+    flex: 1,
+    fontSize: 12.5,
+    color: '#8696a0',
+  },
+  unreadBadge: {
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    paddingHorizontal: 6,
+    backgroundColor: '#25d366',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  unreadBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#0b141a',
+  },
+  avatarCircle: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  avatarImage: {
+    width: '100%',
+    height: '100%',
+  },
+  avatarInitial: {
+    fontWeight: '700',
+  },
+})
