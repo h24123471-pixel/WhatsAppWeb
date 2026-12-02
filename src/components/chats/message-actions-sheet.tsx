@@ -1,16 +1,15 @@
-import { useEffect, useRef, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useState, type Dispatch, type SetStateAction } from 'react'
 import {
-  CheckCheck,
-  ChevronDown,
-  Edit3,
-  Forward,
-  SmilePlus,
-  Star,
-  Trash2,
-  Volume2,
-  X,
-} from 'lucide-react'
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   deleteRequest,
   forwardRequest,
@@ -21,17 +20,16 @@ import {
   starRequest,
   unstarRequest,
   updateRequest,
-} from '@/api/message'
-import { exec } from '@/api/request'
-import { useActionMutation } from '@/hooks/use-action-mutation'
-import { cn } from '@/lib/utils'
+} from '../../api/message'
+import { exec } from '../../api/request'
+import { useActionMutation } from '../../hooks/use-action-mutation'
 
 // ============================================================================
 // UKUBWA WA MAANDISHI (FONT SIZE SCALE) — Badilisha hizi unavyotaka
 // ============================================================================
-export const ACTION_MENU_TEXT = 'text-[18px]'
-export const BUBBLE_BODY_TEXT = 'text-[17px]'
-export const DELETED_MESSAGE_TEXT = 'text-[16px] italic text-[#9aa0a6]'
+export const ACTION_MENU_TEXT = 17
+export const BUBBLE_BODY_TEXT = 16
+export const DELETED_MESSAGE_TEXT = 15
 
 export type MessageActionKind =
   | 'react'
@@ -51,6 +49,7 @@ export interface LocalMessagePatch {
 }
 
 const QUICK_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏']
+const PICKER_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '👏', '🎉', '💯']
 
 export function isServerMessageDeleted(message: {
   content?: string
@@ -117,79 +116,6 @@ export function MessageBubbleDropdown({
   onSelectAction: (action: MessageActionKind, id: string) => void
 }) {
   const [open, setOpen] = useState(false)
-  const buttonRef = useRef<HTMLButtonElement>(null)
-  const menuRef = useRef<HTMLDivElement>(null)
-  const [menuStyle, setMenuStyle] = useState<React.CSSProperties>({})
-
-  const computePosition = () => {
-    const btn = buttonRef.current
-    if (!btn) return
-
-    const btnRect = btn.getBoundingClientRect()
-    const chatPane =
-      (btn.closest('.wa-messages-container') as HTMLElement | null) ||
-      (btn.closest('.wa-right-card') as HTMLElement | null)
-
-    const bounds = chatPane
-      ? chatPane.getBoundingClientRect()
-      : {
-          left: 8,
-          right: window.innerWidth - 8,
-          top: 8,
-          bottom: window.innerHeight - 8,
-        }
-
-    const menuWidth = Math.min(260, Math.max(210, bounds.right - bounds.left - 16))
-    const estimatedMenuHeight = isDeleted ? 88 : 370
-
-    let left = btnRect.right - menuWidth
-    if (left < bounds.left + 8) {
-      left = bounds.left + 8
-    }
-    if (left + menuWidth > bounds.right - 8) {
-      left = bounds.right - menuWidth - 8
-    }
-
-    const spaceBelow = bounds.bottom - btnRect.bottom - 12
-    const openUpward = spaceBelow < estimatedMenuHeight
-
-    const top = openUpward
-      ? Math.max(bounds.top + 8, btnRect.top - estimatedMenuHeight - 6)
-      : Math.min(bounds.bottom - 12, btnRect.bottom + 6)
-
-    setMenuStyle({
-      position: 'fixed',
-      left: `${Math.round(left)}px`,
-      top: openUpward ? undefined : `${Math.round(top)}px`,
-      bottom: openUpward ? `${Math.round(window.innerHeight - btnRect.top + 6)}px` : undefined,
-      width: `${Math.round(menuWidth)}px`,
-      maxHeight: `${Math.max(160, Math.min(390, Math.round(bounds.bottom - bounds.top - 16)))}px`,
-    })
-  }
-
-  useEffect(() => {
-    if (!open) return
-    computePosition()
-
-    const handleOutside = (event: MouseEvent) => {
-      const target = event.target as Node
-      if (!buttonRef.current?.contains(target) && !menuRef.current?.contains(target)) {
-        setOpen(false)
-      }
-    }
-
-    const handleReposition = () => computePosition()
-
-    document.addEventListener('mousedown', handleOutside)
-    window.addEventListener('resize', handleReposition)
-    window.addEventListener('scroll', handleReposition, true)
-
-    return () => {
-      document.removeEventListener('mousedown', handleOutside)
-      window.removeEventListener('resize', handleReposition)
-      window.removeEventListener('scroll', handleReposition, true)
-    }
-  }, [open, isDeleted])
 
   const pickAction = (action: MessageActionKind) => {
     setOpen(false)
@@ -202,158 +128,127 @@ export function MessageBubbleDropdown({
   }
 
   return (
-    <div className="relative inline-flex shrink-0 items-center">
-      <button
-        ref={buttonRef}
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation()
-          if (!open) {
-            computePosition()
-          }
-          setOpen((prev) => !prev)
-        }}
-        aria-label="Message options"
-        aria-expanded={open}
-        className="flex h-6 w-6 items-center justify-center rounded-full text-[#9aa0a6] transition-colors hover:bg-white/10 hover:text-white"
+    <View style={styles.triggerWrap}>
+      <TouchableOpacity
+        style={styles.triggerBtn}
+        onPress={() => setOpen(true)}
+        activeOpacity={0.75}
+        accessibilityRole="button"
+        accessibilityLabel="Message options"
       >
-        <ChevronDown className="size-4" />
-      </button>
+        <Text style={styles.triggerGlyph}>▾</Text>
+      </TouchableOpacity>
 
-      {open && (
-        <div
-          ref={menuRef}
-          style={menuStyle}
-          onClick={(e) => e.stopPropagation()}
-          className="z-50 overflow-y-auto rounded-2xl border border-white/15 bg-[#1c1c1f] py-2 text-white shadow-2xl"
-        >
-          {!isDeleted && (
-            <>
-              <div className="flex items-center justify-between border-b border-white/10 px-2.5 pb-2">
-                {QUICK_EMOJIS.map((emoji) => (
-                  <button
-                    key={emoji}
-                    type="button"
-                    onClick={() => pickEmoji(emoji)}
-                    className="flex h-7 w-7 items-center justify-center rounded-full text-base transition-transform hover:scale-110 hover:bg-white/10"
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+        <Pressable style={styles.backdrop} onPress={() => setOpen(false)}>
+          <Pressable style={styles.sheetCard} onPress={() => {}}>
+            <ScrollView style={styles.sheetScroll} contentContainerStyle={styles.sheetContent}>
+              {!isDeleted ? (
+                <>
+                  <View style={styles.quickEmojiRow}>
+                    {QUICK_EMOJIS.map((emoji) => (
+                      <TouchableOpacity
+                        key={emoji}
+                        style={styles.quickEmojiBtn}
+                        onPress={() => pickEmoji(emoji)}
+                        activeOpacity={0.75}
+                      >
+                        <Text style={styles.quickEmojiText}>{emoji}</Text>
+                      </TouchableOpacity>
+                    ))}
+                    <TouchableOpacity
+                      style={styles.moreEmojiBtn}
+                      onPress={() => pickAction('react')}
+                      activeOpacity={0.75}
+                      accessibilityRole="button"
+                      accessibilityLabel="More reactions"
+                    >
+                      <Text style={styles.moreEmojiText}>+</Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  <View style={styles.divider} />
+
+                  <TouchableOpacity
+                    style={styles.actionRow}
+                    onPress={() => pickAction('react')}
+                    activeOpacity={0.75}
                   >
-                    {emoji}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => pickAction('react')}
-                  aria-label="More reactions"
-                  className="flex h-7 w-7 items-center justify-center rounded-full bg-white/10 text-sm font-semibold text-[#e4e6eb] hover:bg-white/15"
-                >
-                  +
-                </button>
-              </div>
+                    <Text style={[styles.actionGlyph, styles.accentText]}>☺</Text>
+                    <Text style={styles.actionLabel}>React</Text>
+                  </TouchableOpacity>
 
-              <div className="mt-1 flex flex-col">
-                <button
-                  type="button"
-                  onClick={() => pickAction('react')}
-                  className={cn(
-                    'flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-white transition-colors hover:bg-white/10',
-                    ACTION_MENU_TEXT,
-                  )}
-                >
-                  <SmilePlus className="size-5 shrink-0 text-[#25d366]" />
-                  <span>React</span>
-                </button>
+                  <TouchableOpacity
+                    style={styles.actionRow}
+                    onPress={() => pickAction('update')}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={[styles.actionGlyph, styles.mutedGlyph]}>✎</Text>
+                    <Text style={styles.actionLabel}>Edit text</Text>
+                  </TouchableOpacity>
 
-                <button
-                  type="button"
-                  onClick={() => pickAction('update')}
-                  className={cn(
-                    'flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-white transition-colors hover:bg-white/10',
-                    ACTION_MENU_TEXT,
-                  )}
-                >
-                  <Edit3 className="size-5 shrink-0 text-[#9aa0a6]" />
-                  <span>Edit text</span>
-                </button>
+                  <TouchableOpacity
+                    style={styles.actionRow}
+                    onPress={() => pickAction('forward')}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={[styles.actionGlyph, styles.mutedGlyph]}>↪</Text>
+                    <Text style={styles.actionLabel}>Forward</Text>
+                  </TouchableOpacity>
 
-                <button
-                  type="button"
-                  onClick={() => pickAction('forward')}
-                  className={cn(
-                    'flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-white transition-colors hover:bg-white/10',
-                    ACTION_MENU_TEXT,
-                  )}
-                >
-                  <Forward className="size-5 shrink-0 text-[#9aa0a6]" />
-                  <span>Forward</span>
-                </button>
+                  <TouchableOpacity
+                    style={styles.actionRow}
+                    onPress={() => pickAction('star')}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={[styles.actionGlyph, styles.mutedGlyph]}>★</Text>
+                    <Text style={styles.actionLabel}>Star / Unstar</Text>
+                  </TouchableOpacity>
 
-                <button
-                  type="button"
-                  onClick={() => pickAction('star')}
-                  className={cn(
-                    'flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-white transition-colors hover:bg-white/10',
-                    ACTION_MENU_TEXT,
-                  )}
-                >
-                  <Star className="size-5 shrink-0 text-[#9aa0a6]" />
-                  <span>Star / Unstar</span>
-                </button>
+                  <TouchableOpacity
+                    style={styles.actionRow}
+                    onPress={() => pickAction('read')}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={[styles.actionGlyph, styles.accentText]}>✓✓</Text>
+                    <Text style={styles.actionLabel}>Mark as read</Text>
+                  </TouchableOpacity>
 
-                <button
-                  type="button"
-                  onClick={() => pickAction('read')}
-                  className={cn(
-                    'flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-white transition-colors hover:bg-white/10',
-                    ACTION_MENU_TEXT,
-                  )}
-                >
-                  <CheckCheck className="size-5 shrink-0 text-[#25d366]" />
-                  <span>Mark as read</span>
-                </button>
+                  <TouchableOpacity
+                    style={styles.actionRow}
+                    onPress={() => pickAction('played')}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={[styles.actionGlyph, styles.mutedGlyph]}>🔊</Text>
+                    <Text style={styles.actionLabel}>Mark audio played</Text>
+                  </TouchableOpacity>
 
-                <button
-                  type="button"
-                  onClick={() => pickAction('played')}
-                  className={cn(
-                    'flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-white transition-colors hover:bg-white/10',
-                    ACTION_MENU_TEXT,
-                  )}
-                >
-                  <Volume2 className="size-5 shrink-0 text-[#9aa0a6]" />
-                  <span>Mark audio played</span>
-                </button>
+                  <View style={styles.divider} />
 
-                <div className="my-1 border-t border-white/10" />
+                  <TouchableOpacity
+                    style={styles.actionRow}
+                    onPress={() => pickAction('revoke')}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={[styles.actionGlyph, styles.dangerText]}>🗑</Text>
+                    <Text style={[styles.actionLabel, styles.dangerText]}>Revoke (everyone)</Text>
+                  </TouchableOpacity>
+                </>
+              ) : null}
 
-                <button
-                  type="button"
-                  onClick={() => pickAction('revoke')}
-                  className={cn(
-                    'flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-red-400 transition-colors hover:bg-red-500/10',
-                    ACTION_MENU_TEXT,
-                  )}
-                >
-                  <Trash2 className="size-5 shrink-0" />
-                  <span>Revoke (everyone)</span>
-                </button>
-              </div>
-            </>
-          )}
-
-          <button
-            type="button"
-            onClick={() => pickAction('delete')}
-            className={cn(
-              'flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-red-400 transition-colors hover:bg-red-500/10',
-              ACTION_MENU_TEXT,
-            )}
-          >
-            <Trash2 className="size-5 shrink-0" />
-            <span>Delete (for me)</span>
-          </button>
-        </div>
-      )}
-    </div>
+              <TouchableOpacity
+                style={styles.actionRow}
+                onPress={() => pickAction('delete')}
+                activeOpacity={0.75}
+              >
+                <Text style={[styles.actionGlyph, styles.dangerText]}>🗑</Text>
+                <Text style={[styles.actionLabel, styles.dangerText]}>Delete (for me)</Text>
+              </TouchableOpacity>
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </View>
   )
 }
 
@@ -368,45 +263,31 @@ export function BubbleEditForm({
 }) {
   const [editValue, setEditValue] = useState(initialText)
 
-  useEffect(() => {
-    setEditValue(initialText)
-  }, [initialText])
+  const handleSave = () => {
+    const trimmed = editValue.trim()
+    if (!trimmed) return
+    onSave(trimmed)
+  }
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault()
-        const trimmed = editValue.trim()
-        if (!trimmed) return
-        onSave(trimmed)
-      }}
-      className="mt-1 flex flex-col gap-2"
-    >
-      <textarea
-        rows={2}
+    <View style={styles.editBox}>
+      <TextInput
+        style={styles.editInput}
+        multiline
         value={editValue}
-        onChange={(e) => setEditValue(e.target.value)}
-        className={cn(
-          'w-full rounded-xl border border-white/20 bg-[#0e0e10] px-3 py-1.5 text-white focus:border-[#25d366] focus:outline-none',
-          BUBBLE_BODY_TEXT,
-        )}
+        onChangeText={setEditValue}
+        placeholder="Edit message..."
+        placeholderTextColor="#8696a0"
       />
-      <div className="flex items-center justify-end gap-2">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="rounded-full px-3 py-1 text-sm text-[#9aa0a6] hover:bg-white/10 hover:text-white"
-        >
-          Cancel
-        </button>
-        <button
-          type="submit"
-          className="rounded-full bg-[#25d366] px-4 py-1 text-sm font-semibold text-[#0b141a] hover:bg-[#2ee573]"
-        >
-          Save
-        </button>
-      </div>
-    </form>
+      <View style={styles.editActions}>
+        <TouchableOpacity style={styles.cancelEditBtn} onPress={onCancel} activeOpacity={0.75}>
+          <Text style={styles.cancelEditText}>Cancel</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.saveEditBtn} onPress={handleSave} activeOpacity={0.8}>
+          <Text style={styles.saveEditText}>Save</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
   )
 }
 
@@ -431,62 +312,56 @@ function QuickEmojiModal({
   }
 
   return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm rounded-2xl border border-white/15 bg-[#1c1c1f] p-4 text-white shadow-2xl"
-      >
-        <div className="mb-3 flex items-center justify-between border-b border-white/10 pb-2">
-          <span className="text-[18px] font-semibold text-[#25d366]">React</span>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="flex h-8 w-8 items-center justify-center rounded-full text-[#9aa0a6] hover:bg-white/10 hover:text-white"
-          >
-            <X className="size-4" />
-          </button>
-        </div>
-
-        <div className="mb-3 flex flex-wrap gap-2">
-          {['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '👏', '🎉', '💯'].map((item) => (
-            <button
-              key={item}
-              type="button"
-              onClick={() => apply(item)}
-              className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-xl transition hover:scale-110 hover:bg-white/20"
+    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable style={styles.dialogBackdrop} onPress={onClose}>
+        <Pressable style={styles.dialogCard} onPress={() => {}}>
+          <View style={styles.dialogHeader}>
+            <Text style={styles.dialogTitle}>React</Text>
+            <TouchableOpacity
+              style={styles.dialogCloseBtn}
+              onPress={onClose}
+              activeOpacity={0.75}
+              accessibilityRole="button"
+              accessibilityLabel="Close"
             >
-              {item}
-            </button>
-          ))}
-        </div>
+              <Text style={styles.dialogCloseGlyph}>✕</Text>
+            </TouchableOpacity>
+          </View>
 
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            apply(emoji)
-          }}
-          className="flex items-center gap-2"
-        >
-          <input
-            type="text"
-            value={emoji}
-            onChange={(e) => setEmoji(e.target.value)}
-            placeholder="Emoji"
-            className="h-10 flex-1 rounded-full border border-white/15 bg-[#0e0e10] px-4 text-[18px] text-white focus:border-[#25d366] focus:outline-none"
-          />
-          <button
-            type="submit"
-            className="h-10 rounded-full bg-[#25d366] px-5 text-[16px] font-semibold text-[#0b141a] hover:bg-[#2ee573]"
-          >
-            Add
-          </button>
-        </form>
-      </div>
-    </div>
+          <View style={styles.emojiGrid}>
+            {PICKER_EMOJIS.map((item) => (
+              <TouchableOpacity
+                key={item}
+                style={styles.emojiChip}
+                onPress={() => apply(item)}
+                activeOpacity={0.75}
+              >
+                <Text style={styles.emojiChipText}>{item}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          <View style={styles.dialogRow}>
+            <TextInput
+              style={styles.dialogInputFlex}
+              value={emoji}
+              onChangeText={setEmoji}
+              placeholder="Emoji"
+              placeholderTextColor="#8696a0"
+              returnKeyType="send"
+              onSubmitEditing={() => apply(emoji)}
+            />
+            <TouchableOpacity
+              style={styles.dialogPrimaryBtn}
+              onPress={() => apply(emoji)}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.dialogPrimaryBtnText}>Add</Text>
+            </TouchableOpacity>
+          </View>
+        </Pressable>
+      </Pressable>
+    </Modal>
   )
 }
 
@@ -503,54 +378,54 @@ function ForwardModal({
 
   if (!messageId) return null
 
-  return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm rounded-2xl border border-white/15 bg-[#1c1c1f] p-4 text-white shadow-2xl"
-      >
-        <div className="mb-3 flex items-center justify-between border-b border-white/10 pb-2">
-          <span className="text-[18px] font-semibold text-[#25d366]">Forward</span>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="flex h-8 w-8 items-center justify-center rounded-full text-[#9aa0a6] hover:bg-white/10 hover:text-white"
-          >
-            <X className="size-4" />
-          </button>
-        </div>
+  const submitForward = () => {
+    const trimmed = phone.trim()
+    if (!trimmed) return
+    onForward(messageId, trimmed)
+    setPhone('')
+    onClose()
+  }
 
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            const trimmed = phone.trim()
-            if (!trimmed) return
-            onForward(messageId, trimmed)
-            setPhone('')
-            onClose()
-          }}
-          className="flex flex-col gap-3"
-        >
-          <input
-            type="text"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            placeholder="Phone or JID (e.g. 2557...)"
-            className="h-11 w-full rounded-full border border-white/15 bg-[#0e0e10] px-4 text-[17px] text-white placeholder-[#9aa0a6] focus:border-[#25d366] focus:outline-none"
-          />
-          <button
-            type="submit"
-            className="h-10 rounded-full bg-[#25d366] px-5 text-[16px] font-semibold text-[#0b141a] hover:bg-[#2ee573]"
-          >
-            Forward
-          </button>
-        </form>
-      </div>
-    </div>
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable style={styles.dialogBackdrop} onPress={onClose}>
+        <Pressable style={styles.dialogCard} onPress={() => {}}>
+          <View style={styles.dialogHeader}>
+            <Text style={styles.dialogTitle}>Forward</Text>
+            <TouchableOpacity
+              style={styles.dialogCloseBtn}
+              onPress={onClose}
+              activeOpacity={0.75}
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+            >
+              <Text style={styles.dialogCloseGlyph}>✕</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.dialogStack}>
+            <TextInput
+              style={styles.dialogInputFull}
+              value={phone}
+              onChangeText={setPhone}
+              placeholder="Phone or JID (e.g. 2557...)"
+              placeholderTextColor="#8696a0"
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="send"
+              onSubmitEditing={submitForward}
+            />
+            <TouchableOpacity
+              style={styles.dialogPrimaryBtn}
+              onPress={submitForward}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.dialogPrimaryBtnText}>Forward</Text>
+            </TouchableOpacity>
+          </View>
+        </Pressable>
+      </Pressable>
+    </Modal>
   )
 }
 
@@ -564,8 +439,8 @@ export function useMessageActions({
   chatJid: string
   deviceId: string
   patches: Record<string, LocalMessagePatch>
-  setPatches: React.Dispatch<React.SetStateAction<Record<string, LocalMessagePatch>>>
-  setEditingMessageId: React.Dispatch<React.SetStateAction<string | null>>
+  setPatches: Dispatch<SetStateAction<Record<string, LocalMessagePatch>>>
+  setEditingMessageId: Dispatch<SetStateAction<string | null>>
 }) {
   const queryClient = useQueryClient()
   const [customReactMessageId, setCustomReactMessageId] = useState<string | null>(null)
@@ -741,3 +616,247 @@ export function useMessageActions({
     actionModals,
   }
 }
+
+const styles = StyleSheet.create({
+  triggerWrap: {
+    alignSelf: 'center',
+  },
+  triggerBtn: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  triggerGlyph: {
+    fontSize: 15,
+    color: '#8696a0',
+  },
+  backdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(11, 20, 26, 0.72)',
+    justifyContent: 'center',
+    padding: 16,
+  },
+  sheetCard: {
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: 320,
+    maxHeight: '80%',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#2a3942',
+    backgroundColor: '#111b21',
+    overflow: 'hidden',
+  },
+  sheetScroll: {
+    maxHeight: 420,
+  },
+  sheetContent: {
+    paddingVertical: 10,
+  },
+  quickEmojiRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 10,
+    paddingBottom: 8,
+  },
+  quickEmojiBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#202c33',
+  },
+  quickEmojiText: {
+    fontSize: 16,
+  },
+  moreEmojiBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#2a3942',
+  },
+  moreEmojiText: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#e9edef',
+  },
+  divider: {
+    height: 1,
+    backgroundColor: '#222e35',
+    marginVertical: 4,
+  },
+  actionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  actionGlyph: {
+    width: 22,
+    textAlign: 'center',
+    fontSize: ACTION_MENU_TEXT,
+    fontWeight: '600',
+  },
+  actionLabel: {
+    fontSize: ACTION_MENU_TEXT,
+    fontWeight: '500',
+    color: '#e9edef',
+  },
+  accentText: {
+    color: '#25d366',
+  },
+  mutedGlyph: {
+    color: '#8696a0',
+  },
+  dangerText: {
+    color: '#f15c6d',
+  },
+  editBox: {
+    marginTop: 6,
+    gap: 8,
+  },
+  editInput: {
+    minHeight: 56,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#2a3942',
+    backgroundColor: '#0b141a',
+    color: '#e9edef',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    fontSize: BUBBLE_BODY_TEXT,
+  },
+  editActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 8,
+  },
+  cancelEditBtn: {
+    borderRadius: 999,
+    backgroundColor: '#202c33',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  cancelEditText: {
+    fontSize: 13.5,
+    color: '#8696a0',
+  },
+  saveEditBtn: {
+    borderRadius: 999,
+    backgroundColor: '#25d366',
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+  },
+  saveEditText: {
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: '#0b141a',
+  },
+  dialogBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(11, 20, 26, 0.78)',
+    justifyContent: 'center',
+    padding: 16,
+  },
+  dialogCard: {
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: 360,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#2a3942',
+    backgroundColor: '#111b21',
+    padding: 16,
+    gap: 12,
+  },
+  dialogHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderBottomWidth: 1,
+    borderBottomColor: '#222e35',
+    paddingBottom: 8,
+  },
+  dialogTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#25d366',
+  },
+  dialogCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#202c33',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dialogCloseGlyph: {
+    fontSize: 14,
+    color: '#e9edef',
+  },
+  emojiGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  emojiChip: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#202c33',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emojiChipText: {
+    fontSize: 20,
+  },
+  dialogRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  dialogStack: {
+    gap: 12,
+  },
+  dialogInputFlex: {
+    flex: 1,
+    height: 42,
+    borderRadius: 21,
+    borderWidth: 1,
+    borderColor: '#2a3942',
+    backgroundColor: '#0b141a',
+    paddingHorizontal: 14,
+    fontSize: 17,
+    color: '#e9edef',
+  },
+  dialogInputFull: {
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: '#2a3942',
+    backgroundColor: '#0b141a',
+    paddingHorizontal: 14,
+    fontSize: 16,
+    color: '#e9edef',
+  },
+  dialogPrimaryBtn: {
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: '#25d366',
+    paddingHorizontal: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dialogPrimaryBtnText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#0b141a',
+  },
+})
