@@ -1,10 +1,15 @@
-import { useState, type FormEvent } from 'react'
-import { Loader2 } from 'lucide-react'
-import { setGroupLocked } from '@/api/group'
-import { ResultPanel } from '@/components/shared/result-panel'
-import { Button } from '@/components/ui/button'
-import { Switch } from '@/components/ui/switch'
-import { useActionMutation } from '@/hooks/use-action-mutation'
+import { useState } from 'react'
+import {
+  ActivityIndicator,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native'
+import { setGroupLocked } from '../../api/group'
+import { useActionMutation } from '../../hooks/use-action-mutation'
 
 export function SetLockedForm({
   groupJid,
@@ -17,22 +22,89 @@ export function SetLockedForm({
 
   const mutation = useActionMutation(setGroupLocked, { successMessage: 'Group lock updated' })
 
-  const onSubmit = (event: FormEvent) => {
-    event.preventDefault()
+  const onSubmit = () => {
+    if (mutation.isPending) return
     mutation.mutate({ group_id: groupJid, locked })
   }
 
   return (
-    <form className="flex flex-col gap-4" onSubmit={onSubmit}>
-      <label className="flex items-center gap-2 text-sm">
-        <Switch checked={locked} onCheckedChange={setLocked} />
-        Locked (only admins can edit group info)
-      </label>
-      <Button type="submit" disabled={mutation.isPending} className="self-start">
-        {mutation.isPending && <Loader2 className="size-4 animate-spin" />}
-        Update lock
-      </Button>
-      <ResultPanel result={mutation.data} />
-    </form>
+    <View style={styles.container}>
+      <View style={styles.switchRow}>
+        <Switch
+          value={locked}
+          onValueChange={setLocked}
+          trackColor={{ false: '#2a3942', true: '#128c7e' }}
+          thumbColor={locked ? '#25d366' : '#8696a0'}
+        />
+        <Text style={styles.switchLabel}>Locked (only admins can edit group info)</Text>
+      </View>
+
+      <TouchableOpacity
+        style={[styles.button, mutation.isPending && styles.buttonDisabled]}
+        onPress={onSubmit}
+        disabled={mutation.isPending}
+        activeOpacity={0.8}
+      >
+        {mutation.isPending ? <ActivityIndicator size="small" color="#0b141a" /> : null}
+        <Text style={styles.buttonText}>Update lock</Text>
+      </TouchableOpacity>
+
+      {mutation.data ? (
+        <ScrollView horizontal style={styles.resultBox}>
+          <Text style={styles.resultText} selectable>
+            {JSON.stringify(mutation.data, null, 2)}
+          </Text>
+        </ScrollView>
+      ) : null}
+    </View>
   )
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flexDirection: 'column',
+    gap: 14,
+  },
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  switchLabel: {
+    flex: 1,
+    fontSize: 13,
+    color: '#e9edef',
+  },
+  button: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    alignSelf: 'flex-start',
+    backgroundColor: '#25d366',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 8,
+  },
+  buttonDisabled: {
+    opacity: 0.45,
+  },
+  buttonText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#0b141a',
+  },
+  resultBox: {
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#222e35',
+    backgroundColor: '#111b21',
+    padding: 12,
+    maxHeight: 220,
+  },
+  resultText: {
+    fontSize: 12,
+    fontFamily: 'monospace',
+    color: '#e9edef',
+  },
+})
