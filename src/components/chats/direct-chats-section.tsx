@@ -139,7 +139,7 @@ export function ChatAvatar({
           width: size,
           height: size,
           borderRadius: size / 2,
-          backgroundColor: palette.bg,
+          backgroundColor: palette.backgroundColor,
         },
         style,
       ]}
