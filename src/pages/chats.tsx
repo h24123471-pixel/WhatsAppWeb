@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react'
 import {
   Alert,
   ScrollView,
@@ -46,7 +46,7 @@ export default function ChatsPage({
   const [archivedCount, setArchivedCount] = useState(0)
   const [isActing, setIsActing] = useState(false)
 
-  const scrollViewRef = useRef<ScrollView>(null)
+  const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null)
   const selected = selectedChatForDevice(selection, device)
 
   useEffect(() => {
