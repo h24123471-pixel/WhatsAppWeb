@@ -1,13 +1,39 @@
-import { create } from 'zustand'
+import { useSyncExternalStore } from 'react'
 import { backoffDelay } from '../lib/backoff'
 import { emitWsEvent, type WsEvent } from '../lib/events'
 import { b64encode, refusesInsecureCredentials, toWebSocketUrl } from '../lib/url'
-import { hasBasicCredentials, useConnection } from './connection'
-import { useDeviceStore } from './device'
+import { hasBasicCredentials, useConnection } from '../stores/connection'
 
 export type WsStatus = 'disconnected' | 'connecting' | 'connected'
 
-export const useWsStore = create<{ status: WsStatus }>(() => ({ status: 'disconnected' }))
+type WsState = { status: WsStatus }
+type WsListener = () => void
+
+let wsState: WsState = { status: 'disconnected' }
+const wsListeners = new Set<WsListener>()
+
+function subscribeWs(listener: WsListener): () => void {
+  wsListeners.add(listener)
+  return () => wsListeners.delete(listener)
+}
+
+function setWsState(next: Partial<WsState>): void {
+  wsState = { ...wsState, ...next }
+  wsListeners.forEach((listener) => listener())
+}
+
+type WsStoreHook = {
+  <T = WsState>(selector?: (state: WsState) => T): T
+  setState: (next: Partial<WsState>) => void
+}
+
+export const useWsStore: WsStoreHook = Object.assign(
+  function useWsStore<T = WsState>(selector: (state: WsState) => T = ((state) => state as T)): T {
+    const state = useSyncExternalStore(subscribeWs, () => wsState, () => wsState)
+    return selector(state)
+  },
+  { setState: setWsState },
+)
 
 type TimeoutHandle = ReturnType<typeof setTimeout>
 
@@ -21,7 +47,6 @@ class WsClient {
   /** Reconcile the socket with the current connection + device selection. */
   sync(): void {
     const { status, baseUrl, username, password, allowInsecureHttp } = useConnection.getState()
-    const deviceId = useDeviceStore.getState().selectedDeviceId
 
     if (status !== 'connected' || !baseUrl) {
       this.stop()
@@ -39,7 +64,7 @@ class WsClient {
     }
 
     const url = toWebSocketUrl(baseUrl, {
-      device_id: deviceId ?? '',
+      device_id: '',
       authorization: username && password ? b64encode(`${username}:${password}`) : '',
     })
     if (url === this.url && this.desired) return
@@ -80,8 +105,9 @@ class WsClient {
       this.fetchDevices()
     }
 
-    socket.onmessage = (message: MessageEvent<string>) => {
+    socket.onmessage = (message) => {
       try {
+        if (typeof message.data !== 'string') return
         const event = JSON.parse(message.data) as WsEvent
         if (event && typeof event.code === 'string') emitWsEvent(event)
       } catch {

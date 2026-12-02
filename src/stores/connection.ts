@@ -53,8 +53,11 @@ function connectionStorage() {
 }
 
 function createSessionId(): string {
-  if (typeof crypto !== 'undefined' && 'getRandomValues' in crypto) {
-    return (crypto as unknown as { getRandomValues: (arr: Uint32Array) => Uint32Array })
+  const runtimeCrypto = (globalThis as unknown as {
+    crypto?: { getRandomValues: (arr: Uint32Array) => Uint32Array }
+  }).crypto
+  if (runtimeCrypto) {
+    return runtimeCrypto
       .getRandomValues(new Uint32Array(4))
       .join('-')
   }

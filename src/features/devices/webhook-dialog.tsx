@@ -32,7 +32,7 @@ export function DeviceWebhookDialog({
   onOpenChange: (open: boolean) => void
   onFeedback?: FeedbackHandler
 }) {
-  const connectionId = useConnection((state) => state.connectionId)
+  const connectionId = useConnection((state: { connectionId: string | null }) => state.connectionId)
   const config = usePrivateQuery({
     queryKey: ['device-webhook', device.id],
     queryFn: () => getDeviceWebhook(device.id),

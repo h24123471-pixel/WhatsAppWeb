@@ -43,7 +43,7 @@ function isValidCountryCodes(raw: string): boolean {
 
 export function ChannelDirectory() {
   const device = useSelectedDevice()
-  const connectionId = useConnection((state) => state.connectionId)
+  const connectionId = useConnection((state: { connectionId: string | null }) => state.connectionId)
   const [search, setSearch] = useState('')
   const [view, setView] = useState<DirectoryView>('RECOMMENDED')
   const [countries, setCountries] = useState('')

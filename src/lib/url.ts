@@ -82,11 +82,12 @@ export function rerootServerUrl(baseUrl: string, serverUrl: string, serverBasePa
 
 export function toWebSocketUrl(baseUrl: string, params: Record<string, string>): string {
   const httpUrl = new URL(joinUrl(baseUrl, 'ws'))
-  httpUrl.protocol = httpUrl.protocol === 'https:' ? 'wss:' : 'ws:'
+  const protocol = httpUrl.protocol === 'https:' ? 'wss:' : 'ws:'
+  const wsUrl = new URL(`${protocol}${httpUrl.toString().slice(httpUrl.protocol.length)}`)
   for (const [key, value] of Object.entries(params)) {
-    if (value) httpUrl.searchParams.set(key, value)
+    if (value) wsUrl.searchParams.set(key, value)
   }
-  return httpUrl.toString()
+  return wsUrl.toString()
 }
 
 /** React Native has no browser page origin; return empty string. */
@@ -97,8 +98,9 @@ export function sameOriginBaseUrl(): string {
 const BASE64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
 
 function encodeBase64Ascii(binary: string): string {
-  if (typeof globalThis.btoa === 'function') {
-    return globalThis.btoa(binary)
+  const btoa = (globalThis as typeof globalThis & { btoa?: (data: string) => string }).btoa
+  if (typeof btoa === 'function') {
+    return btoa(binary)
   }
   let out = ''
   for (let i = 0; i < binary.length; i += 3) {
@@ -117,7 +119,36 @@ function encodeBase64Ascii(binary: string): string {
 }
 
 export function b64encode(text: string): string {
-  const bytes = new TextEncoder().encode(text)
+  const bytes: number[] = []
+  for (let i = 0; i < text.length; i += 1) {
+    let codePoint = text.charCodeAt(i)
+    if (codePoint >= 0xd800 && codePoint <= 0xdbff) {
+      const next = text.charCodeAt(i + 1)
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        codePoint = 0x10000 + ((codePoint - 0xd800) << 10) + (next - 0xdc00)
+        i += 1
+      } else {
+        codePoint = 0xfffd
+      }
+    } else if (codePoint >= 0xdc00 && codePoint <= 0xdfff) {
+      codePoint = 0xfffd
+    }
+
+    if (codePoint < 0x80) {
+      bytes.push(codePoint)
+    } else if (codePoint < 0x800) {
+      bytes.push(0xc0 | (codePoint >> 6), 0x80 | (codePoint & 0x3f))
+    } else if (codePoint < 0x10000) {
+      bytes.push(0xe0 | (codePoint >> 12), 0x80 | ((codePoint >> 6) & 0x3f), 0x80 | (codePoint & 0x3f))
+    } else {
+      bytes.push(
+        0xf0 | (codePoint >> 18),
+        0x80 | ((codePoint >> 12) & 0x3f),
+        0x80 | ((codePoint >> 6) & 0x3f),
+        0x80 | (codePoint & 0x3f),
+      )
+    }
+  }
   let binary = ''
   for (let i = 0; i < bytes.length; i += 1) {
     binary += String.fromCharCode(bytes[i])

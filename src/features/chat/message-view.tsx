@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type { ComponentRef } from 'react'
 import {
   ActivityIndicator,
   ScrollView,
@@ -108,8 +109,8 @@ function MessageBubble({
 
 export function MessageView({ chat, deviceId }: { chat: ChatInfo; deviceId: string }) {
   const queryClient = useQueryClient()
-  const connectionId = useConnection((state) => state.connectionId)
-  const scrollRef = useRef<ScrollView>(null)
+  const connectionId = useConnection((state: { connectionId: string | null }) => state.connectionId)
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null)
   const [search, setSearch] = useState('')
   const [mediaOnly, setMediaOnly] = useState(false)
   const [offset, setOffset] = useState(0)

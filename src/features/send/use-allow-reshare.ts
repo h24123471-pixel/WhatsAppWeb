@@ -8,7 +8,7 @@ import { useRecipientStore } from '../../stores/recipient'
  * reusing a choice made before the switch was hidden.
  */
 export function useAllowReshare() {
-  const statusRecipient = useRecipientStore((state) => isStatus(state.recipient.type))
+  const statusRecipient = useRecipientStore((state: { recipient: { type: 'status' | 'user' | 'group' | 'newsletter' | 'lid' } }) => isStatus(state.recipient.type))
   const [allowReshare, setAllowReshare] = useState(false)
   const [wasStatus, setWasStatus] = useState(statusRecipient)
   if (wasStatus !== statusRecipient) {

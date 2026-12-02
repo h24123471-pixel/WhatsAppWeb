@@ -100,7 +100,9 @@ function ChannelMessages({
   onOpenMedia?: OpenExternalMediaHandler
 }) {
   const device = useSelectedDevice()
-  const connectionId = useConnection((state) => state.connectionId)
+  const connectionId = useConnection(
+    (state: ReturnType<typeof useConnection.getState>) => state.connectionId,
+  )
   const queryClient = useQueryClient()
   const queryKey = ['newsletter-messages', device, newsletterId, connectionId]
 
@@ -288,8 +290,10 @@ function NewsletterMedia({
 }) {
   const [open, setOpen] = useState(false)
   const device = useSelectedDevice()
-  const baseUrl = useConnection((state) => state.baseUrl)
-  const connectionId = useConnection((state) => state.connectionId)
+  const baseUrl = useConnection(
+    (state: ReturnType<typeof useConnection.getState>) => state.baseUrl,
+  )
+  const connectionId = useConnection((state: { connectionId: any }) => state.connectionId)
   const { data: info } = useAppInfo()
 
   const query = useQuery({

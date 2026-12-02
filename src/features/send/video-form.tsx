@@ -9,7 +9,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native'
-import { sendVideo, videoRequest, type MediaQuality, type SendVideoPayload } from '../../api/send'
+import { sendVideo, videoRequest, type MediaQuality, type VideoPayload } from '../../api/send'
 import { useActionMutation } from '../../hooks/use-action-mutation'
 import { useRecipientJid } from '../../stores/recipient'
 import { MediaQualityField } from './media-quality-field'
@@ -17,7 +17,7 @@ import { ScheduleFields } from './schedule-fields'
 import { useAllowReshare } from './use-allow-reshare'
 import { useScheduleDraft } from './use-schedule-draft'
 
-export type PickedVideoFile = NonNullable<SendVideoPayload['file']>
+export type PickedVideoFile = NonNullable<VideoPayload['file']>
 
 export interface VideoFileOrUrl {
   url: string

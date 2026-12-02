@@ -51,7 +51,7 @@ export function usePrivateQuery<TData>(options: {
   refetchInterval?: number | false
   placeholderData?: typeof keepPreviousData
 }) {
-  const connectionId = useConnection((state) => state.connectionId)
+  const connectionId = useConnection((state: { connectionId: any }) => state.connectionId)
   const keepPrevious = options.placeholderData === keepPreviousData
   const placeholderData = useMemo(
     () => (keepPrevious ? connectionPlaceholder<TData>(connectionId) : undefined),

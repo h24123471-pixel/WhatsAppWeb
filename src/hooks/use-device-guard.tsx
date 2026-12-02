@@ -15,7 +15,7 @@ export function DeviceGuard() {
 }
 
 export function useSelectedDevice(): string | null {
-  return useDeviceStore((state) => state.selectedDeviceId)
+  return useDeviceStore((state: { selectedDeviceId: any }) => state.selectedDeviceId)
 }
 
 const styles = StyleSheet.create({

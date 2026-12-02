@@ -9,13 +9,13 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native'
-import { audioRequest, sendAudio, type SendAudioPayload } from '../../api/send'
+import { audioRequest, sendAudio, type AudioPayload } from '../../api/send'
 import { useActionMutation } from '../../hooks/use-action-mutation'
 import { useRecipientJid } from '../../stores/recipient'
 import { ScheduleFields } from './schedule-fields'
 import { useScheduleDraft } from './use-schedule-draft'
 
-export type PickedAudioFile = NonNullable<SendAudioPayload['file']>
+export type PickedAudioFile = NonNullable<AudioPayload['file']>
 
 export interface AudioFileOrUrl {
   url: string

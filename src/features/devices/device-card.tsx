@@ -12,10 +12,7 @@ import {
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { logoutDevice, reconnectDevice, removeDevice } from '../../api/devices'
 import type { RegistryDevice } from '../../api/types'
-import { DeviceChatwootDialog } from './device-chatwoot-dialog'
 import { StateBadge } from './state-badge'
-import { DeviceWebhookDialog } from './device-webhook-dialog'
-import { useAppInfo } from '../../hooks/use-app-info'
 import { useDeviceAvatar } from '../../hooks/use-device-avatar'
 import { toApiError } from '../../lib/api-error'
 import { formatDate } from '../../lib/format'
@@ -35,15 +32,10 @@ export function DeviceCard({
   onFeedback?: FeedbackHandler
 }) {
   const queryClient = useQueryClient()
-  const selectedDeviceId = useDeviceStore((state) => state.selectedDeviceId)
-  const selectDevice = useDeviceStore((state) => state.selectDevice)
+  const selectedDeviceId = useDeviceStore((state: ReturnType<typeof useDeviceStore.getState>) => state.selectedDeviceId)
+  const selectDevice = useDeviceStore((state: ReturnType<typeof useDeviceStore.getState>) => state.selectDevice)
   const [menuOpen, setMenuOpen] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const [webhookOpen, setWebhookOpen] = useState(false)
-  const [chatwootOpen, setChatwootOpen] = useState(false)
-
-  // The server registers the Chatwoot config routes only when CHATWOOT_ENABLED is on.
-  const chatwootEnabled = useAppInfo().data?.chatwoot_enabled ?? false
   const selected = selectedDeviceId === device.id
   const avatar = useDeviceAvatar(device)
 
@@ -202,24 +194,6 @@ export function DeviceCard({
               <Text style={styles.menuText}>Logout</Text>
             </TouchableOpacity>
 
-            <TouchableOpacity
-              style={styles.menuItem}
-              onPress={() => closeMenuAndRun(() => setWebhookOpen(true))}
-              activeOpacity={0.75}
-            >
-              <Text style={styles.menuText}>Webhook</Text>
-            </TouchableOpacity>
-
-            {chatwootEnabled ? (
-              <TouchableOpacity
-                style={styles.menuItem}
-                onPress={() => closeMenuAndRun(() => setChatwootOpen(true))}
-                activeOpacity={0.75}
-              >
-                <Text style={styles.menuText}>Chatwoot</Text>
-              </TouchableOpacity>
-            ) : null}
-
             <View style={styles.menuSeparator} />
 
             <TouchableOpacity
@@ -232,22 +206,6 @@ export function DeviceCard({
           </Pressable>
         </Pressable>
       </Modal>
-
-      <DeviceWebhookDialog
-        device={device}
-        open={webhookOpen}
-        onOpenChange={setWebhookOpen}
-        onFeedback={onFeedback}
-      />
-
-      {chatwootEnabled ? (
-        <DeviceChatwootDialog
-          device={device}
-          open={chatwootOpen}
-          onOpenChange={setChatwootOpen}
-          onFeedback={onFeedback}
-        />
-      ) : null}
 
       <Modal
         visible={confirmDelete}

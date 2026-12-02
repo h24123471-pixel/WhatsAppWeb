@@ -22,8 +22,8 @@ import type { MessageInfo } from '../../api/chat'
 /** Lazily downloads media for a message and renders it inline once fetched. */
 export function MessageMedia({ message, deviceId }: { message: MessageInfo; deviceId: string }) {
   const [open, setOpen] = useState(false)
-  const baseUrl = useConnection((state) => state.baseUrl)
-  const connectionId = useConnection((state) => state.connectionId)
+  const baseUrl = useConnection((state: ReturnType<typeof useConnection.getState>) => state.baseUrl)
+  const connectionId = useConnection((state: ReturnType<typeof useConnection.getState>) => state.connectionId)
   const { data: info } = useAppInfo()
 
   const query = useQuery({

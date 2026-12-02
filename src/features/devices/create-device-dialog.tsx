@@ -20,7 +20,6 @@ export function CreateDeviceDialog({
   onFeedback?: (message: string, variant: 'success' | 'error') => void
 }) {
   const queryClient = useQueryClient()
-  const selectDevice = useDeviceStore((state) => state.selectDevice)
   const [open, setOpen] = useState(false)
   const [deviceId, setDeviceId] = useState('')
   const [webhookUrl, setWebhookUrl] = useState('')
@@ -31,7 +30,7 @@ export function CreateDeviceDialog({
     onSuccess: (device) => {
       onFeedback?.(`Device ${device.id} added`, 'success')
       void queryClient.invalidateQueries({ queryKey: ['devices'] })
-      selectDevice(device.id)
+      useDeviceStore.getState().selectDevice(device.id)
       setOpen(false)
       setDeviceId('')
       setWebhookUrl('')

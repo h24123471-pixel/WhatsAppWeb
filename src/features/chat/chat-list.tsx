@@ -28,7 +28,7 @@ export function ChatList({
   selectedJid: string | null
   onSelect: (chat: ChatInfo) => void
 }) {
-  const connectionId = useConnection((state) => state.connectionId)
+  const connectionId = useConnection((state: { connectionId: string | null }) => state.connectionId)
   const [search, setSearch] = useState('')
   const [hasMedia, setHasMedia] = useState(false)
   const [offset, setOffset] = useState(0)

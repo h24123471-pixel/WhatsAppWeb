@@ -9,7 +9,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native'
-import { imageRequest, sendImage, type MediaQuality, type SendImagePayload } from '../../api/send'
+import { imageRequest, sendImage, type MediaQuality, type ImagePayload } from '../../api/send'
 import { useActionMutation } from '../../hooks/use-action-mutation'
 import { useRecipientJid } from '../../stores/recipient'
 import { MediaQualityField } from './media-quality-field'
@@ -17,7 +17,7 @@ import { ScheduleFields } from './schedule-fields'
 import { useAllowReshare } from './use-allow-reshare'
 import { useScheduleDraft } from './use-schedule-draft'
 
-export type PickedImageFile = NonNullable<SendImagePayload['file']>
+export type PickedImageFile = NonNullable<ImagePayload['file']>
 
 export interface ImageFileOrUrl {
   url: string

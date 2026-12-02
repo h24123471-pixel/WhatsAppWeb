@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native'
 import { useQueryClient } from '@tanstack/react-query'
-import { changeAvatar, type AvatarUploadInput } from '../../api/user'
+import { changeAvatar } from '../../api/user'
 import { useActionMutation } from '../../hooks/use-action-mutation'
 import { useSelectedDevice } from '../../hooks/use-device-guard'
 
@@ -29,7 +29,7 @@ export function ChangeAvatarForm() {
 
   const onSubmit = () => {
     if (!trimmedUri || mutation.isPending) return
-    const filePayload: AvatarUploadInput = {
+    const filePayload = {
       uri: trimmedUri,
       name: 'avatar.jpg',
       type: 'image/jpeg',

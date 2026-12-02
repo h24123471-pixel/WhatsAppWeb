@@ -8,13 +8,13 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native'
-import { stickerRequest, sendSticker, type SendStickerPayload } from '../../api/send'
+import { stickerRequest, sendSticker } from '../../api/send'
 import { useActionMutation } from '../../hooks/use-action-mutation'
 import { useRecipientJid } from '../../stores/recipient'
 import { ScheduleFields } from './schedule-fields'
 import { useScheduleDraft } from './use-schedule-draft'
 
-export type PickedStickerFile = NonNullable<SendStickerPayload['file']>
+export type PickedStickerFile = NonNullable<Parameters<typeof sendSticker>[0]['file']>
 
 export interface StickerFileOrUrl {
   url: string

@@ -65,7 +65,9 @@ function useBootstrap() {
 }
 
 export function useActiveRouteDevice(): RegistryDevice | null {
-  const selectedDeviceId = useDeviceStore((s) => s.selectedDeviceId)
+  const selectedDeviceId = useDeviceStore(
+   (state: { selectedDeviceId: string | null }) => state.selectedDeviceId,
+  )
 
   return useMemo(() => {
     if (!selectedDeviceId) return null

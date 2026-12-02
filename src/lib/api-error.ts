@@ -1,4 +1,3 @@
-import { AxiosError } from 'axios'
 import type { ApiError, ResponseData } from '../api/types'
 import { b64encode } from './url'
 
@@ -38,17 +37,23 @@ export function toApiError(error: unknown): ApiError {
   if (error instanceof TransportGuardError) {
     return { status: error.status, code: error.code, message: error.message }
   }
-  // AxiosError first: axios v1 exposes status/code/message on the error
-  // itself, which would satisfy the structural ApiError check.
-  if (error instanceof AxiosError) {
-    const data = error.response?.data as Partial<ResponseData<unknown>> | undefined
+  // Check Axios errors before ApiError: axios errors may expose status/code/message
+  // themselves, which would otherwise satisfy the structural ApiError check.
+  if (
+    error instanceof Error &&
+    (error as Error & { isAxiosError?: boolean }).isAxiosError === true
+  ) {
+    const axiosError = error as Error & {
+      response?: { status?: number; data?: unknown }
+    }
+    const data = axiosError.response?.data as Partial<ResponseData<unknown>> | undefined
     // Bodies come from whatever answered (gowa, a proxy, a Blob download), so only
     // string fields count as the gowa envelope.
     const code =
-      typeof data?.code === 'string' ? data.code : error.response ? 'HTTP_ERROR' : 'NETWORK_ERROR'
-    const message = typeof data?.message === 'string' ? data.message : error.message
+      typeof data?.code === 'string' ? data.code : axiosError.response ? 'HTTP_ERROR' : 'NETWORK_ERROR'
+    const message = typeof data?.message === 'string' ? data.message : axiosError.message
     return {
-      status: error.response?.status ?? 0,
+      status: axiosError.response?.status ?? 0,
       code,
       message: code === 'CROSS_SITE_REQUEST_BLOCKED' ? message + crossSiteHint() : message,
     }

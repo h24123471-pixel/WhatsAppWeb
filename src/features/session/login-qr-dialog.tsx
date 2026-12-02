@@ -8,13 +8,13 @@ import {
   View,
 } from 'react-native'
 import { useQueryClient } from '@tanstack/react-query'
-import { deviceStatus, loginDevice } from '../api/devices'
-import type { LoginQr, RegistryDevice } from '../api/types'
-import { useAppInfo } from '../hooks/use-app-info'
-import { toApiError } from '../lib/api-error'
-import { onWsEvent } from '../lib/events'
-import { rerootServerUrl } from '../lib/url'
-import { useConnection } from '../stores/connection'
+import { deviceStatus, loginDevice } from '../../api/devices'
+import type { LoginQr, RegistryDevice } from '../../api/types'
+import { useAppInfo } from '../../hooks/use-app-info'
+import { toApiError } from '../../lib/api-error'
+import { onWsEvent } from '../../lib/events'
+import { rerootServerUrl } from '../../lib/url'
+import { useConnection } from '../../stores/connection'
 
 const STATUS_POLL_MS = 3_000
 
@@ -34,7 +34,7 @@ export function LoginQrDialog({
   onFeedback?: FeedbackHandler
 }) {
   const queryClient = useQueryClient()
-  const baseUrl = useConnection((state) => state.baseUrl)
+  const baseUrl = useConnection((state: { baseUrl: any }) => state.baseUrl)
   const { data: info } = useAppInfo()
   const [qr, setQr] = useState<LoginQr | null>(null)
   const [secondsLeft, setSecondsLeft] = useState(0)

@@ -8,12 +8,13 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native'
-import { fileRequest, sendFile, type SendFilePayload } from '../../api/send'
+import { fileRequest, sendFile } from '../../api/send'
 import { useActionMutation } from '../../hooks/use-action-mutation'
 import { useRecipientJid } from '../../stores/recipient'
 import { ScheduleFields } from './schedule-fields'
 import { useScheduleDraft } from './use-schedule-draft'
 
+type SendFilePayload = Parameters<typeof sendFile>[0]
 export type PickedDocumentFile = NonNullable<SendFilePayload['file']>
 
 export interface DocumentFileOrUrl {

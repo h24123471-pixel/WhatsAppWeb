@@ -14,7 +14,7 @@ import { useRecipientJid, useRecipientStore } from '../../stores/recipient'
 
 export function AvatarForm() {
   const jid = useRecipientJid()
-  const isGroup = useRecipientStore((state) => state.recipient.type === 'group')
+  const isGroup = useRecipientStore().recipient.type === 'group'
   const [isPreview, setIsPreview] = useState(false)
   const [isCommunity, setIsCommunity] = useState(false)
 

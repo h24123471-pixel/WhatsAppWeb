@@ -8,18 +8,26 @@ import {
   View,
 } from 'react-native'
 import { useQueryClient } from '@tanstack/react-query'
-import { deviceStatus, loginDeviceWithCode } from '../api/devices'
-import type { RegistryDevice } from '../api/types'
+import { deviceStatus, loginDeviceWithCode } from '../../api/devices'
+import type { RegistryDevice } from '../../api/types'
 import {
   CountrySelect,
   WORLD_COUNTRIES,
   type CountryOption,
-} from '../components/country-select'
-import { toApiError } from '../lib/api-error'
-
+} from '../../components/country-select'
 const STATUS_POLL_MS = 3_000
 
 export type FeedbackHandler = (message: string, variant: 'success' | 'error') => void
+
+function getErrorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message
+  if (typeof error === 'string') return error
+  if (error && typeof error === 'object' && 'message' in error) {
+    const message = error.message
+    if (typeof message === 'string') return message
+  }
+  return 'Unable to log in with phone number.'
+}
 
 function formatGroupedPhone(dial: string, digits: string): string {
   const groups = digits.match(/.{1,3}/g) ?? [digits]
@@ -74,7 +82,7 @@ export function LoginCodeDialog({
     if (!deviceId || !pairCode) return
     const poll = setInterval(() => {
       void deviceStatus(deviceId)
-        .then((status) => {
+        .then((status: { is_logged_in: any }) => {
           if (status.is_logged_in && !succeededRef.current) {
             succeededRef.current = true
             onFeedback?.('Device paired successfully', 'success')
@@ -109,7 +117,7 @@ export function LoginCodeDialog({
       setSubmittedPhoneLabel(formatGroupedPhone(selectedCountry.dial, digits))
       setPairCode(response.pair_code)
     } catch (err) {
-      onFeedback?.(toApiError(err).message, 'error')
+      onFeedback?.(getErrorMessage(err), 'error')
     } finally {
       setSubmitting(false)
     }

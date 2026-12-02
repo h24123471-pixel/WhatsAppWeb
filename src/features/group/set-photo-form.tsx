@@ -7,8 +7,10 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native'
-import { setGroupPhoto, type SetGroupPhotoPayload } from '../../api/group'
+import { setGroupPhoto } from '../../api/group'
 import { useActionMutation } from '../../hooks/use-action-mutation'
+
+type SetGroupPhotoPayload = Parameters<typeof setGroupPhoto>[0]
 
 export type PickedGroupPhoto = NonNullable<SetGroupPhotoPayload['photo']>
 

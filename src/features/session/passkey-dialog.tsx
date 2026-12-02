@@ -8,9 +8,9 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native'
-import { passkeyConfirm } from '../api/app'
-import { toApiError } from '../lib/api-error'
-import { onWsEvent } from '../lib/events'
+import { passkeyConfirm } from '../../api/app'
+import { toApiError } from '../../lib/api-error'
+import { onWsEvent } from '../../lib/events'
 
 export type FeedbackHandler = (message: string, variant: 'success' | 'error') => void
 

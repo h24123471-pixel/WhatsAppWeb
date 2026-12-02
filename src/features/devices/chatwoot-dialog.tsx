@@ -137,7 +137,9 @@ function ChatwootForm({
   onCopyUrl?: (url: string) => void | Promise<void>
 }) {
   const queryClient = useQueryClient()
-  const connectionId = useConnection((state) => state.connectionId)
+  const connectionId = useConnection(
+    (state: ReturnType<typeof useConnection.getState>) => state.connectionId,
+  )
   // Seeded once: later query updates must not overwrite what the user is editing.
   const [url, setUrl] = useState(existing?.chatwoot_url ?? '')
   const [accountId, setAccountId] = useState(existing ? String(existing.account_id) : '')
@@ -397,7 +399,9 @@ function WebhookUrl({
   config: ChatwootConfig
   onCopyUrl?: (url: string) => void | Promise<void>
 }) {
-  const baseUrl = useConnection((state) => state.baseUrl)
+  const baseUrl = useConnection(
+    (state: ReturnType<typeof useConnection.getState>) => state.baseUrl,
+  )
   const { data: info } = useAppInfo()
   const webhookUrl = config.webhook_url.startsWith('/')
     ? rerootServerUrl(baseUrl ?? '', config.webhook_url, info?.base_path ?? '')

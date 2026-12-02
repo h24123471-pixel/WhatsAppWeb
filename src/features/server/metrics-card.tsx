@@ -1,10 +1,32 @@
 import type { ReactNode } from 'react'
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
-import { appMetrics } from '../api/app'
-import { toApiError } from '../lib/api-error'
-import { formatBytes, formatDuration } from '../lib/format'
-import { usePrivateQuery } from '../lib/private-query'
-import { useConnection } from '../stores/connection'
+import { appMetrics } from '../../api/app'
+import { formatBytes, formatDuration } from '../../lib/format'
+import { usePrivateQuery } from '../../lib/private-query'
+import { useConnection } from '../../stores/connection'
+
+function getApiError(error: unknown): { status?: number; message: string } {
+  if (typeof error === 'string') return { message: error }
+  if (!(error instanceof Error) && (typeof error !== 'object' || error === null)) {
+    return { message: 'Unknown error' }
+  }
+
+  const value = error as {
+    status?: unknown
+    response?: { status?: unknown }
+    message?: unknown
+  }
+  const status = typeof value.status === 'number'
+    ? value.status
+    : typeof value.response?.status === 'number'
+      ? value.response.status
+      : undefined
+
+  return {
+    status,
+    message: typeof value.message === 'string' ? value.message : 'Unknown error',
+  }
+}
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -18,7 +40,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 export function MetricsCard() {
-  const status = useConnection((state) => state.status)
+  const status = useConnection((state: { status: any }) => state.status)
   const { data, isLoading, error, refetch, isFetching } = usePrivateQuery({
     queryKey: ['app-metrics'],
     queryFn: appMetrics,
@@ -29,6 +51,7 @@ export function MetricsCard() {
 
   const memory = data?.system.memory
   const fs = data?.system.filesystem
+  const apiError = error ? getApiError(error) : null
 
   return (
     <View style={styles.card}>
@@ -56,11 +79,11 @@ export function MetricsCard() {
       <View style={styles.content}>
         {isLoading ? <View style={styles.skeletonBox} /> : null}
 
-        {error ? (
+        {apiError ? (
           <Text style={styles.mutedText}>
-            {toApiError(error).status === 404
+            {apiError.status === 404
               ? 'This server does not expose /app/metrics yet (needs a newer gowa release).'
-              : `Couldn't load metrics: ${toApiError(error).message}`}
+              : `Couldn't load metrics: ${apiError.message}`}
           </Text>
         ) : null}
 

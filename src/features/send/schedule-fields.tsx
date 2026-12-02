@@ -1,4 +1,3 @@
-import { useEffect, useMemo, useState } from 'react'
 import {
   Modal,
   Pressable,
@@ -9,7 +8,6 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native'
-import { TZDate } from '@date-fns/tz'
 import type { ScheduleFields as ApiScheduleFields } from '../../api/send'
 import { useAppInfo } from '../../hooks/use-app-info'
 import {
@@ -25,19 +23,62 @@ export type ScheduleDraft = ApiScheduleFields
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const ALL_WEEKDAYS = WEEKDAYS.map((_, day) => day)
 
+function zonedParts(date: Date, timeZone: string) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(date)
+  return Object.fromEntries(parts.map(({ type, value }) => [type, Number(value)])) as {
+    year: number
+    month: number
+    day: number
+    hour: number
+    minute: number
+  }
+}
+
+/** Convert wall-clock fields in a timezone to the corresponding instant. */
+function fromZonedParts(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number,
+  timeZone: string,
+) {
+  const target = Date.UTC(year, month, day, hour, minute)
+  let instant = target
+  // Re-evaluate the timezone offset because it can change at DST boundaries.
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const parts = zonedParts(new Date(instant), timeZone)
+    const represented = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute)
+    const difference = target - represented
+    instant += difference
+    if (difference === 0) break
+  }
+  return new Date(instant)
+}
+
 /** `HH:mm` of a zoned date, matching what the date row shows. */
-function toTimeInput(date: TZDate | undefined) {
+function toTimeInput(date: Date | undefined, timeZone: string) {
   if (!date) return ''
-  const hours = String(date.getHours()).padStart(2, '0')
-  const minutes = String(date.getMinutes()).padStart(2, '0')
+  const { hour, minute } = zonedParts(date, timeZone)
+  const hours = String(hour).padStart(2, '0')
+  const minutes = String(minute).padStart(2, '0')
   return `${hours}:${minutes}`
 }
 
-function toDateInput(date: TZDate | undefined) {
+function toDateInput(date: Date | undefined, timeZone: string) {
   if (!date) return ''
-  const year = String(date.getFullYear()).padStart(4, '0')
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
+  const { year: partYear, month: partMonth, day: partDay } = zonedParts(date, timeZone)
+  const year = String(partYear).padStart(4, '0')
+  const month = String(partMonth).padStart(2, '0')
+  const day = String(partDay).padStart(2, '0')
   return `${year}-${month}-${day}`
 }
 
@@ -96,15 +137,14 @@ function DateTimeField({
   required?: boolean
 }) {
   const parsed = parseIso(value)
-  const selected = parsed && new TZDate(parsed, timeZone)
-  const zonedMin = new TZDate(min, timeZone)
+  const selected = parsed
 
-  const [dateText, setDateText] = useState(() => toDateInput(selected))
-  const [timeText, setTimeText] = useState(() => toTimeInput(selected))
+  const [dateText, setDateText] = react.useState(() => toDateInput(selected, timeZone))
+  const [timeText, setTimeText] = react.useState(() => toTimeInput(selected, timeZone))
 
-  useEffect(() => {
-    setDateText(toDateInput(selected))
-    setTimeText(toTimeInput(selected))
+  react.useEffect(() => {
+    setDateText(toDateInput(selected, timeZone))
+    setTimeText(toTimeInput(selected, timeZone))
   }, [value, timeZone])
 
   const formattedSummary = selected
@@ -115,24 +155,25 @@ function DateTimeField({
     const dateParts = parseDateParts(nextDateText)
     if (!dateParts) return
 
-    const baseDay = new TZDate(
+    const baseDay = fromZonedParts(
       dateParts.year,
       dateParts.month,
       dateParts.day,
-      selected?.getHours() ?? 9,
-      selected?.getMinutes() ?? 0,
+      selected ? zonedParts(selected, timeZone).hour : 9,
+      selected ? zonedParts(selected, timeZone).minute : 0,
       timeZone,
     )
 
     const timeParts = parseTimeParts(nextTimeText)
-    const hours = timeParts ? timeParts.hours : (selected?.getHours() ?? 9)
-    const minutes = timeParts ? timeParts.minutes : (selected?.getMinutes() ?? 0)
+    const selectedParts = selected ? zonedParts(selected, timeZone) : undefined
+    const hours = timeParts ? timeParts.hours : (selectedParts?.hour ?? 9)
+    const minutes = timeParts ? timeParts.minutes : (selectedParts?.minute ?? 0)
 
     const candidate = atTime(baseDay, hours, minutes, timeZone)
     const clamped = candidate <= min ? nextMinute(min) : candidate
     onChange(clamped.toISOString())
-    setDateText(toDateInput(new TZDate(clamped, timeZone)))
-    setTimeText(toTimeInput(new TZDate(clamped, timeZone)))
+    setDateText(toDateInput(clamped, timeZone))
+    setTimeText(toTimeInput(clamped, timeZone))
   }
 
   return (
@@ -186,11 +227,11 @@ function DateTimeField({
 }
 
 function TimezoneField({ value, onChange }: { value: string; onChange: (zone: string) => void }) {
-  const [open, setOpen] = useState(false)
-  const [search, setSearch] = useState('')
-  const zones = useMemo(() => timezoneOptions(value), [value])
+  const [open, setOpen] = react.useState(false)
+  const [search, setSearch] = react.useState('')
+  const zones = react.useMemo(() => timezoneOptions(value), [value])
 
-  const filteredZones = useMemo(() => {
+  const filteredZones = react.useMemo(() => {
     const q = search.trim().toLowerCase()
     if (!q) return zones
     return zones.filter((zone) => zone.toLowerCase().includes(q))
@@ -279,25 +320,25 @@ export function ScheduleFields({
   const { data: info } = useAppInfo()
   /** Derived so clearing the draft — after a send — also collapses the panel. */
   const enabled = Boolean(draft.scheduled_at)
-  const localTimezone = useMemo(() => draft.timezone || browserTimezone(), [draft.timezone])
+  const localTimezone = react.useMemo(() => draft.timezone || browserTimezone(), [draft.timezone])
   const recurrence = draft.recurrence || 'once'
   const now = new Date()
   const firstSend = parseIso(draft.scheduled_at)
 
-  const [recurrenceOpen, setRecurrenceOpen] = useState(false)
-  const [occurrencesInfoOpen, setOccurrencesInfoOpen] = useState(false)
-  const [dayOfMonthText, setDayOfMonthText] = useState(() =>
+  const [recurrenceOpen, setRecurrenceOpen] = react.useState(false)
+  const [occurrencesInfoOpen, setOccurrencesInfoOpen] = react.useState(false)
+  const [dayOfMonthText, setDayOfMonthText] = react.useState(() =>
     draft.day_of_month ? String(draft.day_of_month) : '',
   )
-  const [occurrenceLimitText, setOccurrenceLimitText] = useState(() =>
+  const [occurrenceLimitText, setOccurrenceLimitText] = react.useState(() =>
     draft.occurrence_limit ? String(draft.occurrence_limit) : '',
   )
 
-  useEffect(() => {
+  react.useEffect(() => {
     setDayOfMonthText(draft.day_of_month ? String(draft.day_of_month) : '')
   }, [draft.day_of_month])
 
-  useEffect(() => {
+  react.useEffect(() => {
     setOccurrenceLimitText(draft.occurrence_limit ? String(draft.occurrence_limit) : '')
   }, [draft.occurrence_limit])
 

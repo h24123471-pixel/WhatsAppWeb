@@ -103,14 +103,14 @@ export function getUserAvatar(params: AvatarParams, deviceId?: string): Promise<
 
 export async function changeAvatar(file: File | NativeFormFile): Promise<void> {
   const data = new FormData()
-  if (typeof File !== 'undefined' && file instanceof File) {
-    data.append('avatar', file)
-  } else {
+  if ('uri' in file) {
     data.append('avatar', {
       uri: file.uri,
       name: file.name ?? 'avatar.jpg',
       type: file.type ?? 'image/jpeg',
     } as unknown as Blob)
+  } else {
+    data.append('avatar', file)
   }
   await http.post('/user/avatar', data)
 }
