@@ -1,5 +1,5 @@
-import { TransportGuardError } from '@/lib/api-error'
-import { useConnection } from '@/stores/connection'
+import { TransportGuardError } from './api-error'
+import { useConnection } from '../stores/connection'
 
 export function assertActiveConnection(connectionId: string | null): void {
   if (!connectionId || useConnection.getState().connectionId !== connectionId) {
