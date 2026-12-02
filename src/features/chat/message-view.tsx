@@ -1,24 +1,28 @@
-import { useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  ActivityIndicator,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { History, Loader2, Send } from 'lucide-react'
-import { getChatMessages, requestChatHistory, type ChatInfo, type MessageInfo } from '@/api/chat'
-import { sendText } from '@/api/send'
-import { FormattedText } from '@/features/chat/formatted-text'
-import { MessageMedia } from '@/features/chat/message-media'
-import { ChatControls } from '@/features/chat/chat-controls'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { ScrollArea } from '@/components/ui/scroll-area'
-import { Switch } from '@/components/ui/switch'
-import { chatMessagesQueryKey } from '@/features/chat/device-scope'
-import { connectionPlaceholder, trackedQueryFn } from '@/lib/private-query'
-import { useConnection } from '@/stores/connection'
-import { chatDisplayName, senderDisplayName } from '@/features/chat/display-name'
-import { useActionMutation } from '@/hooks/use-action-mutation'
-import { formatDate } from '@/lib/format'
-import { cn } from '@/lib/utils'
-import { ScheduleFields } from '@/features/send/schedule-fields'
-import { useScheduleDraft } from '@/features/send/use-schedule-draft'
+import { getChatMessages, requestChatHistory, type ChatInfo, type MessageInfo } from '../../api/chat'
+import { sendText } from '../../api/send'
+import { ChatControls } from './chat-controls'
+import { chatMessagesQueryKey } from './device-scope'
+import { chatDisplayName, senderDisplayName } from './display-name'
+import { FormattedText } from './formatted-text'
+import { MessageMedia } from './message-media'
+import { ScheduleFields } from '../send/schedule-fields'
+import { useScheduleDraft } from '../send/use-schedule-draft'
+import { useActionMutation } from '../../hooks/use-action-mutation'
+import { formatDate } from '../../lib/format'
+import { connectionPlaceholder, trackedQueryFn } from '../../lib/private-query'
+import { useConnection } from '../../stores/connection'
 
 const PAGE_SIZE = 30
 // The phone answers a history request later, through history sync. Poll for a
@@ -55,53 +59,57 @@ function MessageBubble({
   quoted?: MessageInfo | null
   deviceId: string
 }) {
-  const hasMedia = message.media_type && message.media_type !== ''
+  const hasMedia = Boolean(message.media_type && message.media_type !== '')
+  const isMine = Boolean(message.is_from_me)
+
   return (
-    <div className={cn('flex', message.is_from_me ? 'justify-end' : 'justify-start')}>
-      <div
-        className={cn(
-          'max-w-[75%] rounded-2xl px-3 py-2 text-sm shadow-xs',
-          message.is_from_me ? 'bg-bubble-out rounded-br-sm' : 'bg-bubble-in rounded-bl-sm border',
-        )}
-      >
-        {!message.is_from_me && (
-          <p className="text-muted-foreground mb-0.5 font-mono text-xs">
+    <View style={[styles.bubbleRow, isMine ? styles.bubbleRowRight : styles.bubbleRowLeft]}>
+      <View style={[styles.bubble, isMine ? styles.bubbleOut : styles.bubbleIn]}>
+        {!isMine ? (
+          <Text style={styles.senderName} numberOfLines={1} ellipsizeMode="tail">
             {senderDisplayName(message)}
-          </p>
-        )}
-        {quoted !== undefined && (
-          <div className="border-primary/60 bg-background/50 mb-1 rounded-md border-l-2 px-2 py-1 text-xs">
+          </Text>
+        ) : null}
+
+        {quoted !== undefined ? (
+          <View style={styles.quotedBox}>
             {quoted ? (
               <>
-                <p className="text-muted-foreground font-mono">
+                <Text style={styles.quotedAuthor}>
                   {quoted.is_from_me ? 'You' : senderDisplayName(quoted)}
-                </p>
-                <p className="line-clamp-2 break-words">
+                </Text>
+                <Text style={styles.quotedBody} numberOfLines={2} ellipsizeMode="tail">
                   {quoted.content || quoted.media_type || 'Message'}
-                </p>
+                </Text>
               </>
             ) : (
-              <p className="text-muted-foreground italic">Reply to an earlier message</p>
+              <Text style={styles.quotedPlaceholder}>Reply to an earlier message</Text>
             )}
-          </div>
-        )}
-        {message.content && <FormattedText text={message.content} />}
-        {hasMedia && <MessageMedia message={message} deviceId={deviceId} />}
-        {message.reactions && message.reactions.length > 0 && (
-          <p className="mt-1 text-xs">{message.reactions.map((r) => r.emoji).join(' ')}</p>
-        )}
-        <p className="text-muted-foreground mt-1 text-right text-[10px]">
-          {formatDate(message.timestamp)}
-        </p>
-      </div>
-    </div>
+          </View>
+        ) : null}
+
+        {message.content ? (
+          <FormattedText text={message.content} textStyle={styles.messageText} />
+        ) : null}
+
+        {hasMedia ? <MessageMedia message={message} deviceId={deviceId} /> : null}
+
+        {message.reactions && message.reactions.length > 0 ? (
+          <Text style={styles.reactionsText}>
+            {message.reactions.map((r) => r.emoji).join(' ')}
+          </Text>
+        ) : null}
+
+        <Text style={styles.timestampText}>{formatDate(message.timestamp)}</Text>
+      </View>
+    </View>
   )
 }
 
 export function MessageView({ chat, deviceId }: { chat: ChatInfo; deviceId: string }) {
   const queryClient = useQueryClient()
   const connectionId = useConnection((state) => state.connectionId)
-  const messageList = useRef<HTMLDivElement>(null)
+  const scrollRef = useRef<ScrollView>(null)
   const [search, setSearch] = useState('')
   const [mediaOnly, setMediaOnly] = useState(false)
   const [offset, setOffset] = useState(0)
@@ -142,11 +150,8 @@ export function MessageView({ chat, deviceId }: { chat: ChatInfo; deviceId: stri
   const responseChat = query.data?.chat_info
   const resolvedChat = responseChat?.jid === chat.jid ? responseChat : chat
 
-  useLayoutEffect(() => {
-    const viewport = messageList.current?.querySelector<HTMLElement>(
-      '[data-slot="scroll-area-viewport"]',
-    )
-    if (viewport) viewport.scrollTop = viewport.scrollHeight
+  useEffect(() => {
+    scrollRef.current?.scrollToEnd({ animated: false })
   }, [chat.jid, messages])
 
   const sendMutation = useActionMutation(
@@ -173,141 +178,432 @@ export function MessageView({ chat, deviceId }: { chat: ChatInfo; deviceId: stri
     onSuccess: () => setHistoryPollUntil(Date.now() + HISTORY_POLL_WINDOW_MS),
   })
 
-  const onSend = (event: FormEvent) => {
-    event.preventDefault()
-    if (draft.trim()) sendMutation.mutate(draft.trim())
+  const trimmedDraft = draft.trim()
+  const isSendDisabled = sendMutation.isPending || !trimmedDraft
+  const canNewer = offset > 0
+  const canOlder = offset + PAGE_SIZE < total
+  const canFetchHistory = total > 0 && offset + PAGE_SIZE >= total
+
+  const onSend = () => {
+    if (isSendDisabled) return
+    sendMutation.mutate(trimmedDraft)
   }
 
   return (
-    <div className="flex h-full flex-col gap-3">
-      <div className="flex items-start justify-between gap-2 border-b pb-3">
-        <div className="min-w-0">
-          <h2 className="truncate font-medium">{chatDisplayName(resolvedChat)}</h2>
-          <p className="text-muted-foreground truncate font-mono text-xs">{resolvedChat.jid}</p>
-        </div>
+    <View style={styles.container}>
+      <View style={styles.header}>
+        <View style={styles.headerMeta}>
+          <Text style={styles.headerTitle} numberOfLines={1} ellipsizeMode="tail">
+            {chatDisplayName(resolvedChat)}
+          </Text>
+          <Text style={styles.headerJid} numberOfLines={1} ellipsizeMode="tail">
+            {resolvedChat.jid}
+          </Text>
+        </View>
         <ChatControls chat={resolvedChat} />
-      </div>
+      </View>
 
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <Input
-          className="sm:max-w-xs"
+      <View style={styles.filterBar}>
+        <TextInput
+          style={styles.searchInput}
           placeholder="Search messages"
+          placeholderTextColor="#8696a0"
           value={search}
-          onChange={(event) => {
-            setSearch(event.target.value)
+          onChangeText={(value) => {
+            setSearch(value)
             setOffset(0)
           }}
+          autoCapitalize="none"
+          autoCorrect={false}
         />
-        <label className="text-muted-foreground flex items-center gap-2 text-sm">
+        <View style={styles.switchRow}>
           <Switch
-            checked={mediaOnly}
-            onCheckedChange={(value) => {
+            value={mediaOnly}
+            onValueChange={(value) => {
               setMediaOnly(value)
               setOffset(0)
             }}
+            trackColor={{ false: '#2a3942', true: '#128c7e' }}
+            thumbColor={mediaOnly ? '#25d366' : '#8696a0'}
           />
-          Media only
-        </label>
-      </div>
+          <Text style={styles.switchLabel}>Media only</Text>
+        </View>
+      </View>
 
-      <div ref={messageList} className="min-h-0 flex-1">
-        <ScrollArea className="bg-muted/40 size-full rounded-lg border p-3">
-          {query.isLoading ? (
-            <div className="flex justify-center p-6">
-              <Loader2 className="text-muted-foreground size-5 animate-spin" />
-            </div>
-          ) : messages.length === 0 ? (
-            <div className="text-muted-foreground flex flex-col gap-1 p-6 text-center text-sm">
-              <p>No messages stored for this chat yet.</p>
-              <p className="text-xs">
-                Messages appear here as they are sent or received, and as WhatsApp history sync
-                batches are processed after pairing. Contacts synced from your address book start
-                without message history.
-              </p>
-            </div>
-          ) : (
-            <div className="flex flex-col gap-2">
-              {messages.map((message, index) => {
-                const showDateSeparator =
-                  index === 0 || dayKey(message.timestamp) !== dayKey(messages[index - 1].timestamp)
-                return (
-                  <div key={message.id}>
-                    {showDateSeparator && (
-                      <div className="flex justify-center py-1">
-                        <span className="bg-card text-muted-foreground rounded-full border px-3 py-0.5 text-xs shadow-xs">
+      <ScrollView
+        ref={scrollRef}
+        style={styles.messageList}
+        contentContainerStyle={styles.messageListContent}
+        onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: false })}
+      >
+        {query.isLoading ? (
+          <View style={styles.centerBox}>
+            <ActivityIndicator size="small" color="#25d366" />
+          </View>
+        ) : messages.length === 0 ? (
+          <View style={styles.emptyBox}>
+            <Text style={styles.emptyTitle}>No messages stored for this chat yet.</Text>
+            <Text style={styles.emptySub}>
+              Messages appear here as they are sent or received, and as WhatsApp history sync
+              batches are processed after pairing. Contacts synced from your address book start
+              without message history.
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.messagesStack}>
+            {messages.map((message, index) => {
+              const showDateSeparator =
+                index === 0 || dayKey(message.timestamp) !== dayKey(messages[index - 1].timestamp)
+              return (
+                <View key={message.id} style={styles.messageItem}>
+                  {showDateSeparator ? (
+                    <View style={styles.dateSeparatorWrap}>
+                      <View style={styles.datePill}>
+                        <Text style={styles.datePillText}>
                           {new Date(message.timestamp).toLocaleDateString(undefined, {
                             day: 'numeric',
                             month: 'short',
                             year: 'numeric',
                           })}
-                        </span>
-                      </div>
-                    )}
-                    <MessageBubble
-                      message={message}
-                      quoted={replyTarget(message)}
-                      deviceId={deviceId}
-                    />
-                  </div>
-                )
-              })}
-            </div>
-          )}
-        </ScrollArea>
-      </div>
+                        </Text>
+                      </View>
+                    </View>
+                  ) : null}
+                  <MessageBubble
+                    message={message}
+                    quoted={replyTarget(message)}
+                    deviceId={deviceId}
+                  />
+                </View>
+              )
+            })}
+          </View>
+        )}
+      </ScrollView>
 
-      <div className="text-muted-foreground flex items-center justify-between text-xs">
-        <span>{total} messages</span>
-        <div className="flex gap-1">
-          {total > 0 && offset + PAGE_SIZE >= total && (
-            <Button
-              variant="ghost"
-              size="sm"
+      <View style={styles.paginationBar}>
+        <Text style={styles.totalText}>{total} messages</Text>
+        <View style={styles.paginationActions}>
+          {canFetchHistory ? (
+            <TouchableOpacity
+              style={[styles.ghostBtn, historyMutation.isPending && styles.btnDisabled]}
               disabled={historyMutation.isPending}
-              onClick={() => historyMutation.mutate(undefined)}
+              onPress={() => historyMutation.mutate(undefined)}
+              activeOpacity={0.75}
             >
-              <History className="size-4" />
-              Fetch older from phone
-            </Button>
-          )}
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={offset === 0}
-            onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
+              <Text style={styles.ghostBtnText}>⏱ Fetch older from phone</Text>
+            </TouchableOpacity>
+          ) : null}
+          <TouchableOpacity
+            style={[styles.outlineBtn, !canNewer && styles.btnDisabled]}
+            disabled={!canNewer}
+            onPress={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
+            activeOpacity={0.8}
           >
-            Newer
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={offset + PAGE_SIZE >= total}
-            onClick={() => setOffset(offset + PAGE_SIZE)}
+            <Text style={styles.outlineBtnText}>Newer</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.outlineBtn, !canOlder && styles.btnDisabled]}
+            disabled={!canOlder}
+            onPress={() => setOffset(offset + PAGE_SIZE)}
+            activeOpacity={0.8}
           >
-            Older
-          </Button>
-        </div>
-      </div>
+            <Text style={styles.outlineBtnText}>Older</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
 
-      {/* Inside the form so the schedule's native constraints gate Send. */}
-      <form className="flex flex-col gap-3" onSubmit={onSend}>
+      <View style={styles.composer}>
         <ScheduleFields draft={scheduleDraft} patch={patchSchedule} />
-        <div className="flex gap-2">
-          <Input
+        <View style={styles.composerRow}>
+          <TextInput
+            style={styles.composerInput}
             placeholder="Type a message"
+            placeholderTextColor="#8696a0"
             value={draft}
-            onChange={(event) => setDraft(event.target.value)}
+            onChangeText={setDraft}
+            multiline
           />
-          <Button type="submit" disabled={sendMutation.isPending || !draft.trim()}>
+          <TouchableOpacity
+            style={[styles.sendBtn, isSendDisabled && styles.btnDisabled]}
+            onPress={onSend}
+            disabled={isSendDisabled}
+            activeOpacity={0.8}
+          >
             {sendMutation.isPending ? (
-              <Loader2 className="size-4 animate-spin" />
+              <ActivityIndicator size="small" color="#0b141a" />
             ) : (
-              <Send className="size-4" />
+              <Text style={styles.sendBtnText}>➤ Send</Text>
             )}
-            Send
-          </Button>
-        </div>
-      </form>
-    </div>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </View>
   )
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    flexDirection: 'column',
+    gap: 10,
+    backgroundColor: '#0b141a',
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#222e35',
+    paddingBottom: 10,
+  },
+  headerMeta: {
+    flex: 1,
+    flexDirection: 'column',
+    gap: 2,
+  },
+  headerTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#e9edef',
+  },
+  headerJid: {
+    fontSize: 12,
+    fontFamily: 'monospace',
+    color: '#8696a0',
+  },
+  filterBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flexWrap: 'wrap',
+  },
+  searchInput: {
+    flex: 1,
+    minWidth: 180,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#222e35',
+    backgroundColor: '#111b21',
+    color: '#e9edef',
+    fontSize: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  switchLabel: {
+    fontSize: 13,
+    color: '#8696a0',
+  },
+  messageList: {
+    flex: 1,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#222e35',
+    backgroundColor: '#111b21',
+  },
+  messageListContent: {
+    padding: 12,
+    flexGrow: 1,
+  },
+  centerBox: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  emptyBox: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    padding: 24,
+  },
+  emptyTitle: {
+    fontSize: 14,
+    color: '#8696a0',
+    textAlign: 'center',
+  },
+  emptySub: {
+    fontSize: 12,
+    color: '#8696a0',
+    textAlign: 'center',
+  },
+  messagesStack: {
+    flexDirection: 'column',
+    gap: 8,
+  },
+  messageItem: {
+    flexDirection: 'column',
+    gap: 4,
+  },
+  dateSeparatorWrap: {
+    alignItems: 'center',
+    paddingVertical: 4,
+  },
+  datePill: {
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#222e35',
+    backgroundColor: '#202c33',
+    paddingHorizontal: 12,
+    paddingVertical: 3,
+  },
+  datePillText: {
+    fontSize: 11,
+    color: '#aebac1',
+  },
+  bubbleRow: {
+    flexDirection: 'row',
+  },
+  bubbleRowRight: {
+    justifyContent: 'flex-end',
+  },
+  bubbleRowLeft: {
+    justifyContent: 'flex-start',
+  },
+  bubble: {
+    maxWidth: '78%',
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  bubbleOut: {
+    backgroundColor: '#005c4b',
+    borderBottomRightRadius: 4,
+  },
+  bubbleIn: {
+    backgroundColor: '#202c33',
+    borderBottomLeftRadius: 4,
+    borderWidth: 1,
+    borderColor: '#2a3942',
+  },
+  senderName: {
+    fontSize: 12,
+    fontFamily: 'monospace',
+    color: '#25d366',
+    marginBottom: 2,
+  },
+  quotedBox: {
+    borderLeftWidth: 2,
+    borderLeftColor: '#25d366',
+    backgroundColor: 'rgba(11, 20, 26, 0.45)',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    marginBottom: 4,
+  },
+  quotedAuthor: {
+    fontSize: 11,
+    fontFamily: 'monospace',
+    color: '#25d366',
+  },
+  quotedBody: {
+    fontSize: 12,
+    color: '#e9edef',
+  },
+  quotedPlaceholder: {
+    fontSize: 12,
+    fontStyle: 'italic',
+    color: '#8696a0',
+  },
+  messageText: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: '#e9edef',
+  },
+  reactionsText: {
+    fontSize: 12,
+    marginTop: 4,
+    color: '#e9edef',
+  },
+  timestampText: {
+    fontSize: 10,
+    color: '#aebac1',
+    textAlign: 'right',
+    marginTop: 4,
+  },
+  paginationBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  totalText: {
+    fontSize: 12,
+    color: '#8696a0',
+  },
+  paginationActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexWrap: 'wrap',
+  },
+  ghostBtn: {
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+  },
+  ghostBtnText: {
+    fontSize: 12,
+    color: '#25d366',
+    fontWeight: '500',
+  },
+  outlineBtn: {
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#222e35',
+    backgroundColor: '#111b21',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  outlineBtnText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#e9edef',
+  },
+  btnDisabled: {
+    opacity: 0.45,
+  },
+  composer: {
+    flexDirection: 'column',
+    gap: 10,
+  },
+  composerRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 8,
+  },
+  composerInput: {
+    flex: 1,
+    minHeight: 42,
+    maxHeight: 110,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#222e35',
+    backgroundColor: '#111b21',
+    color: '#e9edef',
+    fontSize: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  sendBtn: {
+    borderRadius: 10,
+    backgroundColor: '#25d366',
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sendBtnText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#0b141a',
+  },
+})
