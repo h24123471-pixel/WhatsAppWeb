@@ -1,36 +1,36 @@
-import { useEffect, useRef, useState } from 'react'
-import { CircleUserRound } from 'lucide-react'
-import type { ChatInfo } from '@/api/chat'
-import type { NewsletterMetadata } from '@/api/newsletter'
-import { BroadcastStatusSection } from '@/components/updates/broadcast-status-section'
+import { useRef, useState } from 'react'
+import { Image, ScrollView, StyleSheet, Text, View } from 'react-native'
+import type { ChatInfo } from '../api/chat'
+import type { NewsletterMetadata } from '../api/newsletter'
+import { BroadcastStatusSection } from '../components/updates/broadcast-status-section'
 import {
   ChannelDetailPane,
   NewsletterChannelSection,
-} from '@/components/updates/newsletter-channel-section'
-import { WhatsAppBottomNav } from '@/components/shared/whatsapp-bottom-nav'
-import { selectedChatForDevice, type ChatSelection } from '@/features/chat/device-scope'
-import { DeviceGuard, useSelectedDevice } from '@/hooks/use-device-guard'
-import { useDeviceAvatar } from '@/hooks/use-device-avatar'
-import { useDevices } from '@/hooks/use-devices'
-import '@/styles/whatsapp-ui.css'
+} from '../components/updates/newsletter-channel-section'
+import { WhatsAppBottomNav } from '../components/shared/whatsapp-bottom-nav'
+import { selectedChatForDevice, type ChatSelection } from '../features/chat/device-scope'
+import { DeviceGuard, useSelectedDevice } from '../hooks/use-device-guard'
+import { useDeviceAvatar } from '../hooks/use-device-avatar'
+import { useDevices } from '../hooks/use-devices'
 
 function ProfileAvatar({ deviceId }: { deviceId: string }) {
   const { data: devices } = useDevices()
   const device = devices?.find((item) => item.id === deviceId)
   const avatar = useDeviceAvatar(device)
+  const initial = (device?.display_name || device?.jid || 'W').trim().slice(0, 1).toUpperCase()
 
   return (
-    <div className="wa-profile-pic overflow-hidden">
+    <View style={styles.profileAvatar}>
       {avatar.data?.url ? (
-        <img
-          src={avatar.data.url}
-          alt={device?.display_name || 'Profile'}
-          className="h-full w-full object-cover"
+        <Image
+          source={{ uri: avatar.data.url }}
+          style={styles.profileAvatarImage}
+          resizeMode="cover"
         />
       ) : (
-        <CircleUserRound className="size-5 text-white" />
+        <Text style={styles.profileAvatarText}>{initial}</Text>
       )}
-    </div>
+    </View>
   )
 }
 
@@ -38,90 +38,157 @@ export default function UpdatesPage() {
   const device = useSelectedDevice()
   const [selection, setSelection] = useState<ChatSelection | null>(null)
   const [selectedMeta, setSelectedMeta] = useState<NewsletterMetadata | undefined>(undefined)
-  const rootRef = useRef<HTMLDivElement>(null)
-  const viewportRef = useRef<HTMLDivElement>(null)
-  const messagePane = useRef<HTMLElement>(null)
+  const scrollViewRef = useRef<ScrollView>(null)
 
   const selectedChannel = selectedChatForDevice(selection, device)
 
-  useEffect(() => {
-    const initialFullHeight =
-      window.visualViewport?.height || window.innerHeight || document.documentElement.clientHeight
-
-    const syncViewport = () => {
-      const rootEl = rootRef.current
-      if (!rootEl) return
-      const vvHeight =
-        window.visualViewport?.height || window.innerHeight || document.documentElement.clientHeight
-      if (viewportRef.current) {
-        viewportRef.current.style.top = '0px'
-      }
-      rootEl.style.setProperty('--full-h', `${initialFullHeight}px`)
-      rootEl.style.setProperty('--chat-h', `${vvHeight}px`)
-      rootEl.style.setProperty('--ui-scale', '1')
-      rootEl.style.setProperty('--inv-scale', '1')
-    }
-    syncViewport()
-    window.visualViewport?.addEventListener('resize', syncViewport)
-    window.addEventListener('resize', syncViewport)
-    return () => {
-      window.visualViewport?.removeEventListener('resize', syncViewport)
-      window.removeEventListener('resize', syncViewport)
-    }
-  }, [])
-
-  if (!device) return <DeviceGuard />
+  if (!device) {
+    return (
+      <ScrollView style={styles.screenRoot} contentContainerStyle={styles.guardContent}>
+        <DeviceGuard />
+      </ScrollView>
+    )
+  }
 
   const handleSelectChannel = (chat: ChatInfo, meta?: NewsletterMetadata) => {
     setSelection({ deviceId: device, chat })
     setSelectedMeta(meta)
-    messagePane.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    scrollViewRef.current?.scrollTo({ y: 0, animated: true })
   }
 
   return (
-    <div ref={rootRef} className="wa-root">
-      <div ref={viewportRef} className="wa-scale-viewport">
-        <div className="wa-app-container">
-          <aside className="wa-left-panel">
-            <div className="wa-sidebar-header">
-              <span className="wa-brand-title">
-                Whatsapp
-                <br />
-                Updates
-              </span>
-              <div className="wa-header-actions">
-                <ProfileAvatar deviceId={device} />
-              </div>
-            </div>
+    <View style={styles.screenRoot}>
+      <ScrollView
+        ref={scrollViewRef}
+        style={styles.scrollArea}
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View style={styles.listCard}>
+          <View style={styles.headerBar}>
+            <Text style={styles.brandTitle}>{'Whatsapp\nUpdates'}</Text>
+            <ProfileAvatar deviceId={device} />
+          </View>
 
-            <div className="wa-messages-card">
-              <div className="wa-chat-list flex flex-col gap-3">
-                <BroadcastStatusSection deviceId={device} />
-                <NewsletterChannelSection
-                  deviceId={device}
-                  selectedJid={selectedChannel?.jid ?? null}
-                  onSelectChannel={handleSelectChannel}
-                />
-              </div>
-            </div>
+          <View style={styles.sectionsBody}>
+            <BroadcastStatusSection deviceId={device} />
+            <NewsletterChannelSection
+              deviceId={device}
+              selectedJid={selectedChannel?.jid ?? null}
+              onSelectChannel={handleSelectChannel}
+            />
+          </View>
+        </View>
 
-            <WhatsAppBottomNav activeTab="updates" />
-          </aside>
+        <View style={styles.detailCard}>
+          {selectedChannel ? (
+            <ChannelDetailPane
+              key={`${device}:${selectedChannel.jid}`}
+              chat={selectedChannel}
+              meta={selectedMeta}
+              deviceId={device}
+            />
+          ) : (
+            <View style={styles.emptyDetail}>
+              <Text style={styles.emptyDetailText}>
+                Select a channel from the left or view a status
+              </Text>
+            </View>
+          )}
+        </View>
+      </ScrollView>
 
-          <main ref={messagePane} className="wa-chat-pane">
-            {selectedChannel ? (
-              <ChannelDetailPane
-                key={`${device}:${selectedChannel.jid}`}
-                chat={selectedChannel}
-                meta={selectedMeta}
-                deviceId={device}
-              />
-            ) : (
-              <div className="wa-empty-state">Select a channel from the left or view a status</div>
-            )}
-          </main>
-        </div>
-      </div>
-    </div>
+      <WhatsAppBottomNav activeTab="updates" />
+    </View>
   )
 }
+
+const styles = StyleSheet.create({
+  screenRoot: {
+    flex: 1,
+    backgroundColor: '#0b141a',
+  },
+  scrollArea: {
+    flex: 1,
+  },
+  scrollContent: {
+    flexGrow: 1,
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: 24,
+    gap: 14,
+  },
+  guardContent: {
+    flexGrow: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 24,
+  },
+  listCard: {
+    backgroundColor: '#111b21',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#222e35',
+    overflow: 'hidden',
+  },
+  headerBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    backgroundColor: '#111b21',
+    borderBottomWidth: 1,
+    borderBottomColor: '#222e35',
+  },
+  brandTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    lineHeight: 24,
+    color: '#e9edef',
+  },
+  profileAvatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#202c33',
+    borderWidth: 1.5,
+    borderColor: '#25d366',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  profileAvatarImage: {
+    width: '100%',
+    height: '100%',
+  },
+  profileAvatarText: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#25d366',
+  },
+  sectionsBody: {
+    padding: 12,
+    gap: 12,
+    backgroundColor: '#0b141a',
+  },
+  detailCard: {
+    minHeight: 320,
+    backgroundColor: '#111b21',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#222e35',
+    overflow: 'hidden',
+  },
+  emptyDetail: {
+    flex: 1,
+    minHeight: 320,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  emptyDetailText: {
+    fontSize: 13.5,
+    color: '#8696a0',
+    textAlign: 'center',
+  },
+})
