@@ -1,10 +1,16 @@
-import { useState, type FormEvent } from 'react'
-import { Loader2 } from 'lucide-react'
-import { getUserAvatar } from '@/api/user'
-import { Button } from '@/components/ui/button'
-import { Switch } from '@/components/ui/switch'
-import { useActionMutation } from '@/hooks/use-action-mutation'
-import { useRecipientJid, useRecipientStore } from '@/stores/recipient'
+import { useState } from 'react'
+import {
+  ActivityIndicator,
+  Image,
+  StyleSheet,
+  Switch,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native'
+import { getUserAvatar } from '../../api/user'
+import { useActionMutation } from '../../hooks/use-action-mutation'
+import { useRecipientJid, useRecipientStore } from '../../stores/recipient'
 
 export function AvatarForm() {
   const jid = useRecipientJid()
@@ -14,8 +20,8 @@ export function AvatarForm() {
 
   const mutation = useActionMutation(getUserAvatar, { successMessage: 'Avatar fetched' })
 
-  const onSubmit = (event: FormEvent) => {
-    event.preventDefault()
+  const onSubmit = () => {
+    if (!jid || mutation.isPending) return
     mutation.mutate({
       phone: jid,
       is_preview: isPreview,
@@ -23,29 +29,94 @@ export function AvatarForm() {
     })
   }
 
+  const isDisabled = mutation.isPending || !jid
+
   return (
-    <form className="flex flex-col gap-4" onSubmit={onSubmit}>
-      <label className="flex items-center gap-2 text-sm">
-        <Switch checked={isPreview} onCheckedChange={setIsPreview} />
-        Preview (smaller image)
-      </label>
-      {isGroup && (
-        <label className="flex items-center gap-2 text-sm">
-          <Switch checked={isCommunity} onCheckedChange={setIsCommunity} />
-          Community group
-        </label>
-      )}
-      <Button type="submit" disabled={mutation.isPending || !jid} className="self-start">
-        {mutation.isPending && <Loader2 className="size-4 animate-spin" />}
-        Fetch avatar
-      </Button>
-      {mutation.data?.url && (
-        <img
-          src={mutation.data.url}
-          alt="Profile"
-          className="max-h-64 self-start rounded-md border"
+    <View style={styles.container}>
+      <View style={styles.row}>
+        <Switch
+          value={isPreview}
+          onValueChange={setIsPreview}
+          trackColor={{ false: '#2a3942', true: '#128c7e' }}
+          thumbColor={isPreview ? '#25d366' : '#8696a0'}
         />
+        <Text style={styles.label}>Preview (smaller image)</Text>
+      </View>
+
+      {isGroup && (
+        <View style={styles.row}>
+          <Switch
+            value={isCommunity}
+            onValueChange={setIsCommunity}
+            trackColor={{ false: '#2a3942', true: '#128c7e' }}
+            thumbColor={isCommunity ? '#25d366' : '#8696a0'}
+          />
+          <Text style={styles.label}>Community group</Text>
+        </View>
       )}
-    </form>
+
+      <TouchableOpacity
+        style={[styles.button, isDisabled && styles.buttonDisabled]}
+        onPress={onSubmit}
+        disabled={isDisabled}
+        activeOpacity={0.8}
+      >
+        {mutation.isPending && <ActivityIndicator size="small" color="#0b141a" />}
+        <Text style={styles.buttonText}>Fetch avatar</Text>
+      </TouchableOpacity>
+
+      {mutation.data?.url ? (
+        <Image
+          source={{ uri: mutation.data.url }}
+          accessibilityLabel="Profile"
+          style={styles.avatar}
+          resizeMode="cover"
+        />
+      ) : null}
+    </View>
   )
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flexDirection: 'column',
+    gap: 16,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  label: {
+    fontSize: 14,
+    color: '#e9edef',
+  },
+  button: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    alignSelf: 'flex-start',
+    backgroundColor: '#25d366',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 8,
+  },
+  buttonDisabled: {
+    opacity: 0.5,
+  },
+  buttonText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#0b141a',
+  },
+  avatar: {
+    width: 220,
+    height: 220,
+    alignSelf: 'flex-start',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#222e35',
+    backgroundColor: '#111b21',
+  },
+})
