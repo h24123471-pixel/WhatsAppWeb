@@ -1,10 +1,16 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
-import { discardPrivateCache } from '@/lib/query-client'
-import { normalizeBaseUrl, refusesInsecureCredentials, sameOriginBaseUrl } from '@/lib/url'
+import { getApiBaseUrl } from '../api/api'
+import { discardPrivateCache } from '../lib/query-client'
+import { normalizeBaseUrl, refusesInsecureCredentials } from '../lib/url'
 
 export type ConnectionStatus =
-  | 'booting' | 'unconfigured' | 'connected' | 'unauthorized' | 'unreachable' | 'insecure'
+  | 'booting'
+  | 'unconfigured'
+  | 'connected'
+  | 'unauthorized'
+  | 'unreachable'
+  | 'insecure'
 
 export type TestResult = 'ok' | 'unauthorized' | 'not-gowa' | 'unreachable' | 'insecure'
 
@@ -14,7 +20,7 @@ export interface ConnectionState {
   password: string | null
   /** Set when the operator accepts credential-bearing remote HTTP. */
   allowInsecureHttp: boolean
-  /** Immutable id for this browser session with a server. Not a secret. */
+  /** Immutable id for this session with a server. Not a secret. */
   connectionId: string | null
   status: ConnectionStatus
   connect: (
@@ -34,9 +40,7 @@ export function hasBasicCredentials(username?: string | null, password?: string 
 
 const memoryStore = new Map<string, string>()
 
-/** localStorage in the browser; a process-local map under Node tests. */
 function connectionStorage() {
-  if (typeof localStorage !== 'undefined') return localStorage
   return {
     getItem: (key: string) => memoryStore.get(key) ?? null,
     setItem: (key: string, value: string) => {
@@ -50,16 +54,16 @@ function connectionStorage() {
 
 function createSessionId(): string {
   if (typeof crypto !== 'undefined' && 'getRandomValues' in crypto) {
-    return crypto.getRandomValues(new Uint32Array(4)).join('-')
+    return (crypto as unknown as { getRandomValues: (arr: Uint32Array) => Uint32Array })
+      .getRandomValues(new Uint32Array(4))
+      .join('-')
   }
   return `conn-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
 }
 
-function resolveEnvBaseUrl(): string {
-  const envUrl = (import.meta.env.VITE_DEFAULT_SERVER_URL as string | undefined)?.trim()
-  if (envUrl) return normalizeBaseUrl(envUrl)
-  if (typeof window !== 'undefined') return sameOriginBaseUrl()
-  return ''
+function resolveDefaultBaseUrl(): string {
+  const apiUrl = getApiBaseUrl()
+  return apiUrl ? normalizeBaseUrl(apiUrl) : ''
 }
 
 export const useConnection = create<ConnectionState>()(
@@ -81,7 +85,7 @@ export const useConnection = create<ConnectionState>()(
         })
       }
 
-      const initialUrl = resolveEnvBaseUrl()
+      const initialUrl = resolveDefaultBaseUrl()
 
       return {
         baseUrl: initialUrl || null,
@@ -92,7 +96,7 @@ export const useConnection = create<ConnectionState>()(
         status: initialUrl ? 'connected' : 'unconfigured',
 
         connect: async (rawUrl, username, password, allowInsecureHttp = false) => {
-          const baseUrl = normalizeBaseUrl(rawUrl) || resolveEnvBaseUrl()
+          const baseUrl = normalizeBaseUrl(rawUrl) || resolveDefaultBaseUrl()
           const hasCredentials = hasBasicCredentials(username, password)
           if (refusesInsecureCredentials(baseUrl, hasCredentials, allowInsecureHttp)) {
             return 'insecure'
@@ -108,7 +112,7 @@ export const useConnection = create<ConnectionState>()(
 
         boot: async () => {
           const state = get()
-          const targetUrl = normalizeBaseUrl(state.baseUrl || '') || resolveEnvBaseUrl()
+          const targetUrl = normalizeBaseUrl(state.baseUrl || '') || resolveDefaultBaseUrl()
           if (!targetUrl) {
             set({ status: 'unconfigured', connectionId: null })
             return
@@ -128,7 +132,7 @@ export const useConnection = create<ConnectionState>()(
 
         disconnect: () => {
           discardPrivateCache()
-          const fallbackUrl = resolveEnvBaseUrl()
+          const fallbackUrl = resolveDefaultBaseUrl()
           set({
             baseUrl: fallbackUrl || null,
             username: null,
