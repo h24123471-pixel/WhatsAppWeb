@@ -1,5 +1,5 @@
-import type { AppInfo } from '@/api/types'
-import { http, results } from '@/lib/http'
+import type { AppInfo } from './types'
+import { http, results } from '../lib/http'
 
 export async function appInfo(): Promise<AppInfo> {
   return results(http.get('/app/info'))
