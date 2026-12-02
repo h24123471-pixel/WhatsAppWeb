@@ -1,48 +1,31 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import {
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native'
 import { TZDate } from '@date-fns/tz'
-import { CalendarIcon, ChevronsUpDownIcon, InfoIcon, XIcon } from 'lucide-react'
-import { Label } from '@/components/ui/label'
-import { Input } from '@/components/ui/input'
-import { Button } from '@/components/ui/button'
-import { Calendar } from '@/components/ui/calendar'
-import { Checkbox } from '@/components/ui/checkbox'
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from '@/components/ui/command'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import type { ScheduleFields } from '@/api/send'
+import type { ScheduleFields as ApiScheduleFields } from '../../api/send'
+import { useAppInfo } from '../../hooks/use-app-info'
 import {
   atTime,
   browserTimezone,
   nextMinute,
   parseIso,
   rezone,
-} from '@/features/send/use-schedule-draft'
-import { useAppInfo } from '@/hooks/use-app-info'
+} from './use-schedule-draft'
 
-export type ScheduleDraft = ScheduleFields
+export type ScheduleDraft = ApiScheduleFields
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const ALL_WEEKDAYS = WEEKDAYS.map((_, day) => day)
 
-/** How far ahead the year dropdown reaches; react-day-picker stops at the current year without it. */
-const SCHEDULE_YEARS_AHEAD = 5
-
-/** `HH:mm` of a zoned date, matching what the date button shows. */
+/** `HH:mm` of a zoned date, matching what the date row shows. */
 function toTimeInput(date: TZDate | undefined) {
   if (!date) return ''
   const hours = String(date.getHours()).padStart(2, '0')
@@ -50,12 +33,31 @@ function toTimeInput(date: TZDate | undefined) {
   return `${hours}:${minutes}`
 }
 
-function isSameDay(a: TZDate, b: TZDate) {
-  return (
-    a.getFullYear() === b.getFullYear() &&
-    a.getMonth() === b.getMonth() &&
-    a.getDate() === b.getDate()
-  )
+function toDateInput(date: TZDate | undefined) {
+  if (!date) return ''
+  const year = String(date.getFullYear()).padStart(4, '0')
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+function parseDateParts(raw: string): { year: number; month: number; day: number } | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw.trim())
+  if (!match) return null
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null
+  return { year, month: month - 1, day }
+}
+
+function parseTimeParts(raw: string): { hours: number; minutes: number } | null {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(raw.trim())
+  if (!match) return null
+  const hours = Number(match[1])
+  const minutes = Number(match[2])
+  if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return null
+  return { hours, minutes }
 }
 
 /** `end` unless it is no longer after `first`; the server rejects such an end, so drop it. */
@@ -69,8 +71,14 @@ function timezoneOptions(current: string) {
   return zones.includes(current) ? zones : [current, ...zones]
 }
 
+const RECURRENCE_OPTIONS: { value: NonNullable<ScheduleDraft['recurrence']>; label: string }[] = [
+  { value: 'once', label: 'Once' },
+  { value: 'daily', label: 'Daily' },
+  { value: 'weekly', label: 'Weekly' },
+  { value: 'monthly', label: 'Monthly' },
+]
+
 function DateTimeField({
-  id,
   label,
   value,
   onChange,
@@ -78,7 +86,6 @@ function DateTimeField({
   timeZone,
   required,
 }: {
-  id: string
   label: string
   value: string | undefined
   onChange: (iso: string | undefined) => void
@@ -88,131 +95,177 @@ function DateTimeField({
   timeZone: string
   required?: boolean
 }) {
-  const [open, setOpen] = useState(false)
   const parsed = parseIso(value)
   const selected = parsed && new TZDate(parsed, timeZone)
   const zonedMin = new TZDate(min, timeZone)
 
-  const pickDay = (day: Date) => {
-    const next = atTime(day, selected?.getHours() ?? 9, selected?.getMinutes() ?? 0, timeZone)
-    onChange((next <= min ? nextMinute(min) : next).toISOString())
-    setOpen(false)
-  }
+  const [dateText, setDateText] = useState(() => toDateInput(selected))
+  const [timeText, setTimeText] = useState(() => toTimeInput(selected))
 
-  const pickTime = (time: string) => {
-    const [hours, minutes] = time.split(':').map(Number)
-    if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return
-    onChange(atTime(selected ?? zonedMin, hours, minutes, timeZone).toISOString())
+  useEffect(() => {
+    setDateText(toDateInput(selected))
+    setTimeText(toTimeInput(selected))
+  }, [value, timeZone])
+
+  const formattedSummary = selected
+    ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone }).format(selected)
+    : 'Not set'
+
+  const applyDateAndTime = (nextDateText: string, nextTimeText: string) => {
+    const dateParts = parseDateParts(nextDateText)
+    if (!dateParts) return
+
+    const baseDay = new TZDate(
+      dateParts.year,
+      dateParts.month,
+      dateParts.day,
+      selected?.getHours() ?? 9,
+      selected?.getMinutes() ?? 0,
+      timeZone,
+    )
+
+    const timeParts = parseTimeParts(nextTimeText)
+    const hours = timeParts ? timeParts.hours : (selected?.getHours() ?? 9)
+    const minutes = timeParts ? timeParts.minutes : (selected?.getMinutes() ?? 0)
+
+    const candidate = atTime(baseDay, hours, minutes, timeZone)
+    const clamped = candidate <= min ? nextMinute(min) : candidate
+    onChange(clamped.toISOString())
+    setDateText(toDateInput(new TZDate(clamped, timeZone)))
+    setTimeText(toTimeInput(new TZDate(clamped, timeZone)))
   }
 
   return (
-    <div className="flex flex-col gap-2">
-      <Label htmlFor={id}>{label}</Label>
-      <div className="flex max-w-xs gap-2">
-        <Popover open={open} onOpenChange={setOpen}>
-          <PopoverTrigger asChild>
-            <Button
-              id={id}
-              type="button"
-              variant="outline"
-              data-empty={!selected}
-              className="data-[empty=true]:text-muted-foreground min-w-0 flex-1 justify-between font-normal"
-            >
-              <CalendarIcon data-icon="inline-start" />
-              <span className="flex-1 truncate text-left">
-                {selected
-                  ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone }).format(
-                      selected,
-                    )
-                  : 'Select date'}
-              </span>
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent className="w-auto overflow-hidden p-0" align="start">
-            <Calendar
-              mode="single"
-              selected={selected}
-              defaultMonth={selected ?? zonedMin}
-              captionLayout="dropdown"
-              timeZone={timeZone}
-              startMonth={zonedMin}
-              endMonth={new TZDate(zonedMin.getFullYear() + SCHEDULE_YEARS_AHEAD, 11, 31, timeZone)}
-              disabled={{ before: zonedMin }}
-              onSelect={(day) => day && pickDay(day)}
-            />
-          </PopoverContent>
-        </Popover>
-        <Input
-          type="time"
-          aria-label={`${label} time`}
-          value={toTimeInput(selected)}
-          onChange={(event) => pickTime(event.target.value)}
-          disabled={!selected}
-          required={required}
-          min={selected && isSameDay(selected, zonedMin) ? toTimeInput(zonedMin) : undefined}
-          className="w-24 shrink-0 appearance-none [&::-webkit-calendar-picker-indicator]:hidden"
+    <View style={styles.field}>
+      <View style={styles.labelRow}>
+        <Text style={styles.label}>{label}</Text>
+        <Text style={styles.hintInline}>{formattedSummary}</Text>
+      </View>
+
+      <View style={styles.dateTimeRow}>
+        <TextInput
+          style={[styles.input, styles.dateInput]}
+          placeholder="YYYY-MM-DD"
+          placeholderTextColor="#8696a0"
+          value={dateText}
+          onChangeText={setDateText}
+          onBlur={() => applyDateAndTime(dateText, timeText)}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="numbers-and-punctuation"
         />
-        {!required && selected && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            aria-label={`Clear ${label.toLowerCase()}`}
-            onClick={() => onChange(undefined)}
+
+        <TextInput
+          style={[styles.input, styles.timeInput]}
+          placeholder="HH:mm"
+          placeholderTextColor="#8696a0"
+          value={timeText}
+          onChangeText={setTimeText}
+          onBlur={() => applyDateAndTime(dateText, timeText)}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="numbers-and-punctuation"
+        />
+
+        {!required && selected ? (
+          <TouchableOpacity
+            style={styles.iconBtn}
+            onPress={() => {
+              onChange(undefined)
+              setDateText('')
+              setTimeText('')
+            }}
+            activeOpacity={0.8}
           >
-            <XIcon />
-          </Button>
-        )}
-      </div>
-    </div>
+            <Text style={styles.iconBtnText}>✕</Text>
+          </TouchableOpacity>
+        ) : null}
+      </View>
+    </View>
   )
 }
 
 function TimezoneField({ value, onChange }: { value: string; onChange: (zone: string) => void }) {
   const [open, setOpen] = useState(false)
+  const [search, setSearch] = useState('')
   const zones = useMemo(() => timezoneOptions(value), [value])
 
+  const filteredZones = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    if (!q) return zones
+    return zones.filter((zone) => zone.toLowerCase().includes(q))
+  }, [zones, search])
+
   return (
-    <div className="flex flex-col gap-2">
-      <Label htmlFor="schedule-timezone">Timezone</Label>
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <Button
-            id="schedule-timezone"
-            type="button"
-            role="combobox"
-            variant="outline"
-            className="justify-between font-normal"
-          >
-            <span className="truncate">{value}</span>
-            <ChevronsUpDownIcon data-icon="inline-end" className="opacity-50" />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent className="w-(--radix-popover-trigger-width) p-0" align="start">
-          <Command defaultValue={value}>
-            <CommandInput placeholder="Search timezone..." />
-            <CommandList>
-              <CommandEmpty>No timezone found.</CommandEmpty>
-              <CommandGroup>
-                {zones.map((zone) => (
-                  <CommandItem
-                    key={zone}
-                    value={zone}
-                    data-checked={zone === value}
-                    onSelect={() => {
-                      onChange(zone)
-                      setOpen(false)
-                    }}
-                  >
-                    {zone}
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            </CommandList>
-          </Command>
-        </PopoverContent>
-      </Popover>
-    </div>
+    <View style={styles.field}>
+      <Text style={styles.label}>Timezone</Text>
+
+      <TouchableOpacity
+        style={styles.selectTrigger}
+        onPress={() => {
+          setSearch('')
+          setOpen(true)
+        }}
+        activeOpacity={0.8}
+      >
+        <Text style={styles.selectText} numberOfLines={1} ellipsizeMode="tail">
+          {value}
+        </Text>
+        <Text style={styles.chevron}>▾</Text>
+      </TouchableOpacity>
+
+      <Modal
+        visible={open}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setOpen(false)}
+      >
+        <Pressable style={styles.backdrop} onPress={() => setOpen(false)}>
+          <Pressable style={styles.modalCard} onPress={() => {}}>
+            <Text style={styles.modalTitle}>Select timezone</Text>
+            <View style={styles.modalSearchWrap}>
+              <TextInput
+                style={styles.input}
+                placeholder="Search timezone..."
+                placeholderTextColor="#8696a0"
+                value={search}
+                onChangeText={setSearch}
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+            </View>
+            <ScrollView style={styles.zoneScroll} keyboardShouldPersistTaps="handled">
+              {filteredZones.length === 0 ? (
+                <Text style={styles.emptyZoneText}>No timezone found.</Text>
+              ) : (
+                filteredZones.map((zone) => {
+                  const active = zone === value
+                  return (
+                    <TouchableOpacity
+                      key={zone}
+                      style={[styles.optionRow, active && styles.optionRowActive]}
+                      onPress={() => {
+                        onChange(zone)
+                        setOpen(false)
+                      }}
+                      activeOpacity={0.75}
+                    >
+                      <Text
+                        style={[styles.optionText, active && styles.optionTextActive]}
+                        numberOfLines={1}
+                      >
+                        {zone}
+                      </Text>
+                      {active ? <Text style={styles.check}>✓</Text> : null}
+                    </TouchableOpacity>
+                  )
+                })
+              )}
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </View>
   )
 }
 
@@ -230,6 +283,23 @@ export function ScheduleFields({
   const recurrence = draft.recurrence || 'once'
   const now = new Date()
   const firstSend = parseIso(draft.scheduled_at)
+
+  const [recurrenceOpen, setRecurrenceOpen] = useState(false)
+  const [occurrencesInfoOpen, setOccurrencesInfoOpen] = useState(false)
+  const [dayOfMonthText, setDayOfMonthText] = useState(() =>
+    draft.day_of_month ? String(draft.day_of_month) : '',
+  )
+  const [occurrenceLimitText, setOccurrenceLimitText] = useState(() =>
+    draft.occurrence_limit ? String(draft.occurrence_limit) : '',
+  )
+
+  useEffect(() => {
+    setDayOfMonthText(draft.day_of_month ? String(draft.day_of_month) : '')
+  }, [draft.day_of_month])
+
+  useEffect(() => {
+    setOccurrenceLimitText(draft.occurrence_limit ? String(draft.occurrence_limit) : '')
+  }, [draft.occurrence_limit])
 
   // Servers without the scheduler never see the panel, so the draft never gains scheduled_at.
   if (!info?.scheduled_sends) return null
@@ -282,137 +352,467 @@ export function ScheduleFields({
    */
   const selectedWeekdays = recurrence === 'daily' ? ALL_WEEKDAYS : (draft.weekdays ?? [])
 
-  const changeWeekdays = (values: string[]) => {
-    const days = values.map(Number).sort((a, b) => a - b)
-    if (days.length === ALL_WEEKDAYS.length) patch({ recurrence: 'daily', weekdays: undefined })
-    else patch({ recurrence: 'weekly', weekdays: days })
+  const toggleWeekday = (day: number) => {
+    const exists = selectedWeekdays.includes(day)
+    const nextDays = exists
+      ? selectedWeekdays.filter((d) => d !== day)
+      : [...selectedWeekdays, day].sort((a, b) => a - b)
+
+    if (nextDays.length === ALL_WEEKDAYS.length) {
+      patch({ recurrence: 'daily', weekdays: undefined })
+    } else {
+      patch({ recurrence: 'weekly', weekdays: nextDays })
+    }
   }
 
+  const recurrenceLabel =
+    RECURRENCE_OPTIONS.find((item) => item.value === recurrence)?.label ?? recurrence
+
   return (
-    <div className="bg-muted/30 flex flex-col gap-3 rounded-lg border p-3">
-      <div className="flex items-center gap-2">
-        <Checkbox
-          id="schedule-enabled"
-          checked={enabled}
-          onCheckedChange={(checked) => enable(checked === true)}
-        />
-        <Label htmlFor="schedule-enabled" className="font-medium">
-          Send later or repeat
-        </Label>
-      </div>
-      {enabled && (
-        <>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <DateTimeField
-              id="schedule-at"
-              label="First send"
-              value={draft.scheduled_at}
-              onChange={(iso) => patch({ scheduled_at: iso, end_at: endAfter(draft.end_at, iso) })}
-              min={now}
-              timeZone={localTimezone}
-              required
-            />
-            <div className="flex flex-col gap-2">
-              <Label>Recurrence</Label>
-              <Select
-                value={recurrence}
-                onValueChange={(value) => changeRecurrence(value as ScheduleFields['recurrence'])}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="once">Once</SelectItem>
-                  <SelectItem value="daily">Daily</SelectItem>
-                  <SelectItem value="weekly">Weekly</SelectItem>
-                  <SelectItem value="monthly">Monthly</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-          {(recurrence === 'daily' || recurrence === 'weekly') && (
-            <div className="flex flex-col gap-2">
-              <Label>Weekdays</Label>
-              <ToggleGroup
-                type="multiple"
-                variant="outline"
-                size="sm"
-                value={selectedWeekdays.map(String)}
-                onValueChange={changeWeekdays}
-              >
-                {WEEKDAYS.map((label, day) => (
-                  <ToggleGroupItem key={label} value={String(day)}>
-                    {label}
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
-            </div>
-          )}
-          {recurrence === 'monthly' && (
-            <div className="flex flex-col gap-2 sm:max-w-xs">
-              <Label htmlFor="schedule-day">Day of month</Label>
-              <Input
-                id="schedule-day"
-                type="number"
-                min={1}
-                max={31}
-                value={draft.day_of_month ?? ''}
-                onChange={(event) =>
-                  patch({ day_of_month: Number(event.target.value) || undefined })
-                }
-                required
+    <View style={styles.panel}>
+      <TouchableOpacity
+        style={styles.toggleHeader}
+        onPress={() => enable(!enabled)}
+        activeOpacity={0.8}
+      >
+        <View style={[styles.checkboxBox, enabled && styles.checkboxBoxChecked]}>
+          {enabled ? <Text style={styles.checkboxTick}>✓</Text> : null}
+        </View>
+        <Text style={styles.toggleLabel}>Send later or repeat</Text>
+      </TouchableOpacity>
+
+      {enabled ? (
+        <View style={styles.bodyStack}>
+          <DateTimeField
+            label="First send"
+            value={draft.scheduled_at}
+            onChange={(iso) => patch({ scheduled_at: iso, end_at: endAfter(draft.end_at, iso) })}
+            min={now}
+            timeZone={localTimezone}
+            required
+          />
+
+          <View style={styles.field}>
+            <Text style={styles.label}>Recurrence</Text>
+            <TouchableOpacity
+              style={styles.selectTrigger}
+              onPress={() => setRecurrenceOpen(true)}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.selectText} numberOfLines={1} ellipsizeMode="tail">
+                {recurrenceLabel}
+              </Text>
+              <Text style={styles.chevron}>▾</Text>
+            </TouchableOpacity>
+          </View>
+
+          {recurrence === 'daily' || recurrence === 'weekly' ? (
+            <View style={styles.field}>
+              <Text style={styles.label}>Weekdays</Text>
+              <View style={styles.weekdaysRow}>
+                {WEEKDAYS.map((dayLabel, day) => {
+                  const active = selectedWeekdays.includes(day)
+                  return (
+                    <TouchableOpacity
+                      key={dayLabel}
+                      style={[styles.dayChip, active && styles.dayChipActive]}
+                      onPress={() => toggleWeekday(day)}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={[styles.dayChipText, active && styles.dayChipTextActive]}>
+                        {dayLabel}
+                      </Text>
+                    </TouchableOpacity>
+                  )
+                })}
+              </View>
+            </View>
+          ) : null}
+
+          {recurrence === 'monthly' ? (
+            <View style={styles.field}>
+              <Text style={styles.label}>Day of month</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="1 - 31"
+                placeholderTextColor="#8696a0"
+                value={dayOfMonthText}
+                onChangeText={(text) => {
+                  const clean = text.replace(/[^0-9]/g, '')
+                  setDayOfMonthText(clean)
+                  const parsedDay = Number(clean)
+                  patch({
+                    day_of_month:
+                      parsedDay >= 1 && parsedDay <= 31 ? parsedDay : undefined,
+                  })
+                }}
+                keyboardType="number-pad"
               />
-            </div>
-          )}
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {recurrence !== 'once' && (
-              <>
-                <DateTimeField
-                  id="schedule-end"
-                  label="End date (optional)"
-                  value={draft.end_at}
-                  onChange={(iso) => patch({ end_at: iso })}
-                  min={firstSend && firstSend > now ? firstSend : now}
-                  timeZone={localTimezone}
+            </View>
+          ) : null}
+
+          {recurrence !== 'once' ? (
+            <View style={styles.repeatSection}>
+              <DateTimeField
+                label="End date (optional)"
+                value={draft.end_at}
+                onChange={(iso) => patch({ end_at: iso })}
+                min={firstSend && firstSend > now ? firstSend : now}
+                timeZone={localTimezone}
+              />
+
+              <View style={styles.field}>
+                <View style={styles.labelWithAction}>
+                  <Text style={styles.label}>Occurrences (optional)</Text>
+                  <TouchableOpacity
+                    onPress={() => setOccurrencesInfoOpen(true)}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={styles.infoLink}>What are occurrences?</Text>
+                  </TouchableOpacity>
+                </View>
+
+                <TextInput
+                  style={styles.input}
+                  placeholder="Unlimited"
+                  placeholderTextColor="#8696a0"
+                  value={occurrenceLimitText}
+                  onChangeText={(text) => {
+                    const clean = text.replace(/[^0-9]/g, '')
+                    setOccurrenceLimitText(clean)
+                    const parsedCount = Number(clean)
+                    patch({
+                      occurrence_limit: parsedCount >= 1 ? parsedCount : undefined,
+                    })
+                  }}
+                  keyboardType="number-pad"
                 />
-                <div className="flex flex-col gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <Label htmlFor="schedule-count">Occurrences (optional)</Label>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <button
-                          type="button"
-                          aria-label="What are occurrences?"
-                          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 rounded-full outline-none focus-visible:ring-3"
-                        >
-                          <InfoIcon className="size-3.5" />
-                        </button>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        Stop the schedule after this many sends. Leave it empty to keep repeating
-                        until the end date, or until you pause it.
-                      </TooltipContent>
-                    </Tooltip>
-                  </div>
-                  <Input
-                    id="schedule-count"
-                    type="number"
-                    min={1}
-                    value={draft.occurrence_limit ?? ''}
-                    onChange={(event) =>
-                      patch({ occurrence_limit: Number(event.target.value) || undefined })
-                    }
-                  />
-                </div>
-              </>
-            )}
-            <TimezoneField value={localTimezone} onChange={changeTimezone} />
-          </div>
-          <p className="text-muted-foreground text-xs">
+              </View>
+            </View>
+          ) : null}
+
+          <TimezoneField value={localTimezone} onChange={changeTimezone} />
+
+          <Text style={styles.footerNote}>
             Times use {localTimezone}. Uploaded media is stored on the server for delayed delivery.
-          </p>
-        </>
-      )}
-    </div>
+          </Text>
+        </View>
+      ) : null}
+
+      <Modal
+        visible={recurrenceOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setRecurrenceOpen(false)}
+      >
+        <Pressable style={styles.backdrop} onPress={() => setRecurrenceOpen(false)}>
+          <Pressable style={styles.modalCard} onPress={() => {}}>
+            <Text style={styles.modalTitle}>Recurrence</Text>
+            {RECURRENCE_OPTIONS.map((item) => {
+              const active = item.value === recurrence
+              return (
+                <TouchableOpacity
+                  key={item.value}
+                  style={[styles.optionRow, active && styles.optionRowActive]}
+                  onPress={() => {
+                    changeRecurrence(item.value)
+                    setRecurrenceOpen(false)
+                  }}
+                  activeOpacity={0.75}
+                >
+                  <Text style={[styles.optionText, active && styles.optionTextActive]}>
+                    {item.label}
+                  </Text>
+                  {active ? <Text style={styles.check}>✓</Text> : null}
+                </TouchableOpacity>
+              )
+            })}
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      <Modal
+        visible={occurrencesInfoOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setOccurrencesInfoOpen(false)}
+      >
+        <Pressable style={styles.backdrop} onPress={() => setOccurrencesInfoOpen(false)}>
+          <Pressable style={styles.modalCard} onPress={() => {}}>
+            <Text style={styles.modalTitle}>What are occurrences?</Text>
+            <Text style={styles.modalBody}>
+              Stop the schedule after this many sends. Leave it empty to keep repeating until the
+              end date, or until you pause it.
+            </Text>
+            <TouchableOpacity
+              style={styles.closeModalBtn}
+              onPress={() => setOccurrencesInfoOpen(false)}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.closeModalBtnText}>Got it</Text>
+            </TouchableOpacity>
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </View>
   )
 }
+
+const styles = StyleSheet.create({
+  panel: {
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#222e35',
+    backgroundColor: '#111b21',
+    padding: 12,
+    gap: 12,
+  },
+  toggleHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  checkboxBox: {
+    width: 20,
+    height: 20,
+    borderRadius: 5,
+    borderWidth: 1.5,
+    borderColor: '#8696a0',
+    backgroundColor: '#0b141a',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkboxBoxChecked: {
+    borderColor: '#25d366',
+    backgroundColor: '#25d366',
+  },
+  checkboxTick: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0b141a',
+  },
+  toggleLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#e9edef',
+  },
+  bodyStack: {
+    flexDirection: 'column',
+    gap: 12,
+    paddingTop: 4,
+  },
+  repeatSection: {
+    flexDirection: 'column',
+    gap: 12,
+  },
+  field: {
+    flexDirection: 'column',
+    gap: 6,
+  },
+  labelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  labelWithAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  label: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: '#e9edef',
+  },
+  hintInline: {
+    fontSize: 12,
+    color: '#8696a0',
+  },
+  infoLink: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#25d366',
+    textDecorationLine: 'underline',
+  },
+  dateTimeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  input: {
+    borderWidth: 1,
+    borderColor: '#222e35',
+    backgroundColor: '#0b141a',
+    color: '#e9edef',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+  },
+  dateInput: {
+    flex: 1,
+    fontFamily: 'monospace',
+  },
+  timeInput: {
+    width: 88,
+    fontFamily: 'monospace',
+    textAlign: 'center',
+  },
+  iconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#2a3942',
+    backgroundColor: '#202c33',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconBtnText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#e9edef',
+  },
+  selectTrigger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#2a3942',
+    backgroundColor: '#202c33',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 8,
+  },
+  selectText: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '500',
+    color: '#e9edef',
+  },
+  chevron: {
+    fontSize: 12,
+    color: '#8696a0',
+  },
+  weekdaysRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  dayChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#2a3942',
+    backgroundColor: '#202c33',
+  },
+  dayChipActive: {
+    borderColor: '#25d366',
+    backgroundColor: 'rgba(37, 211, 102, 0.16)',
+  },
+  dayChipText: {
+    fontSize: 12.5,
+    fontWeight: '500',
+    color: '#e9edef',
+  },
+  dayChipTextActive: {
+    color: '#25d366',
+    fontWeight: '600',
+  },
+  footerNote: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: '#8696a0',
+  },
+  backdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(11, 20, 26, 0.8)',
+    justifyContent: 'center',
+    padding: 16,
+  },
+  modalCard: {
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: 360,
+    maxHeight: '80%',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#222e35',
+    backgroundColor: '#111b21',
+    paddingVertical: 10,
+  },
+  modalTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#e9edef',
+    paddingHorizontal: 14,
+    paddingBottom: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#222e35',
+  },
+  modalSearchWrap: {
+    paddingHorizontal: 14,
+    paddingTop: 10,
+    paddingBottom: 6,
+  },
+  zoneScroll: {
+    maxHeight: 300,
+  },
+  emptyZoneText: {
+    fontSize: 13,
+    color: '#8696a0',
+    padding: 14,
+    textAlign: 'center',
+  },
+  optionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    gap: 8,
+  },
+  optionRowActive: {
+    backgroundColor: 'rgba(37, 211, 102, 0.1)',
+  },
+  optionText: {
+    flex: 1,
+    fontSize: 14,
+    color: '#e9edef',
+  },
+  optionTextActive: {
+    color: '#25d366',
+    fontWeight: '600',
+  },
+  check: {
+    fontSize: 14,
+    color: '#25d366',
+    fontWeight: '700',
+  },
+  modalBody: {
+    fontSize: 13.5,
+    lineHeight: 20,
+    color: '#e9edef',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  closeModalBtn: {
+    alignSelf: 'flex-end',
+    marginRight: 14,
+    marginTop: 4,
+    borderRadius: 8,
+    backgroundColor: '#25d366',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  closeModalBtnText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#0b141a',
+  },
+})
