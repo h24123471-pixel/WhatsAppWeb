@@ -5,8 +5,8 @@ import {
   chatMessagesQueryKey,
   messageMediaQueryKey,
   selectedChatForDevice,
-} from '@/features/chat/device-scope'
-import type { ChatInfo } from '@/api/chat'
+} from './device-scope'
+import type { ChatInfo } from '../../api/chat'
 
 async function fetchForTwoDevices(
   firstKey: readonly unknown[],
