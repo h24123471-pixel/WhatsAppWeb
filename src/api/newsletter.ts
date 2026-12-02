@@ -1,4 +1,4 @@
-import { http, results } from '@/lib/http'
+import { http, results } from '../lib/http'
 
 export interface NewsletterText {
   text: string
