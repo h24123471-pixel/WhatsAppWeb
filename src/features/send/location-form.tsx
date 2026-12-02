@@ -1,18 +1,28 @@
-import { useState, type FormEvent } from 'react'
-import { locationRequest, sendLocation } from '@/api/send'
-import { FormActions } from '@/components/shared/curl-dialog'
-import { ResultPanel } from '@/components/shared/result-panel'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { useActionMutation } from '@/hooks/use-action-mutation'
-import { useRecipientJid } from '@/stores/recipient'
-import { ScheduleFields } from '@/features/send/schedule-fields'
-import { useScheduleDraft } from '@/features/send/use-schedule-draft'
+import { useState } from 'react'
+import {
+  ActivityIndicator,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native'
+import { locationRequest, sendLocation } from '../../api/send'
+import { useActionMutation } from '../../hooks/use-action-mutation'
+import { useRecipientJid } from '../../stores/recipient'
+import { ScheduleFields } from './schedule-fields'
+import { useScheduleDraft } from './use-schedule-draft'
 
-export function SendLocationForm() {
+export function SendLocationForm({
+  onInspectRequest,
+}: {
+  onInspectRequest?: (request: ReturnType<typeof locationRequest>) => void
+}) {
   const jid = useRecipientJid()
   const [latitude, setLatitude] = useState('')
   const [longitude, setLongitude] = useState('')
+  const [validationError, setValidationError] = useState<string | null>(null)
   const { draft, patch, reset: resetSchedule } = useScheduleDraft()
 
   const mutation = useActionMutation(sendLocation, {
@@ -20,6 +30,7 @@ export function SendLocationForm() {
     onSuccess: () => {
       setLatitude('')
       setLongitude('')
+      setValidationError(null)
       resetSchedule()
     },
   })
@@ -31,41 +42,169 @@ export function SendLocationForm() {
     ...draft,
   }
 
-  const onSubmit = (event: FormEvent) => {
-    event.preventDefault()
+  const request = locationRequest(payload)
+  const isDisabled = !jid
+
+  const onSubmit = () => {
+    if (mutation.isPending || isDisabled) return
+    if (!latitude.trim() || !longitude.trim()) {
+      setValidationError('Enter both latitude and longitude.')
+      return
+    }
+    setValidationError(null)
     mutation.mutate(payload)
   }
 
   return (
-    <form className="flex flex-col gap-4" onSubmit={onSubmit}>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="location-latitude">Latitude</Label>
-        <Input
-          id="location-latitude"
+    <View style={styles.container}>
+      <View style={styles.field}>
+        <Text style={styles.label}>Latitude</Text>
+        <TextInput
+          style={styles.input}
           placeholder="-6.200000"
+          placeholderTextColor="#8696a0"
           value={latitude}
-          onChange={(event) => setLatitude(event.target.value)}
-          required
+          onChangeText={(text) => {
+            setLatitude(text)
+            if (validationError) setValidationError(null)
+          }}
+          keyboardType="numeric"
+          autoCapitalize="none"
+          autoCorrect={false}
         />
-      </div>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="location-longitude">Longitude</Label>
-        <Input
-          id="location-longitude"
+      </View>
+
+      <View style={styles.field}>
+        <Text style={styles.label}>Longitude</Text>
+        <TextInput
+          style={styles.input}
           placeholder="106.816666"
+          placeholderTextColor="#8696a0"
           value={longitude}
-          onChange={(event) => setLongitude(event.target.value)}
-          required
+          onChangeText={(text) => {
+            setLongitude(text)
+            if (validationError) setValidationError(null)
+          }}
+          keyboardType="numeric"
+          autoCapitalize="none"
+          autoCorrect={false}
         />
-      </div>
+      </View>
+
+      {validationError ? <Text style={styles.errorText}>{validationError}</Text> : null}
+
       <ScheduleFields draft={draft} patch={patch} />
-      <FormActions
-        submitLabel="Send location"
-        pending={mutation.isPending}
-        disabled={!jid}
-        request={locationRequest(payload)}
-      />
-      <ResultPanel result={mutation.data} />
-    </form>
+
+      <View style={styles.actionsRow}>
+        <TouchableOpacity
+          style={[styles.submitBtn, (mutation.isPending || isDisabled) && styles.btnDisabled]}
+          disabled={mutation.isPending || isDisabled}
+          onPress={onSubmit}
+          activeOpacity={0.8}
+        >
+          {mutation.isPending ? <ActivityIndicator size="small" color="#0b141a" /> : null}
+          <Text style={styles.submitBtnText}>Send location</Text>
+        </TouchableOpacity>
+
+        {onInspectRequest ? (
+          <TouchableOpacity
+            style={[styles.inspectBtn, isDisabled && styles.btnDisabled]}
+            disabled={isDisabled}
+            onPress={() => onInspectRequest(request)}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.inspectBtnText}>Request</Text>
+          </TouchableOpacity>
+        ) : null}
+      </View>
+
+      {mutation.data ? (
+        <ScrollView horizontal style={styles.resultBox}>
+          <Text style={styles.resultText} selectable>
+            {JSON.stringify(mutation.data, null, 2)}
+          </Text>
+        </ScrollView>
+      ) : null}
+    </View>
   )
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flexDirection: 'column',
+    gap: 14,
+  },
+  field: {
+    flexDirection: 'column',
+    gap: 6,
+  },
+  label: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: '#e9edef',
+  },
+  input: {
+    borderWidth: 1,
+    borderColor: '#222e35',
+    backgroundColor: '#111b21',
+    color: '#e9edef',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+  },
+  errorText: {
+    fontSize: 12.5,
+    color: '#f15c6d',
+  },
+  actionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  submitBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#25d366',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 8,
+  },
+  submitBtnText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#0b141a',
+  },
+  inspectBtn: {
+    backgroundColor: '#202c33',
+    borderWidth: 1,
+    borderColor: '#2a3942',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 8,
+  },
+  inspectBtnText: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: '#e9edef',
+  },
+  resultBox: {
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#222e35',
+    backgroundColor: '#111b21',
+    padding: 12,
+    maxHeight: 220,
+  },
+  resultText: {
+    fontSize: 12,
+    fontFamily: 'monospace',
+    color: '#e9edef',
+  },
+  btnDisabled: {
+    opacity: 0.45,
+  },
+})
