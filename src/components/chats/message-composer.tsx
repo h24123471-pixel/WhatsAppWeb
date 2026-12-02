@@ -1,4 +1,4 @@
-import { useRef, useState, type RefObject } from 'react'
+import { useRef, useState, type ComponentRef, type RefObject } from 'react'
 import {
   ActivityIndicator,
   StyleSheet,
@@ -18,6 +18,7 @@ const COMPOSER_MAX_HEIGHT_PX = 256
 
 type ScheduleDraftValue = ReturnType<typeof useScheduleDraft>['draft']
 type SchedulePatchFn = ReturnType<typeof useScheduleDraft>['patch']
+type TextInputHandle = ComponentRef<typeof TextInput>
 
 interface MessageComposerProps {
   draft: string
@@ -26,7 +27,7 @@ interface MessageComposerProps {
   isSending: boolean
   scheduleDraft: ScheduleDraftValue
   onPatchSchedule: SchedulePatchFn
-  inputRef?: RefObject<TextInput | null>
+  inputRef?: RefObject<TextInputHandle | null>
   onOpenEmoji?: () => void
   onAttachFile?: () => void
   onOpenCamera?: () => void
@@ -48,7 +49,7 @@ export function MessageComposer({
   onStartVoiceRecord,
   onSelectTrayAction,
 }: MessageComposerProps) {
-  const localRef = useRef<TextInput>(null)
+  const localRef = useRef<TextInputHandle>(null)
   const textInputRef = inputRef ?? localRef
   const [showSchedule, setShowSchedule] = useState(false)
   const [showTray, setShowTray] = useState(false)
