@@ -1,24 +1,24 @@
-import { useState, type FormEvent } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Loader2, Plus } from 'lucide-react'
-import { toast } from 'sonner'
-import { addDevice } from '@/api/devices'
-import { Button } from '@/components/ui/button'
+import { useState } from 'react'
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { toApiError } from '@/lib/api-error'
-import { useDeviceStore } from '@/stores/device'
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { addDevice } from '../../api/devices'
+import { toApiError } from '../../lib/api-error'
+import { useDeviceStore } from '../../stores/device'
 
-export function CreateDeviceDialog() {
+export function CreateDeviceDialog({
+  onFeedback,
+}: {
+  onFeedback?: (message: string, variant: 'success' | 'error') => void
+}) {
   const queryClient = useQueryClient()
   const selectDevice = useDeviceStore((state) => state.selectDevice)
   const [open, setOpen] = useState(false)
@@ -29,7 +29,7 @@ export function CreateDeviceDialog() {
   const mutation = useMutation({
     mutationFn: addDevice,
     onSuccess: (device) => {
-      toast.success(`Device ${device.id} added`)
+      onFeedback?.(`Device ${device.id} added`, 'success')
       void queryClient.invalidateQueries({ queryKey: ['devices'] })
       selectDevice(device.id)
       setOpen(false)
@@ -37,11 +37,11 @@ export function CreateDeviceDialog() {
       setWebhookUrl('')
       setWebhookSecret('')
     },
-    onError: (error) => toast.error(toApiError(error).message),
+    onError: (error) => onFeedback?.(toApiError(error).message, 'error'),
   })
 
-  const onSubmit = (event: FormEvent) => {
-    event.preventDefault()
+  const onSubmit = () => {
+    if (mutation.isPending) return
     mutation.mutate({
       device_id: deviceId.trim() || undefined,
       webhook_url: webhookUrl.trim() || undefined,
@@ -50,55 +50,211 @@ export function CreateDeviceDialog() {
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button>
-          <Plus className="size-4" />
-          Add device
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Add device</DialogTitle>
-          <DialogDescription>
-            Registers a device slot. Pair it with a phone afterwards via QR or pairing code.
-          </DialogDescription>
-        </DialogHeader>
-        <form className="flex flex-col gap-4" onSubmit={onSubmit}>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="device-id">Device ID (optional)</Label>
-            <Input
-              id="device-id"
-              placeholder="auto-generated when empty"
-              value={deviceId}
-              onChange={(event) => setDeviceId(event.target.value)}
-            />
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="webhook-url">Webhook URL (optional)</Label>
-            <Input
-              id="webhook-url"
-              placeholder="https://example.com/webhook"
-              value={webhookUrl}
-              onChange={(event) => setWebhookUrl(event.target.value)}
-            />
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="webhook-secret">Webhook secret (optional)</Label>
-            <Input
-              id="webhook-secret"
-              value={webhookSecret}
-              onChange={(event) => setWebhookSecret(event.target.value)}
-            />
-          </div>
-          <DialogFooter>
-            <Button type="submit" disabled={mutation.isPending}>
-              {mutation.isPending && <Loader2 className="size-4 animate-spin" />}
-              Add device
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <View>
+      <TouchableOpacity
+        style={styles.triggerBtn}
+        onPress={() => setOpen(true)}
+        activeOpacity={0.8}
+      >
+        <Text style={styles.triggerPlus}>+</Text>
+        <Text style={styles.triggerText}>Add device</Text>
+      </TouchableOpacity>
+
+      <Modal
+        visible={open}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setOpen(false)}
+      >
+        <Pressable style={styles.backdrop} onPress={() => setOpen(false)}>
+          <Pressable style={styles.dialogCard} onPress={() => {}}>
+            <View style={styles.header}>
+              <Text style={styles.title}>Add device</Text>
+              <Text style={styles.description}>
+                Registers a device slot. Pair it with a phone afterwards via QR or pairing code.
+              </Text>
+            </View>
+
+            <View style={styles.formStack}>
+              <View style={styles.field}>
+                <Text style={styles.label}>Device ID (optional)</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="auto-generated when empty"
+                  placeholderTextColor="#8696a0"
+                  value={deviceId}
+                  onChangeText={setDeviceId}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+              </View>
+
+              <View style={styles.field}>
+                <Text style={styles.label}>Webhook URL (optional)</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="https://example.com/webhook"
+                  placeholderTextColor="#8696a0"
+                  value={webhookUrl}
+                  onChangeText={setWebhookUrl}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  keyboardType="url"
+                />
+              </View>
+
+              <View style={styles.field}>
+                <Text style={styles.label}>Webhook secret (optional)</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="Optional signing secret"
+                  placeholderTextColor="#8696a0"
+                  value={webhookSecret}
+                  onChangeText={setWebhookSecret}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  secureTextEntry
+                />
+              </View>
+
+              <View style={styles.footer}>
+                <TouchableOpacity
+                  style={styles.cancelBtn}
+                  disabled={mutation.isPending}
+                  onPress={() => setOpen(false)}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.cancelBtnText}>Cancel</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.submitBtn, mutation.isPending && styles.btnDisabled]}
+                  disabled={mutation.isPending}
+                  onPress={onSubmit}
+                  activeOpacity={0.8}
+                >
+                  {mutation.isPending ? (
+                    <ActivityIndicator size="small" color="#0b141a" />
+                  ) : null}
+                  <Text style={styles.submitBtnText}>Add device</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </View>
   )
 }
+
+const styles = StyleSheet.create({
+  triggerBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+    borderRadius: 8,
+    backgroundColor: '#25d366',
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+  triggerPlus: {
+    fontSize: 16,
+    fontWeight: '700',
+    lineHeight: 18,
+    color: '#0b141a',
+  },
+  triggerText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#0b141a',
+  },
+  backdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(11, 20, 26, 0.8)',
+    justifyContent: 'center',
+    padding: 16,
+  },
+  dialogCard: {
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#222e35',
+    backgroundColor: '#111b21',
+    padding: 16,
+    gap: 14,
+  },
+  header: {
+    gap: 4,
+  },
+  title: {
+    fontSize: 17,
+    fontWeight: '600',
+    color: '#e9edef',
+  },
+  description: {
+    fontSize: 13,
+    color: '#8696a0',
+    lineHeight: 18,
+  },
+  formStack: {
+    flexDirection: 'column',
+    gap: 14,
+  },
+  field: {
+    flexDirection: 'column',
+    gap: 6,
+  },
+  label: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: '#e9edef',
+  },
+  input: {
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#222e35',
+    backgroundColor: '#0b141a',
+    color: '#e9edef',
+    fontSize: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  footer: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 10,
+    paddingTop: 4,
+  },
+  cancelBtn: {
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#2a3942',
+    backgroundColor: '#202c33',
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+  cancelBtnText: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: '#e9edef',
+  },
+  submitBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderRadius: 8,
+    backgroundColor: '#25d366',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  submitBtnText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#0b141a',
+  },
+  btnDisabled: {
+    opacity: 0.45,
+  },
+})
