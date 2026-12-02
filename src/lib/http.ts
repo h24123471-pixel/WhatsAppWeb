@@ -11,7 +11,7 @@ export const http = axios.create({ timeout: 45_000 })
 type GuardedConfig = InternalAxiosRequestConfig & { gowaConnectionId?: string | null }
 
 http.interceptors.request.use(
-  (config: any) => {
+  (config: InternalAxiosRequestConfig): GuardedConfig => {
     const { baseUrl, username, password, allowInsecureHttp, connectionId } =
       useConnection.getState()
     const effectiveBaseUrl = (baseUrl || getApiBaseUrl()).replace(/\/+$/, '')
@@ -59,11 +59,14 @@ http.interceptors.response.use(
   },
   async (error: unknown) => {
     if (error instanceof TransportGuardError) return Promise.reject(error)
-    if (axios.isAxiosError(error) && typeof error.response?.data === 'string') {
-      try {
-        error.response.data = JSON.parse(error.response.data)
-      } catch {
-        // Si JSON (mfano plain text ya Basic Auth); status bado inatumika.
+    if (axios.isAxiosError(error)) {
+      const axiosErr = error as AxiosError<unknown>
+      if (axiosErr.response && typeof axiosErr.response.data === 'string') {
+        try {
+          axiosErr.response.data = JSON.parse(axiosErr.response.data) as unknown
+        } catch {
+          // Si JSON (mfano plain text ya Basic Auth); status bado inatumika.
+        }
       }
     }
     const apiError = toApiError(error)
