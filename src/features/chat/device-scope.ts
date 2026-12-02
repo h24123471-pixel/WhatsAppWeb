@@ -1,4 +1,4 @@
-import type { ChatInfo } from '@/api/chat'
+import type { ChatInfo } from '../../api/chat'
 
 export interface ChatListFilters {
   search: string
