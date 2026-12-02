@@ -1,19 +1,17 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { keepPreviousData, useQueryClient } from '@tanstack/react-query'
 import {
-  ArrowLeft,
-  CalendarClock,
-  ChevronLeft,
-  ChevronRight,
-  Clock,
-  Pause,
-  Play,
-  RefreshCw,
-  Repeat,
-  Search,
-  XCircle,
-} from 'lucide-react'
+  ActivityIndicator,
+  Alert,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native'
+import { keepPreviousData, useQueryClient } from '@tanstack/react-query'
 import {
   listSchedules,
   pauseSchedule,
@@ -21,33 +19,24 @@ import {
   cancelSchedule,
   type ScheduledSend,
   type ScheduleStatus,
-} from '@/api/schedule'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
-import { Skeleton } from '@/components/ui/skeleton'
-import { DeviceGuard, useSelectedDevice } from '@/hooks/use-device-guard'
-import { useActionMutation } from '@/hooks/use-action-mutation'
-import { toApiError } from '@/lib/api-error'
-import { formatDate } from '@/lib/format'
-import { usePrivateQuery } from '@/lib/private-query'
-import { cn } from '@/lib/utils'
+} from '../api/schedule'
+import { DeviceGuard, useSelectedDevice } from '../hooks/use-device-guard'
+import { useActionMutation } from '../hooks/use-action-mutation'
+import { toApiError } from '../lib/api-error'
+import { formatDate } from '../lib/format'
+import { usePrivateQuery } from '../lib/private-query'
 
 const PAGE_SIZE = 25
 
 // ============================================================================
 // UKUBWA WA MAANDISHI (FONT SIZE SCALE) — Badilisha namba hizi unavyotaka
 // ============================================================================
-const PAGE_TITLE_TEXT = 'text-[27px]' // Ukubwa wa kichwa kikuu (Scheduled)
-const PAGE_SUBTITLE_TEXT = 'text-[18px]' // Ukubwa wa maelezo chini ya kichwa
-const ITEM_TITLE_TEXT = 'text-[21px]' // Ukubwa wa namba ya mpokeaji / aina ya ujumbe
-const ITEM_DESC_TEXT = 'text-[18px]' // Ukubwa wa muhtasari wa ujumbe
-const DETAIL_LABEL_TEXT = 'text-[18px]' // Ukubwa wa tarehe, marudio, na filters
-const DETAIL_VALUE_TEXT = 'text-[18px]' // Ukubwa wa inputs na status badges
+const PAGE_TITLE_TEXT = 24
+const PAGE_SUBTITLE_TEXT = 14
+const ITEM_TITLE_TEXT = 17
+const ITEM_DESC_TEXT = 14.5
+const DETAIL_LABEL_TEXT = 13.5
+const DETAIL_VALUE_TEXT = 14
 
 const STATUS_FILTERS: { value: ScheduleStatus | 'all'; label: string }[] = [
   { value: 'all', label: 'All' },
@@ -60,6 +49,7 @@ const STATUS_FILTERS: { value: ScheduleStatus | 'all'; label: string }[] = [
 ]
 
 const MESSAGE_TYPES: { value: string; label: string }[] = [
+  { value: 'all', label: 'All types' },
   { value: 'text', label: 'Text' },
   { value: 'image', label: 'Image' },
   { value: 'video', label: 'Video' },
@@ -75,19 +65,39 @@ const MESSAGE_TYPES: { value: string; label: string }[] = [
 
 type ScheduleAction = 'pause' | 'resume' | 'cancel'
 
-function getStatusBadgeStyle(status: ScheduledSend['status']) {
+function getStatusColors(status: ScheduledSend['status']) {
   switch (status) {
     case 'active':
     case 'running':
-      return 'bg-[#25d366]/15 text-[#25d366] border-[#25d366]/30'
+      return {
+        bg: 'rgba(37, 211, 102, 0.16)',
+        border: 'rgba(37, 211, 102, 0.35)',
+        text: '#25d366',
+      }
     case 'completed':
-      return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+      return {
+        bg: 'rgba(16, 185, 129, 0.16)',
+        border: 'rgba(16, 185, 129, 0.35)',
+        text: '#6ee7b7',
+      }
     case 'paused':
-      return 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+      return {
+        bg: 'rgba(245, 158, 11, 0.16)',
+        border: 'rgba(245, 158, 11, 0.35)',
+        text: '#fcd34d',
+      }
     case 'failed':
-      return 'bg-red-500/15 text-red-400 border-red-500/30'
+      return {
+        bg: 'rgba(241, 92, 109, 0.16)',
+        border: 'rgba(241, 92, 109, 0.35)',
+        text: '#f15c6d',
+      }
     default:
-      return 'bg-white/10 text-[#9aa0a6] border-white/10'
+      return {
+        bg: '#202c33',
+        border: '#2a3942',
+        text: '#8696a0',
+      }
   }
 }
 
@@ -101,125 +111,125 @@ function ScheduleItemRow({
   run: (action: ScheduleAction, id: string) => void
 }) {
   const canCancel = item.status === 'active' || item.status === 'paused' || item.status === 'failed'
+  const badgeColors = getStatusColors(item.status)
 
   return (
-    <div className="flex flex-col gap-2.5 border-b border-white/10 px-4 py-4 transition-colors hover:bg-white/[0.03] sm:px-5">
+    <View style={styles.itemCard}>
       {/* Top line: Recipient & Status */}
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <div className={cn('truncate font-medium text-white', ITEM_TITLE_TEXT)} title={item.phone}>
+      <View style={styles.itemTopRow}>
+        <View style={styles.itemTitleCol}>
+          <Text style={styles.itemTitle} numberOfLines={1}>
             {item.phone}
-          </div>
-          <div className={cn('mt-0.5 capitalize text-[#25d366]', DETAIL_LABEL_TEXT)}>
+          </Text>
+          <Text style={styles.itemTypeText} numberOfLines={1}>
             {item.message_type}
-          </div>
-        </div>
+          </Text>
+        </View>
 
-        <span
-          className={cn(
-            'shrink-0 rounded-full border px-3 py-0.5 font-medium capitalize',
-            DETAIL_VALUE_TEXT,
-            getStatusBadgeStyle(item.status),
-          )}
+        <View
+          style={[
+            styles.statusBadge,
+            { backgroundColor: badgeColors.bg, borderColor: badgeColors.border },
+          ]}
         >
-          {item.status}
-        </span>
-      </div>
+          <Text style={[styles.statusBadgeText, { color: badgeColors.text }]}>
+            {item.status}
+          </Text>
+        </View>
+      </View>
 
       {/* Message summary */}
-      <p className={cn('line-clamp-2 text-[#e4e6eb]', ITEM_DESC_TEXT)}>
+      <Text style={styles.itemSummary} numberOfLines={2}>
         {item.summary || 'Scheduled message'}
-      </p>
+      </Text>
 
-      {item.last_error && (
-        <p className={cn('text-red-400', DETAIL_LABEL_TEXT)} title={item.last_error}>
+      {item.last_error ? (
+        <Text style={styles.errorLine} numberOfLines={2}>
           {item.last_error}
-        </p>
-      )}
+        </Text>
+      ) : null}
 
       {/* Meta details: Next run, Recurrence, Sent count */}
-      <div className={cn('flex flex-wrap items-center gap-x-4 gap-y-1 text-[#9aa0a6]', DETAIL_LABEL_TEXT)}>
-        <span className="inline-flex items-center gap-1.5">
-          <Clock className="size-4 shrink-0 text-[#25d366]" />
-          <span>{item.next_run_at ? formatDate(item.next_run_at) : 'No next run'}</span>
-        </span>
+      <View style={styles.metaRow}>
+        <View style={styles.metaChip}>
+          <Text style={styles.metaAccent}>🕒</Text>
+          <Text style={styles.metaText}>
+            {item.next_run_at ? formatDate(item.next_run_at) : 'No next run'}
+          </Text>
+        </View>
 
-        <span className="inline-flex items-center gap-1.5">
-          <Repeat className="size-4 shrink-0" />
-          <span className="capitalize">
+        <View style={styles.metaChip}>
+          <Text style={styles.metaMuted}>↻</Text>
+          <Text style={styles.metaText}>
             {item.recurrence}
             {item.timezone ? ` (${item.timezone})` : ''}
-          </span>
-        </span>
+          </Text>
+        </View>
 
-        <span>
+        <Text style={styles.metaText}>
           Sent: {item.occurrence_count}
           {item.occurrence_limit ? `/${item.occurrence_limit}` : ''}
-        </span>
+        </Text>
 
-        {item.attempts > 0 && <span className="text-amber-300">{item.attempts} attempts</span>}
-      </div>
+        {item.attempts > 0 ? (
+          <Text style={styles.attemptsText}>{item.attempts} attempts</Text>
+        ) : null}
+      </View>
 
       {/* Actions */}
-      {(item.status === 'paused' || item.status === 'active' || canCancel) && (
-        <div className="mt-1 flex flex-wrap items-center gap-2 pt-1">
-          {item.status === 'paused' && (
-            <button
-              type="button"
+      {item.status === 'paused' || item.status === 'active' || canCancel ? (
+        <View style={styles.actionRow}>
+          {item.status === 'paused' ? (
+            <TouchableOpacity
+              style={[styles.resumeBtn, busy && styles.disabledBtn]}
               disabled={busy}
-              onClick={() => run('resume', item.id)}
-              className={cn(
-                'inline-flex items-center gap-1.5 rounded-full bg-[#25d366] px-4 py-1.5 font-medium text-[#0b141a] transition hover:bg-[#2ee573] disabled:opacity-50',
-                DETAIL_LABEL_TEXT,
-              )}
+              onPress={() => run('resume', item.id)}
+              activeOpacity={0.8}
             >
-              <Play className="size-4" />
-              <span>Resume</span>
-            </button>
-          )}
+              <Text style={styles.resumeBtnText}>▶  Resume</Text>
+            </TouchableOpacity>
+          ) : null}
 
-          {item.status === 'active' && (
-            <button
-              type="button"
+          {item.status === 'active' ? (
+            <TouchableOpacity
+              style={[styles.pauseBtn, busy && styles.disabledBtn]}
               disabled={busy}
-              onClick={() => run('pause', item.id)}
-              className={cn(
-                'inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-4 py-1.5 font-medium text-white transition hover:bg-white/10 disabled:opacity-50',
-                DETAIL_LABEL_TEXT,
-              )}
+              onPress={() => run('pause', item.id)}
+              activeOpacity={0.75}
             >
-              <Pause className="size-4 text-amber-300" />
-              <span>Pause</span>
-            </button>
-          )}
+              <Text style={styles.pauseBtnText}>⏸  Pause</Text>
+            </TouchableOpacity>
+          ) : null}
 
-          {canCancel && (
-            <button
-              type="button"
+          {canCancel ? (
+            <TouchableOpacity
+              style={[styles.cancelBtn, busy && styles.disabledBtn]}
               disabled={busy}
-              onClick={() => run('cancel', item.id)}
-              className={cn(
-                'inline-flex items-center gap-1.5 rounded-full border border-red-500/30 bg-red-500/10 px-4 py-1.5 font-medium text-red-400 transition hover:bg-red-500/20 disabled:opacity-50',
-                DETAIL_LABEL_TEXT,
-              )}
+              onPress={() => run('cancel', item.id)}
+              activeOpacity={0.75}
             >
-              <XCircle className="size-4" />
-              <span>Cancel</span>
-            </button>
-          )}
-        </div>
-      )}
-    </div>
+              <Text style={styles.cancelBtnText}>✕  Cancel</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+      ) : null}
+    </View>
   )
 }
 
-function ScheduleListView({ device }: { device: string }) {
-  const navigate = useNavigate()
+function ScheduleListView({
+  device,
+  onBack,
+}: {
+  device: string
+  onBack?: () => void
+}) {
   const queryClient = useQueryClient()
   const [status, setStatus] = useState<ScheduleStatus | 'all'>('all')
   const [search, setSearch] = useState('')
   const [messageType, setMessageType] = useState('all')
   const [offset, setOffset] = useState(0)
+  const [typeModalOpen, setTypeModalOpen] = useState(false)
 
   const query = usePrivateQuery({
     queryKey: ['schedules', device, status, search, messageType, offset],
@@ -252,209 +262,642 @@ function ScheduleListView({ device }: { device: string }) {
 
   const run = (action: ScheduleAction, id: string) => {
     const options = { onSettled: refresh }
-    if (action === 'pause') pause.mutate(id, options)
-    else if (action === 'resume') resume.mutate(id, options)
-    else if (window.confirm('Cancel this schedule?')) cancel.mutate(id, options)
+    if (action === 'pause') {
+      pause.mutate(id, options)
+    } else if (action === 'resume') {
+      resume.mutate(id, options)
+    } else {
+      Alert.alert('Cancel schedule', 'Cancel this schedule?', [
+        { text: 'Keep', style: 'cancel' },
+        {
+          text: 'Cancel schedule',
+          style: 'destructive',
+          onPress: () => cancel.mutate(id, options),
+        },
+      ])
+    }
   }
 
   const rows = query.data?.data ?? []
   const total = query.data?.pagination.total ?? 0
+  const selectedTypeLabel =
+    MESSAGE_TYPES.find((item) => item.value === messageType)?.label ?? 'All types'
 
   return (
-    <div className="min-h-screen w-full bg-[#0e0e10] text-white">
-      <div className="mx-auto flex min-h-screen w-full max-w-2xl flex-col py-3 sm:py-5">
-        {/* Top Bar */}
-        <header className="mb-3 flex items-center justify-between gap-3 px-3 sm:px-5">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => navigate(-1)}
-              aria-label="Back"
-              className="flex h-10 w-10 items-center justify-center rounded-full text-[#e4e6eb] transition-colors hover:bg-white/10"
-            >
-              <ArrowLeft className="size-5" />
-            </button>
-            <div>
-              <h1 className={cn('font-semibold leading-tight text-white', PAGE_TITLE_TEXT)}>
-                Scheduled
-              </h1>
-              <p className={cn('text-[#9aa0a6]', PAGE_SUBTITLE_TEXT)}>
-                Delayed & recurring messages
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={refresh}
-            aria-label="Refresh schedules"
-            className="flex h-10 w-10 items-center justify-center rounded-full text-[#9aa0a6] transition-colors hover:bg-white/10 hover:text-white"
+    <ScrollView
+      style={styles.screenRoot}
+      contentContainerStyle={styles.scrollContent}
+      keyboardShouldPersistTaps="handled"
+    >
+      {/* Top Bar */}
+      <View style={styles.topBar}>
+        <View style={styles.topLeft}>
+          <TouchableOpacity
+            style={styles.iconCircleBtn}
+            onPress={() => onBack?.()}
+            activeOpacity={0.75}
+            accessibilityRole="button"
+            accessibilityLabel="Back"
           >
-            <RefreshCw className={cn('size-5', query.isFetching && 'animate-spin text-[#25d366]')} />
-          </button>
-        </header>
+            <Text style={styles.topBarGlyph}>←</Text>
+          </TouchableOpacity>
+          <View style={styles.headerTextCol}>
+            <Text style={styles.pageTitle}>Scheduled</Text>
+            <Text style={styles.pageSubtitle}>Delayed & recurring messages</Text>
+          </View>
+        </View>
 
-        {/* Status Filter Pills */}
-        <div className="mb-3 flex gap-2 overflow-x-auto px-4 pb-1 sm:px-5">
-          {STATUS_FILTERS.map((filter) => {
-            const active = status === filter.value
-            return (
-              <button
-                key={filter.value}
-                type="button"
-                onClick={() => {
-                  setStatus(filter.value)
-                  setOffset(0)
-                }}
-                className={cn(
-                  'shrink-0 rounded-full px-4 py-1.5 font-medium transition-colors',
-                  DETAIL_LABEL_TEXT,
-                  active
-                    ? 'bg-[#25d366] text-[#0b141a]'
-                    : 'bg-[#1c1c1f] text-[#9aa0a6] hover:bg-white/10 hover:text-white',
-                )}
-              >
-                {filter.label}
-              </button>
-            )
-          })}
-        </div>
+        <TouchableOpacity
+          style={styles.iconCircleBtn}
+          onPress={refresh}
+          activeOpacity={0.75}
+          accessibilityRole="button"
+          accessibilityLabel="Refresh schedules"
+        >
+          {query.isFetching ? (
+            <ActivityIndicator size="small" color="#25d366" />
+          ) : (
+            <Text style={styles.refreshGlyph}>↻</Text>
+          )}
+        </TouchableOpacity>
+      </View>
 
-        {/* Search & Message Type Filter */}
-        <div className="mb-3 flex flex-col gap-2.5 px-4 sm:flex-row sm:px-5">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-[#9aa0a6]" />
-            <input
-              type="text"
-              value={search}
-              onChange={(event) => {
-                setSearch(event.target.value)
+      {/* Status Filter Pills */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.filterPillsRow}
+      >
+        {STATUS_FILTERS.map((filter) => {
+          const active = status === filter.value
+          return (
+            <TouchableOpacity
+              key={filter.value}
+              style={[styles.filterPill, active && styles.filterPillActive]}
+              onPress={() => {
+                setStatus(filter.value)
                 setOffset(0)
               }}
-              placeholder="Search recipient or message"
-              className={cn(
-                'h-11 w-full rounded-full border border-white/10 bg-[#1c1c1f] pr-4 pl-10 text-white placeholder-[#9aa0a6] focus:border-[#25d366] focus:outline-none',
-                DETAIL_VALUE_TEXT,
-              )}
-            />
-          </div>
+              activeOpacity={0.75}
+            >
+              <Text style={[styles.filterPillText, active && styles.filterPillTextActive]}>
+                {filter.label}
+              </Text>
+            </TouchableOpacity>
+          )
+        })}
+      </ScrollView>
 
-          <Select
-            value={messageType}
-            onValueChange={(value) => {
-              setMessageType(value)
+      {/* Search & Message Type Filter */}
+      <View style={styles.controlsRow}>
+        <View style={styles.searchBox}>
+          <Text style={styles.searchIcon}>🔍</Text>
+          <TextInput
+            style={styles.searchInput}
+            value={search}
+            onChangeText={(text) => {
+              setSearch(text)
               setOffset(0)
             }}
-          >
-            <SelectTrigger
-              aria-label="Message type"
-              className={cn(
-                'h-11 w-full rounded-full border-white/10 bg-[#1c1c1f] px-4 text-white sm:w-44',
-                DETAIL_VALUE_TEXT,
-              )}
+            placeholder="Search recipient or message"
+            placeholderTextColor="#8696a0"
+            autoCorrect={false}
+          />
+        </View>
+
+        <TouchableOpacity
+          style={styles.typeSelectBtn}
+          onPress={() => setTypeModalOpen(true)}
+          activeOpacity={0.75}
+          accessibilityRole="button"
+          accessibilityLabel="Message type"
+        >
+          <Text style={styles.typeSelectText} numberOfLines={1}>
+            {selectedTypeLabel}
+          </Text>
+          <Text style={styles.typeSelectChevron}>▾</Text>
+        </TouchableOpacity>
+      </View>
+
+      <Modal
+        visible={typeModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setTypeModalOpen(false)}
+      >
+        <Pressable style={styles.modalBackdrop} onPress={() => setTypeModalOpen(false)}>
+          <Pressable style={styles.modalCard} onPress={() => {}}>
+            <Text style={styles.modalTitle}>Message type</Text>
+            <ScrollView style={styles.modalScroll}>
+              {MESSAGE_TYPES.map((type) => {
+                const selected = type.value === messageType
+                return (
+                  <TouchableOpacity
+                    key={type.value}
+                    style={[styles.modalOption, selected && styles.modalOptionActive]}
+                    onPress={() => {
+                      setMessageType(type.value)
+                      setOffset(0)
+                      setTypeModalOpen(false)
+                    }}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={[styles.modalOptionText, selected && styles.modalOptionTextActive]}>
+                      {type.label}
+                    </Text>
+                    {selected ? <Text style={styles.modalCheck}>✓</Text> : null}
+                  </TouchableOpacity>
+                )
+              })}
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* Error */}
+      {query.error ? (
+        <View style={styles.errorBanner}>
+          <Text style={styles.errorBannerText}>{toApiError(query.error).message}</Text>
+        </View>
+      ) : null}
+
+      {/* Loading */}
+      {query.isLoading ? (
+        <View style={styles.skeletonStack}>
+          {Array.from({ length: 5 }, (_, index) => (
+            <View key={index} style={styles.skeletonCard} />
+          ))}
+        </View>
+      ) : null}
+
+      {/* Empty State */}
+      {query.data && rows.length === 0 ? (
+        <View style={styles.emptyState}>
+          <View style={styles.emptyIconCircle}>
+            <Text style={styles.emptyIconGlyph}>🗓</Text>
+          </View>
+          <Text style={styles.emptyTitle}>No schedules</Text>
+          <Text style={styles.emptyDesc}>
+            {status === 'all' && messageType === 'all' && !search
+              ? 'Use Send later from a message form to create one.'
+              : 'Nothing matches these filters. Widen the search, status, or type.'}
+          </Text>
+        </View>
+      ) : null}
+
+      {/* Schedule List */}
+      {rows.length > 0 ? (
+        <View style={styles.listCard}>
+          {rows.map((item, idx) => (
+            <View key={item.id}>
+              {idx > 0 ? <View style={styles.rowDivider} /> : null}
+              <ScheduleItemRow item={item} busy={pendingId === item.id} run={run} />
+            </View>
+          ))}
+        </View>
+      ) : null}
+
+      {/* Pagination */}
+      {total > PAGE_SIZE || offset > 0 ? (
+        <View style={styles.paginationRow}>
+          <Text style={styles.paginationText}>
+            {offset + 1}–{offset + rows.length} of {total}
+          </Text>
+          <View style={styles.paginationButtons}>
+            <TouchableOpacity
+              style={[styles.pageBtn, offset === 0 && styles.disabledBtn]}
+              disabled={offset === 0}
+              onPress={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
+              activeOpacity={0.75}
             >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent className="border-white/10 bg-[#1c1c1f] text-white">
-              <SelectItem value="all">All types</SelectItem>
-              {MESSAGE_TYPES.map((type) => (
-                <SelectItem key={type.value} value={type.value}>
-                  {type.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        {/* Error */}
-        {query.error && (
-          <div className={cn('mx-4 mb-3 rounded-2xl border border-red-500/30 bg-red-500/10 p-4 text-red-400 sm:mx-5', ITEM_DESC_TEXT)}>
-            {toApiError(query.error).message}
-          </div>
-        )}
-
-        {/* Loading */}
-        {query.isLoading && (
-          <div className="flex flex-col gap-3 px-4 sm:px-5">
-            {Array.from({ length: 5 }, (_, index) => (
-              <Skeleton key={index} className="h-24 w-full rounded-2xl bg-[#1c1c1f]" />
-            ))}
-          </div>
-        )}
-
-        {/* Empty State */}
-        {query.data && rows.length === 0 && (
-          <div className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
-            <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-[#1c1c1f] text-[#25d366]">
-              <CalendarClock className="size-7" />
-            </div>
-            <div className={cn('font-medium text-white', ITEM_TITLE_TEXT)}>No schedules</div>
-            <p className={cn('mt-1 max-w-md text-[#9aa0a6]', ITEM_DESC_TEXT)}>
-              {status === 'all' && messageType === 'all' && !search
-                ? 'Use Send later from a message form to create one.'
-                : 'Nothing matches these filters. Widen the search, status, or type.'}
-            </p>
-          </div>
-        )}
-
-        {/* Schedule List */}
-        {rows.length > 0 && (
-          <div className="border-t border-white/10">
-            {rows.map((item) => (
-              <ScheduleItemRow key={item.id} item={item} busy={pendingId === item.id} run={run} />
-            ))}
-          </div>
-        )}
-
-        {/* Pagination */}
-        {(total > PAGE_SIZE || offset > 0) && (
-          <div className="mt-4 flex items-center justify-between gap-2 px-4 sm:px-5">
-            <p className={cn('text-[#9aa0a6]', DETAIL_LABEL_TEXT)}>
-              {offset + 1}–{offset + rows.length} of {total}
-            </p>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                disabled={offset === 0}
-                onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
-                className={cn(
-                  'inline-flex items-center gap-1 rounded-full border border-white/15 bg-[#1c1c1f] px-4 py-1.5 font-medium text-white transition hover:bg-white/10 disabled:opacity-40',
-                  DETAIL_LABEL_TEXT,
-                )}
-              >
-                <ChevronLeft className="size-4" />
-                <span>Previous</span>
-              </button>
-              <button
-                type="button"
-                disabled={offset + PAGE_SIZE >= total}
-                onClick={() => setOffset(offset + PAGE_SIZE)}
-                className={cn(
-                  'inline-flex items-center gap-1 rounded-full border border-white/15 bg-[#1c1c1f] px-4 py-1.5 font-medium text-white transition hover:bg-white/10 disabled:opacity-40',
-                  DETAIL_LABEL_TEXT,
-                )}
-              >
-                <span>Next</span>
-                <ChevronRight className="size-4" />
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
+              <Text style={styles.pageBtnText}>‹  Previous</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.pageBtn, offset + PAGE_SIZE >= total && styles.disabledBtn]}
+              disabled={offset + PAGE_SIZE >= total}
+              onPress={() => setOffset(offset + PAGE_SIZE)}
+              activeOpacity={0.75}
+            >
+              <Text style={styles.pageBtnText}>Next  ›</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      ) : null}
+    </ScrollView>
   )
 }
 
-export default function ScheduledPage() {
+export default function ScheduledPage({ onBack }: { onBack?: () => void }) {
   const device = useSelectedDevice()
   if (!device) {
     return (
-      <div className="min-h-screen w-full bg-[#0e0e10] px-4 py-6 text-white">
-        <div className="mx-auto max-w-2xl">
-          <DeviceGuard />
-        </div>
-      </div>
+      <ScrollView style={styles.screenRoot} contentContainerStyle={styles.guardContent}>
+        <DeviceGuard />
+      </ScrollView>
     )
   }
-  return <ScheduleListView key={device} device={device} />
+  return <ScheduleListView key={device} device={device} onBack={onBack} />
 }
+
+const styles = StyleSheet.create({
+  screenRoot: {
+    flex: 1,
+    backgroundColor: '#0b141a',
+  },
+  scrollContent: {
+    flexGrow: 1,
+    paddingHorizontal: 14,
+    paddingTop: 14,
+    paddingBottom: 28,
+    gap: 12,
+  },
+  guardContent: {
+    flexGrow: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 24,
+  },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  topLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minWidth: 0,
+  },
+  iconCircleBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#111b21',
+    borderWidth: 1,
+    borderColor: '#222e35',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  topBarGlyph: {
+    fontSize: 18,
+    color: '#e9edef',
+  },
+  refreshGlyph: {
+    fontSize: 17,
+    color: '#25d366',
+  },
+  headerTextCol: {
+    flex: 1,
+    minWidth: 0,
+  },
+  pageTitle: {
+    fontSize: PAGE_TITLE_TEXT,
+    fontWeight: '700',
+    color: '#e9edef',
+  },
+  pageSubtitle: {
+    fontSize: PAGE_SUBTITLE_TEXT,
+    color: '#8696a0',
+  },
+  filterPillsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingVertical: 2,
+  },
+  filterPill: {
+    borderRadius: 999,
+    backgroundColor: '#111b21',
+    borderWidth: 1,
+    borderColor: '#222e35',
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+  },
+  filterPillActive: {
+    backgroundColor: '#25d366',
+    borderColor: '#25d366',
+  },
+  filterPillText: {
+    fontSize: DETAIL_LABEL_TEXT,
+    fontWeight: '500',
+    color: '#8696a0',
+  },
+  filterPillTextActive: {
+    color: '#0b141a',
+    fontWeight: '700',
+  },
+  controlsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  searchBox: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: '#2a3942',
+    backgroundColor: '#111b21',
+    paddingHorizontal: 12,
+    gap: 8,
+  },
+  searchIcon: {
+    fontSize: 14,
+    color: '#8696a0',
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: DETAIL_VALUE_TEXT,
+    color: '#e9edef',
+    paddingVertical: 4,
+  },
+  typeSelectBtn: {
+    height: 44,
+    minWidth: 118,
+    maxWidth: 145,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: '#2a3942',
+    backgroundColor: '#111b21',
+    paddingHorizontal: 14,
+  },
+  typeSelectText: {
+    flex: 1,
+    fontSize: DETAIL_VALUE_TEXT,
+    color: '#e9edef',
+  },
+  typeSelectChevron: {
+    fontSize: 14,
+    color: '#8696a0',
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(11, 20, 26, 0.78)',
+    justifyContent: 'center',
+    padding: 16,
+  },
+  modalCard: {
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: 340,
+    maxHeight: '75%',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#2a3942',
+    backgroundColor: '#111b21',
+    padding: 12,
+    gap: 6,
+  },
+  modalTitle: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#25d366',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  modalScroll: {
+    maxHeight: 340,
+  },
+  modalOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+  },
+  modalOptionActive: {
+    backgroundColor: '#202c33',
+  },
+  modalOptionText: {
+    fontSize: 14,
+    color: '#e9edef',
+  },
+  modalOptionTextActive: {
+    color: '#25d366',
+    fontWeight: '600',
+  },
+  modalCheck: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#25d366',
+  },
+  errorBanner: {
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(241, 92, 109, 0.35)',
+    backgroundColor: 'rgba(241, 92, 109, 0.12)',
+    padding: 12,
+  },
+  errorBannerText: {
+    fontSize: ITEM_DESC_TEXT,
+    color: '#f15c6d',
+  },
+  skeletonStack: {
+    gap: 10,
+  },
+  skeletonCard: {
+    height: 92,
+    borderRadius: 14,
+    backgroundColor: '#111b21',
+    borderWidth: 1,
+    borderColor: '#222e35',
+  },
+  emptyState: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 48,
+    paddingHorizontal: 20,
+    gap: 8,
+  },
+  emptyIconCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: '#111b21',
+    borderWidth: 1,
+    borderColor: '#222e35',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  emptyIconGlyph: {
+    fontSize: 26,
+  },
+  emptyTitle: {
+    fontSize: ITEM_TITLE_TEXT,
+    fontWeight: '600',
+    color: '#e9edef',
+  },
+  emptyDesc: {
+    fontSize: ITEM_DESC_TEXT,
+    color: '#8696a0',
+    textAlign: 'center',
+    maxWidth: 340,
+  },
+  listCard: {
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#222e35',
+    backgroundColor: '#111b21',
+    overflow: 'hidden',
+  },
+  rowDivider: {
+    height: 1,
+    backgroundColor: '#222e35',
+  },
+  itemCard: {
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    gap: 8,
+  },
+  itemTopRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  itemTitleCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  itemTitle: {
+    fontSize: ITEM_TITLE_TEXT,
+    fontWeight: '600',
+    color: '#e9edef',
+  },
+  itemTypeText: {
+    fontSize: DETAIL_LABEL_TEXT,
+    color: '#25d366',
+    textTransform: 'capitalize',
+  },
+  statusBadge: {
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+  },
+  statusBadgeText: {
+    fontSize: DETAIL_LABEL_TEXT,
+    fontWeight: '600',
+    textTransform: 'capitalize',
+  },
+  itemSummary: {
+    fontSize: ITEM_DESC_TEXT,
+    color: '#e9edef',
+  },
+  errorLine: {
+    fontSize: DETAIL_LABEL_TEXT,
+    color: '#f15c6d',
+  },
+  metaRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 12,
+  },
+  metaChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  metaAccent: {
+    fontSize: 13,
+    color: '#25d366',
+  },
+  metaMuted: {
+    fontSize: 13,
+    color: '#8696a0',
+  },
+  metaText: {
+    fontSize: DETAIL_LABEL_TEXT,
+    color: '#8696a0',
+  },
+  attemptsText: {
+    fontSize: DETAIL_LABEL_TEXT,
+    color: '#fcd34d',
+  },
+  actionRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 4,
+  },
+  resumeBtn: {
+    borderRadius: 999,
+    backgroundColor: '#25d366',
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+  },
+  resumeBtnText: {
+    fontSize: DETAIL_LABEL_TEXT,
+    fontWeight: '700',
+    color: '#0b141a',
+  },
+  pauseBtn: {
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#2a3942',
+    backgroundColor: '#202c33',
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+  },
+  pauseBtnText: {
+    fontSize: DETAIL_LABEL_TEXT,
+    fontWeight: '600',
+    color: '#fcd34d',
+  },
+  cancelBtn: {
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(241, 92, 109, 0.35)',
+    backgroundColor: 'rgba(241, 92, 109, 0.12)',
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+  },
+  cancelBtnText: {
+    fontSize: DETAIL_LABEL_TEXT,
+    fontWeight: '600',
+    color: '#f15c6d',
+  },
+  disabledBtn: {
+    opacity: 0.45,
+  },
+  paginationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginTop: 4,
+  },
+  paginationText: {
+    fontSize: DETAIL_LABEL_TEXT,
+    color: '#8696a0',
+  },
+  paginationButtons: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  pageBtn: {
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#2a3942',
+    backgroundColor: '#111b21',
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+  },
+  pageBtnText: {
+    fontSize: DETAIL_LABEL_TEXT,
+    fontWeight: '600',
+    color: '#e9edef',
+  },
+})
