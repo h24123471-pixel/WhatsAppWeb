@@ -1,5 +1,5 @@
-import type { Pagination } from '@/api/types'
-import { http, results } from '@/lib/http'
+import type { Pagination } from './types'
+import { http, results } from '../lib/http'
 
 export type ScheduleStatus = 'active' | 'running' | 'paused' | 'completed' | 'failed' | 'cancelled'
 
