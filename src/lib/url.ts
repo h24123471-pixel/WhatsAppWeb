@@ -89,12 +89,38 @@ export function toWebSocketUrl(baseUrl: string, params: Record<string, string>):
   return httpUrl.toString()
 }
 
-/** Base URL of the page itself, for the backend-served zero-config mode. */
+/** React Native has no browser page origin; return empty string. */
 export function sameOriginBaseUrl(): string {
-  const path = window.location.pathname.replace(/\/index\.html$/, '').replace(/\/+$/, '')
-  return `${window.location.origin}${path}`
+  return ''
+}
+
+const BASE64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+
+function encodeBase64Ascii(binary: string): string {
+  if (typeof globalThis.btoa === 'function') {
+    return globalThis.btoa(binary)
+  }
+  let out = ''
+  for (let i = 0; i < binary.length; i += 3) {
+    const c0 = binary.charCodeAt(i)
+    const has1 = i + 1 < binary.length
+    const has2 = i + 2 < binary.length
+    const c1 = has1 ? binary.charCodeAt(i + 1) : 0
+    const c2 = has2 ? binary.charCodeAt(i + 2) : 0
+
+    out += BASE64_CHARS[c0 >> 2]
+    out += BASE64_CHARS[((c0 & 0x03) << 4) | (c1 >> 4)]
+    out += has1 ? BASE64_CHARS[((c1 & 0x0f) << 2) | (c2 >> 6)] : '='
+    out += has2 ? BASE64_CHARS[c2 & 0x3f] : '='
+  }
+  return out
 }
 
 export function b64encode(text: string): string {
-  return btoa(String.fromCharCode(...new TextEncoder().encode(text)))
+  const bytes = new TextEncoder().encode(text)
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i])
+  }
+  return encodeBase64Ascii(binary)
 }
