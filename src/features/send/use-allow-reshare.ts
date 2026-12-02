@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { isStatus } from '@/lib/jid'
-import { useRecipientStore } from '@/stores/recipient'
+import { isStatus } from '../../lib/jid'
+import { useRecipientStore } from '../../stores/recipient'
 
 /**
  * The "Allow resharing" choice for a Status post. It turns off whenever the
