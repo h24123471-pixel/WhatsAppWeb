@@ -1,5 +1,5 @@
-import { http, results } from '@/lib/http'
-import { isApiError } from '@/lib/api-error'
+import { http, results } from '../lib/http'
+import { isApiError } from '../lib/api-error'
 
 export interface ChatwootConfig {
   device_id: string
