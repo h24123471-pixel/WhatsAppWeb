@@ -1,16 +1,55 @@
-import { CheckCircle2 } from 'lucide-react'
+import { ScrollView, StyleSheet, Text, View } from 'react-native'
 
 export function ResultPanel({ result }: { result: unknown }) {
   if (result === undefined || result === null) return null
+
   return (
-    <div className="animate-in fade-in slide-in-from-bottom-1 border-live/30 bg-live/5 flex flex-col gap-2 rounded-lg border p-3 duration-300">
-      <div className="text-primary flex items-center gap-2 text-sm font-medium">
-        <CheckCircle2 className="text-live size-4" />
-        Success
-      </div>
-      <pre className="text-muted-foreground overflow-x-auto font-mono text-xs">
-        {JSON.stringify(result, null, 2)}
-      </pre>
-    </div>
+    <View style={styles.container}>
+      <View style={styles.header}>
+        <Text style={styles.checkMark}>✓</Text>
+        <Text style={styles.title}>Success</Text>
+      </View>
+
+      <ScrollView style={styles.jsonScroll} horizontal>
+        <Text style={styles.jsonText} selectable>
+          {JSON.stringify(result, null, 2)}
+        </Text>
+      </ScrollView>
+    </View>
   )
 }
+
+const styles = StyleSheet.create({
+  container: {
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(37, 211, 102, 0.35)',
+    backgroundColor: 'rgba(37, 211, 102, 0.08)',
+    padding: 12,
+    gap: 8,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  checkMark: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#25d366',
+  },
+  title: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#25d366',
+  },
+  jsonScroll: {
+    maxHeight: 240,
+  },
+  jsonText: {
+    fontSize: 12,
+    lineHeight: 17,
+    fontFamily: 'monospace',
+    color: '#e9edef',
+  },
+})
