@@ -1,5 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, ChevronDown, Search } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import {
+  Image,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native'
 
 export interface CountryOption {
   code: string
@@ -267,21 +277,12 @@ export function CountrySelect({
   countries = WORLD_COUNTRIES,
 }: CountrySelectProps) {
   const [search, setSearch] = useState('')
-  const containerRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     if (!open) {
       setSearch('')
-      return
     }
-    const handleOutside = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        onOpenChange(false)
-      }
-    }
-    document.addEventListener('mousedown', handleOutside)
-    return () => document.removeEventListener('mousedown', handleOutside)
-  }, [open, onOpenChange])
+  }, [open])
 
   const filteredCountries = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -296,93 +297,242 @@ export function CountrySelect({
   }, [countries, search])
 
   return (
-    <div ref={containerRef} className="relative">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => onOpenChange(!open)}
-        className="flex h-[50px] w-full cursor-pointer items-center justify-between rounded-full border border-[#8696a0] bg-white px-4 text-[15px] text-[#111b21] transition-colors hover:border-[#008069] focus:border-[#008069] focus:outline-none"
+    <View style={styles.container}>
+      <TouchableOpacity
+        style={[styles.trigger, open && styles.triggerOpen]}
+        onPress={() => onOpenChange(!open)}
+        activeOpacity={0.8}
       >
-        <span className="flex min-w-0 items-center gap-2.5">
-          <img
-            src={getCountryFlagUrl(value.code)}
-            alt={`${value.name} flag`}
-            className="h-[16px] w-[24px] shrink-0 rounded-[2px] object-cover shadow-[0_0_0_1px_rgba(17,27,33,0.12)]"
+        <View style={styles.triggerLeft}>
+          <Image
+            source={{ uri: getCountryFlagUrl(value.code) }}
+            style={styles.flagSmall}
+            resizeMode="cover"
           />
-          <span className="truncate text-[15px] text-[#111b21]">{value.name}</span>
-        </span>
-        <ChevronDown
-          className={`size-[18px] shrink-0 text-[#3b4a54] transition-transform duration-150 ${
-            open ? 'rotate-180' : ''
-          }`}
-        />
-      </button>
+          <Text style={styles.triggerText} numberOfLines={1} ellipsizeMode="tail">
+            {value.name}
+          </Text>
+        </View>
+        <Text style={styles.chevron}>{open ? '▴' : '▾'}</Text>
+      </TouchableOpacity>
 
-      {open && (
-        <div className="absolute top-[56px] right-0 left-0 z-30 overflow-hidden rounded-[16px] bg-white shadow-[0_8px_24px_rgba(11,20,26,0.14),0_0_0_1px_rgba(17,27,33,0.06)]">
-          <div className="sticky top-0 z-10 bg-white px-3.5 pt-3 pb-2.5">
-            <div className="flex h-[38px] w-full items-center gap-2.5 rounded-full bg-[#f0f2f5] px-3.5">
-              <Search className="size-4 shrink-0 text-[#54656f]" />
-              <input
-                type="text"
+      <Modal
+        visible={open}
+        transparent
+        animationType="fade"
+        onRequestClose={() => onOpenChange(false)}
+      >
+        <Pressable style={styles.backdrop} onPress={() => onOpenChange(false)}>
+          <Pressable style={styles.modalCard} onPress={() => {}}>
+            <View style={styles.searchWrap}>
+              <TextInput
+                style={styles.searchInput}
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChangeText={setSearch}
                 placeholder="Search any country or code..."
-                autoFocus
-                className="w-full border-none bg-transparent text-[14px] text-[#111b21] outline-none"
+                placeholderTextColor="#8696a0"
+                autoCapitalize="none"
+                autoCorrect={false}
               />
-            </div>
-          </div>
+            </View>
 
-          <ul className="max-h-[240px] list-none overflow-y-auto pb-1.5">
-            {filteredCountries.length === 0 ? (
-              <li className="px-4 py-4 text-center text-[13.5px] text-[#667781]">
-                No country found
-              </li>
-            ) : (
-              filteredCountries.map((country) => {
-                const isSelected =
-                  country.code === value.code && country.dial === value.dial
-                return (
-                  <li key={`${country.code}-${country.dial}`}>
-                    <button
-                      type="button"
-                      onClick={() => {
+            <ScrollView style={styles.listScroll} keyboardShouldPersistTaps="handled">
+              {filteredCountries.length === 0 ? (
+                <Text style={styles.emptyText}>No country found</Text>
+              ) : (
+                filteredCountries.map((country) => {
+                  const isSelected =
+                    country.code === value.code && country.dial === value.dial
+                  return (
+                    <TouchableOpacity
+                      key={`${country.code}-${country.dial}`}
+                      style={[styles.row, isSelected && styles.rowSelected]}
+                      onPress={() => {
                         onChange(country)
                         onOpenChange(false)
                       }}
-                      className={`flex w-full cursor-pointer items-center justify-between gap-2.5 px-4 py-2.5 text-left transition-colors hover:bg-[#f5f6f6] ${
-                        isSelected ? 'bg-[#f0f2f5]' : ''
-                      }`}
+                      activeOpacity={0.75}
                     >
-                      <span className="flex min-w-0 items-center gap-3">
-                        <img
-                          src={getCountryFlagUrl(country.code)}
-                          alt={`${country.name} flag`}
-                          loading="lazy"
-                          className="h-[16px] w-[24px] shrink-0 rounded-[2px] object-cover shadow-[0_0_0_1px_rgba(17,27,33,0.12)]"
+                      <View style={styles.rowLeft}>
+                        <Image
+                          source={{ uri: getCountryFlagUrl(country.code) }}
+                          style={styles.flagRow}
+                          resizeMode="cover"
                         />
-                        <span className="flex min-w-0 flex-col">
-                          <span className="truncate text-[14.5px] leading-[1.25] text-[#111b21]">
+                        <View style={styles.nameCol}>
+                          <Text
+                            style={[styles.countryName, isSelected && styles.countryNameSelected]}
+                            numberOfLines={1}
+                            ellipsizeMode="tail"
+                          >
                             {country.name}
-                          </span>
-                          <span className="mt-0.5 truncate text-[12.5px] leading-[1.25] text-[#54656f]">
+                          </Text>
+                          <Text
+                            style={styles.countryLocal}
+                            numberOfLines={1}
+                            ellipsizeMode="tail"
+                          >
                             {country.local}
-                          </span>
-                        </span>
-                      </span>
-                      <span className="flex shrink-0 items-center gap-2.5">
-                        <span className="text-[13.5px] text-[#54656f]">{country.dial}</span>
-                        {isSelected && <Check className="size-[18px] text-[#008069]" />}
-                      </span>
-                    </button>
-                  </li>
-                )
-              })
-            )}
-          </ul>
-        </div>
-      )}
-    </div>
+                          </Text>
+                        </View>
+                      </View>
+
+                      <View style={styles.rowRight}>
+                        <Text style={styles.dialCode}>{country.dial}</Text>
+                        {isSelected ? <Text style={styles.checkmark}>✓</Text> : null}
+                      </View>
+                    </TouchableOpacity>
+                  )
+                })
+              )}
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </View>
   )
 }
+
+const styles = StyleSheet.create({
+  container: {
+    position: 'relative',
+  },
+  trigger: {
+    height: 50,
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#2a3942',
+    backgroundColor: '#111b21',
+    paddingHorizontal: 16,
+    gap: 10,
+  },
+  triggerOpen: {
+    borderColor: '#25d366',
+  },
+  triggerLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  flagSmall: {
+    width: 24,
+    height: 16,
+    borderRadius: 2,
+    backgroundColor: '#202c33',
+  },
+  triggerText: {
+    flex: 1,
+    fontSize: 15,
+    color: '#e9edef',
+  },
+  chevron: {
+    fontSize: 12,
+    color: '#8696a0',
+  },
+  backdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(11, 20, 26, 0.8)',
+    justifyContent: 'center',
+    padding: 16,
+  },
+  modalCard: {
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: 400,
+    maxHeight: '80%',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#222e35',
+    backgroundColor: '#111b21',
+    overflow: 'hidden',
+  },
+  searchWrap: {
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#222e35',
+    backgroundColor: '#111b21',
+  },
+  searchInput: {
+    height: 40,
+    borderRadius: 999,
+    backgroundColor: '#0b141a',
+    borderWidth: 1,
+    borderColor: '#2a3942',
+    paddingHorizontal: 14,
+    fontSize: 14,
+    color: '#e9edef',
+  },
+  listScroll: {
+    maxHeight: 340,
+  },
+  emptyText: {
+    paddingHorizontal: 16,
+    paddingVertical: 20,
+    textAlign: 'center',
+    fontSize: 13.5,
+    color: '#8696a0',
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+    gap: 10,
+  },
+  rowSelected: {
+    backgroundColor: 'rgba(37, 211, 102, 0.14)',
+  },
+  rowLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  flagRow: {
+    width: 24,
+    height: 16,
+    borderRadius: 2,
+    backgroundColor: '#202c33',
+  },
+  nameCol: {
+    flex: 1,
+    flexDirection: 'column',
+  },
+  countryName: {
+    fontSize: 14.5,
+    lineHeight: 18,
+    color: '#e9edef',
+  },
+  countryNameSelected: {
+    color: '#25d366',
+    fontWeight: '600',
+  },
+  countryLocal: {
+    marginTop: 2,
+    fontSize: 12.5,
+    lineHeight: 16,
+    color: '#8696a0',
+  },
+  rowRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  dialCode: {
+    fontSize: 13.5,
+    color: '#8696a0',
+  },
+  checkmark: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#25d366',
+  },
+})
