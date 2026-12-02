@@ -10,7 +10,13 @@ import {
 } from 'react-native'
 import { useRecipientStore } from '../../stores/recipient'
 
-type RecipientType = 'user' | 'group' | 'status'
+type StoreRecipientType = 'status' | 'user' | 'group' | 'newsletter' | 'lid'
+type RecipientType = StoreRecipientType
+
+interface RecentRecipientItem {
+  type: StoreRecipientType
+  phone: string
+}
 
 const recipientOptions: { value: RecipientType; label: string }[] = [
   { value: 'user', label: 'User' },
@@ -18,13 +24,16 @@ const recipientOptions: { value: RecipientType; label: string }[] = [
   { value: 'status', label: 'Status' },
 ]
 
-const isStatus = (type: RecipientType) => type === 'status'
+const isStatus = (type: StoreRecipientType) => type === 'status'
 
-const composeJid = (phone: string, type: RecipientType) => {
+const composeJid = (phone: string, type: StoreRecipientType) => {
   if (isStatus(type)) return 'status@broadcast'
   const identifier = phone.trim()
   if (!identifier) return ''
-  return `${identifier}@${type === 'group' ? 'g.us' : 's.whatsapp.net'}`
+  if (type === 'group') return `${identifier}@g.us`
+  if (type === 'newsletter') return `${identifier}@newsletter`
+  if (type === 'lid') return `${identifier}@lid`
+  return `${identifier}@s.whatsapp.net`
 }
 
 /**
@@ -37,19 +46,18 @@ export function RecipientBar({ showStatus = true }: { showStatus?: boolean }) {
   const [typeModalOpen, setTypeModalOpen] = useState(false)
   const [recentsModalOpen, setRecentsModalOpen] = useState(false)
 
+  const currentType = recipient.type as StoreRecipientType
   const options = recipientOptions.filter(
-    (option: { value: RecipientType }) => showStatus || option.value !== 'status',
+    (option) => showStatus || option.value !== 'status',
   )
-  const selectedOption = options.find(
-    (option: { value: RecipientType }) => option.value === recipient.type,
-  )
-  const jid = composeJid(recipient.phone, recipient.type)
+  const selectedOption = options.find((option) => option.value === currentType)
+  const jid = composeJid(recipient.phone, currentType)
 
   useEffect(() => {
-    if (!showStatus && isStatus(recipient.type)) {
+    if (!showStatus && isStatus(currentType)) {
       setRecipient({ ...recipient, type: 'user' })
     }
-  }, [showStatus, recipient, setRecipient])
+  }, [showStatus, currentType, recipient, setRecipient])
 
   const handleSelectType = (type: RecipientType) => {
     setRecipient({ ...recipient, type })
@@ -73,13 +81,13 @@ export function RecipientBar({ showStatus = true }: { showStatus?: boolean }) {
             activeOpacity={0.8}
           >
             <Text style={styles.selectValue} numberOfLines={1} ellipsizeMode="tail">
-              {selectedOption?.label ?? recipient.type}
+              {selectedOption?.label ?? currentType}
             </Text>
             <Text style={styles.chevron}>▾</Text>
           </TouchableOpacity>
         </View>
 
-        {!isStatus(recipient.type) ? (
+        {!isStatus(currentType) ? (
           <View style={styles.phoneColumn}>
             <Text style={styles.label}>Phone / Group ID</Text>
             <TextInput
@@ -125,8 +133,8 @@ export function RecipientBar({ showStatus = true }: { showStatus?: boolean }) {
         <Pressable style={styles.backdrop} onPress={() => setTypeModalOpen(false)}>
           <Pressable style={styles.menuCard} onPress={() => {}}>
             <Text style={styles.menuTitle}>Recipient type</Text>
-            {options.map((option: { value: RecipientType; label: string }) => {
-              const active = option.value === recipient.type
+            {options.map((option) => {
+              const active = option.value === currentType
               return (
                 <TouchableOpacity
                   key={option.value}
@@ -154,12 +162,9 @@ export function RecipientBar({ showStatus = true }: { showStatus?: boolean }) {
         <Pressable style={styles.backdrop} onPress={() => setRecentsModalOpen(false)}>
           <Pressable style={styles.menuCard} onPress={() => {}}>
             <Text style={styles.menuTitle}>Recent recipients</Text>
-            {recents.map((recent: { type: RecipientType; phone: string }) => {
+            {(recents as RecentRecipientItem[]).map((recent) => {
               const typeLabel =
-                recipientOptions.find(
-                  (option: { value: RecipientType; label: string }) =>
-                    option.value === recent.type,
-                )?.label ??
+                recipientOptions.find((option) => option.value === recent.type)?.label ??
                 recent.type
               return (
                 <TouchableOpacity
