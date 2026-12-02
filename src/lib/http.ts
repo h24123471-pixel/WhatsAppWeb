@@ -1,11 +1,10 @@
 import axios, { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
-import type { ResponseData } from '@/api/types'
-import { basicAuthHeader, toApiError, TransportGuardError } from '@/lib/api-error'
-import { hasBasicCredentials, useConnection } from '@/stores/connection'
-import { useDeviceStore } from '@/stores/device'
-import { refusesInsecureCredentials } from '@/lib/url'
-
-const ENV_SERVER_URL = (import.meta.env.VITE_DEFAULT_SERVER_URL as string | undefined)?.trim() || ''
+import { getApiBaseUrl } from '../api/api'
+import type { ResponseData } from '../api/types'
+import { basicAuthHeader, toApiError, TransportGuardError } from './api-error'
+import { hasBasicCredentials, useConnection } from '../stores/connection'
+import { useDeviceStore } from '../stores/device'
+import { refusesInsecureCredentials } from './url'
 
 export const http = axios.create({ timeout: 45_000 })
 
@@ -15,7 +14,7 @@ http.interceptors.request.use(
   (config) => {
     const { baseUrl, username, password, allowInsecureHttp, connectionId } =
       useConnection.getState()
-    const effectiveBaseUrl = (baseUrl || ENV_SERVER_URL).replace(/\/+$/, '')
+    const effectiveBaseUrl = (baseUrl || getApiBaseUrl()).replace(/\/+$/, '')
     const hasCredentials = hasBasicCredentials(username, password)
     if (
       effectiveBaseUrl &&
@@ -60,12 +59,11 @@ http.interceptors.response.use(
   },
   async (error: unknown) => {
     if (error instanceof TransportGuardError) return Promise.reject(error)
-    // File downloads ask for a Blob, so gowa's JSON error envelope arrives as one too.
-    if (error instanceof AxiosError && error.response?.data instanceof Blob) {
+    if (error instanceof AxiosError && typeof error.response?.data === 'string') {
       try {
-        error.response.data = JSON.parse(await error.response.data.text())
+        error.response.data = JSON.parse(error.response.data)
       } catch {
-        // Not JSON (e.g. Basic Auth's plain "Unauthorized"); the status still applies.
+        // Si JSON (mfano plain text ya Basic Auth); status bado inatumika.
       }
     }
     const apiError = toApiError(error)
