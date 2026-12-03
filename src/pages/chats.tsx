@@ -5,6 +5,7 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native'
 import { useQueryClient } from '@tanstack/react-query'
@@ -19,6 +20,8 @@ import { ConnectedChatList } from '../components/chats/chat-list-pane'
 import { ConnectedMessageView } from '../components/chats/message-pane'
 import { selectedChatForDevice, type ChatSelection } from '../features/chat/device-scope'
 import { DeviceGuard, useSelectedDevice } from '../hooks/use-device-guard'
+
+const TABLET_MIN_DP = 600
 
 interface ChatsPageProps {
   initialJid?: string
@@ -37,6 +40,9 @@ export default function ChatsPage({
 }: ChatsPageProps) {
   const queryClient = useQueryClient()
   const device = useSelectedDevice()
+  const { width } = useWindowDimensions()
+  const isTablet = width >= TABLET_MIN_DP
+
   const [selection, setSelection] = useState<ChatSelection | null>(null)
   const [showSearch, setShowSearch] = useState(false)
   const [selectedJids, setSelectedJids] = useState<string[]>([])
@@ -93,6 +99,10 @@ export default function ChatsPage({
     },
     [device, onSelectChat],
   )
+
+  const handleBackToChats = useCallback(() => {
+    setSelection(null)
+  }, [])
 
   const handleToggleSelect = useCallback((jid: string) => {
     setSelectedJids((prev) =>
@@ -177,187 +187,216 @@ export default function ChatsPage({
   const isSelectionMode = selectedJids.length > 0
   const anySelectedPinned = selectedJids.some((jid) => Boolean(pinnedMap[jid]))
 
+  const showChatListPane = isTablet || !selected
+  const showMessagePane = isTablet || Boolean(selected)
+
   return (
     <View style={styles.screenRoot}>
       <ScrollView
         ref={scrollViewRef}
         style={styles.scrollArea}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          isTablet && styles.scrollContentTablet,
+        ]}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={styles.listCard}>
-          {isSelectionMode ? (
-            <View style={styles.headerBar}>
-              <View style={styles.headerLeft}>
-                <TouchableOpacity
-                  style={styles.iconBtn}
-                  onPress={clearSelection}
-                  activeOpacity={0.75}
-                  accessibilityRole="button"
-                  accessibilityLabel="Clear selection"
-                >
-                  <Text style={styles.iconGlyph}>←</Text>
-                </TouchableOpacity>
-                <Text style={styles.selectionCountText}>{selectedJids.length}</Text>
-              </View>
+        {showChatListPane ? (
+          <View style={[styles.listCard, isTablet && styles.listCardTablet]}>
+            {isSelectionMode ? (
+              <View style={styles.headerBar}>
+                <View style={styles.headerLeft}>
+                  <TouchableOpacity
+                    style={styles.iconBtn}
+                    onPress={clearSelection}
+                    activeOpacity={0.75}
+                    accessibilityRole="button"
+                    accessibilityLabel="Clear selection"
+                  >
+                    <Text style={styles.iconGlyph}>←</Text>
+                  </TouchableOpacity>
+                  <Text style={styles.selectionCountText}>{selectedJids.length}</Text>
+                </View>
 
-              <View style={styles.headerActions}>
-                {anySelectedPinned ? (
+                <View style={styles.headerActions}>
+                  {anySelectedPinned ? (
+                    <TouchableOpacity
+                      style={styles.iconBtn}
+                      disabled={isActing}
+                      onPress={() => void handlePinSelected(false)}
+                      activeOpacity={0.75}
+                      accessibilityRole="button"
+                      accessibilityLabel="Unpin"
+                    >
+                      <Text style={styles.iconGlyph}>📌</Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <TouchableOpacity
+                      style={styles.iconBtn}
+                      disabled={isActing}
+                      onPress={() => void handlePinSelected(true)}
+                      activeOpacity={0.75}
+                      accessibilityRole="button"
+                      accessibilityLabel="Pin"
+                    >
+                      <Text style={styles.iconGlyph}>📍</Text>
+                    </TouchableOpacity>
+                  )}
+
                   <TouchableOpacity
                     style={styles.iconBtn}
                     disabled={isActing}
-                    onPress={() => void handlePinSelected(false)}
+                    onPress={() => void handleArchiveToggleSelected()}
                     activeOpacity={0.75}
                     accessibilityRole="button"
-                    accessibilityLabel="Unpin"
+                    accessibilityLabel={viewingArchived ? 'Unarchive' : 'Archive'}
                   >
-                    <Text style={styles.iconGlyph}>📌</Text>
+                    <Text style={styles.iconGlyph}>{viewingArchived ? '📤' : '📥'}</Text>
                   </TouchableOpacity>
-                ) : (
+
                   <TouchableOpacity
                     style={styles.iconBtn}
-                    disabled={isActing}
-                    onPress={() => void handlePinSelected(true)}
+                    onPress={clearSelection}
                     activeOpacity={0.75}
                     accessibilityRole="button"
-                    accessibilityLabel="Pin"
+                    accessibilityLabel="Done"
                   >
-                    <Text style={styles.iconGlyph}>📍</Text>
+                    <Text style={styles.iconGlyph}>⋮</Text>
                   </TouchableOpacity>
-                )}
-
-                <TouchableOpacity
-                  style={styles.iconBtn}
-                  disabled={isActing}
-                  onPress={() => void handleArchiveToggleSelected()}
-                  activeOpacity={0.75}
-                  accessibilityRole="button"
-                  accessibilityLabel={viewingArchived ? 'Unarchive' : 'Archive'}
-                >
-                  <Text style={styles.iconGlyph}>{viewingArchived ? '📤' : '📥'}</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.iconBtn}
-                  onPress={clearSelection}
-                  activeOpacity={0.75}
-                  accessibilityRole="button"
-                  accessibilityLabel="Done"
-                >
-                  <Text style={styles.iconGlyph}>⋮</Text>
-                </TouchableOpacity>
+                </View>
               </View>
-            </View>
-          ) : viewingArchived ? (
-            <View style={styles.headerBar}>
-              <View style={styles.headerLeft}>
-                <TouchableOpacity
-                  style={styles.iconBtn}
-                  onPress={() => {
-                    clearSelection()
-                    setViewingArchived(false)
-                  }}
-                  activeOpacity={0.75}
-                  accessibilityRole="button"
-                  accessibilityLabel="Back to chats"
-                >
-                  <Text style={styles.iconGlyph}>←</Text>
-                </TouchableOpacity>
-                <Text style={styles.brandTitleSingle}>Archived</Text>
-              </View>
+            ) : viewingArchived ? (
+              <View style={styles.headerBar}>
+                <View style={styles.headerLeft}>
+                  <TouchableOpacity
+                    style={styles.iconBtn}
+                    onPress={() => {
+                      clearSelection()
+                      setViewingArchived(false)
+                    }}
+                    activeOpacity={0.75}
+                    accessibilityRole="button"
+                    accessibilityLabel="Back to chats"
+                  >
+                    <Text style={styles.iconGlyph}>←</Text>
+                  </TouchableOpacity>
+                  <Text style={styles.brandTitleSingle}>Archived</Text>
+                </View>
 
-              <View style={styles.headerActions}>
+                <View style={styles.headerActions}>
+                  <TouchableOpacity
+                    style={[styles.iconBtn, showSearch && styles.iconBtnActive]}
+                    onPress={() => setShowSearch((prev) => !prev)}
+                    activeOpacity={0.75}
+                    accessibilityRole="button"
+                    accessibilityLabel="Search"
+                  >
+                    <Text style={[styles.iconGlyph, showSearch && styles.iconGlyphActive]}>🔍</Text>
+                  </TouchableOpacity>
+                  <ProfileMenu deviceId={device} />
+                </View>
+              </View>
+            ) : (
+              <View style={styles.headerBar}>
+                <Text style={styles.brandTitle}>{'Whatsapp\nMessages'}</Text>
+                <View style={styles.headerActions}>
+                  <TouchableOpacity
+                    style={[styles.iconBtn, showSearch && styles.iconBtnActive]}
+                    onPress={() => setShowSearch((prev) => !prev)}
+                    activeOpacity={0.75}
+                    accessibilityRole="button"
+                    accessibilityLabel="Search"
+                  >
+                    <Text style={[styles.iconGlyph, showSearch && styles.iconGlyphActive]}>🔍</Text>
+                  </TouchableOpacity>
+                  <ProfileMenu deviceId={device} />
+                </View>
+              </View>
+            )}
+
+            <View style={styles.listBody}>
+              <ConnectedChatList
+                key={`chats:${device}`}
+                deviceId={device}
+                selectedJid={selected?.jid ?? null}
+                onSelect={handleSelect}
+                showSearch={showSearch}
+                selectedJids={selectedJids}
+                onToggleSelect={handleToggleSelect}
+                pinnedMap={pinnedMap}
+                archivedJids={archivedJids}
+                viewingArchived={viewingArchived}
+                onOpenArchived={() => {
+                  clearSelection()
+                  setViewingArchived(true)
+                }}
+                onArchivedCountChange={setArchivedCount}
+              />
+
+              <View style={styles.fabRow}>
                 <TouchableOpacity
-                  style={[styles.iconBtn, showSearch && styles.iconBtnActive]}
-                  onPress={() => setShowSearch((prev) => !prev)}
-                  activeOpacity={0.75}
+                  style={styles.searchFab}
+                  onPress={() => setShowSearch(true)}
+                  activeOpacity={0.8}
                   accessibilityRole="button"
                   accessibilityLabel="Search"
                 >
-                  <Text style={[styles.iconGlyph, showSearch && styles.iconGlyphActive]}>🔍</Text>
+                  <Text style={styles.searchFabGlyph}>✦</Text>
                 </TouchableOpacity>
-                <ProfileMenu deviceId={device} />
-              </View>
-            </View>
-          ) : (
-            <View style={styles.headerBar}>
-              <Text style={styles.brandTitle}>{'Whatsapp\nMessages'}</Text>
-              <View style={styles.headerActions}>
+
                 <TouchableOpacity
-                  style={[styles.iconBtn, showSearch && styles.iconBtnActive]}
-                  onPress={() => setShowSearch((prev) => !prev)}
-                  activeOpacity={0.75}
+                  style={styles.startChatFab}
+                  onPress={() => onOpenContact?.()}
+                  activeOpacity={0.8}
                   accessibilityRole="button"
-                  accessibilityLabel="Search"
                 >
-                  <Text style={[styles.iconGlyph, showSearch && styles.iconGlyphActive]}>🔍</Text>
+                  <Text style={styles.startChatGlyph}>💬</Text>
+                  <Text style={styles.startChatText}>Start chat</Text>
                 </TouchableOpacity>
-                <ProfileMenu deviceId={device} />
               </View>
-            </View>
-          )}
-
-          <View style={styles.listBody}>
-            <ConnectedChatList
-              key={`chats:${device}`}
-              deviceId={device}
-              selectedJid={selected?.jid ?? null}
-              onSelect={handleSelect}
-              showSearch={showSearch}
-              selectedJids={selectedJids}
-              onToggleSelect={handleToggleSelect}
-              pinnedMap={pinnedMap}
-              archivedJids={archivedJids}
-              viewingArchived={viewingArchived}
-              onOpenArchived={() => {
-                clearSelection()
-                setViewingArchived(true)
-              }}
-              onArchivedCountChange={setArchivedCount}
-            />
-
-            <View style={styles.fabRow}>
-              <TouchableOpacity
-                style={styles.searchFab}
-                onPress={() => setShowSearch(true)}
-                activeOpacity={0.8}
-                accessibilityRole="button"
-                accessibilityLabel="Search"
-              >
-                <Text style={styles.searchFabGlyph}>✦</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.startChatFab}
-                onPress={() => onOpenContact?.()}
-                activeOpacity={0.8}
-                accessibilityRole="button"
-              >
-                <Text style={styles.startChatGlyph}>💬</Text>
-                <Text style={styles.startChatText}>Start chat</Text>
-              </TouchableOpacity>
             </View>
           </View>
-        </View>
+        ) : null}
 
-        <View style={styles.conversationCard}>
-          {selected ? (
-            <ConnectedMessageView
-              key={`${device}:${selected.jid}`}
-              chat={selected}
-              deviceId={device}
-            />
-          ) : (
-            <View style={styles.emptyConversation}>
-              <Text style={styles.emptyConversationText}>
-                Select a conversation from the list on the left
-              </Text>
-            </View>
-          )}
-        </View>
+        {showMessagePane ? (
+          <View style={[styles.conversationCard, isTablet && styles.conversationCardTablet]}>
+            {!isTablet && selected ? (
+              <View style={styles.headerBar}>
+                <View style={styles.headerLeft}>
+                  <TouchableOpacity
+                    style={styles.iconBtn}
+                    onPress={handleBackToChats}
+                    activeOpacity={0.75}
+                    accessibilityRole="button"
+                    accessibilityLabel="Back to chats"
+                  >
+                    <Text style={styles.iconGlyph}>←</Text>
+                  </TouchableOpacity>
+                  <Text style={styles.brandTitleSingle} numberOfLines={1}>
+                    {selected.name || selected.jid.split('@')[0]?.split(':')[0] || selected.jid}
+                  </Text>
+                </View>
+              </View>
+            ) : null}
+
+            {selected ? (
+              <ConnectedMessageView
+                key={`${device}:${selected.jid}`}
+                chat={selected}
+                deviceId={device}
+              />
+            ) : (
+              <View style={styles.emptyConversation}>
+                <Text style={styles.emptyConversationText}>
+                  Select a conversation from the list on the left
+                </Text>
+              </View>
+            )}
+          </View>
+        ) : null}
       </ScrollView>
 
-      <WhatsAppBottomNav activeTab="chats" />
+      {!isTablet && !selected ? <WhatsAppBottomNav activeTab="chats" /> : null}
     </View>
   )
 }
@@ -376,6 +415,10 @@ const styles = StyleSheet.create({
     paddingBottom: 24,
     gap: 14,
   },
+  scrollContentTablet: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
   guardContent: {
     flexGrow: 1,
     paddingHorizontal: 14,
@@ -387,6 +430,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#222e35',
     overflow: 'hidden',
+  },
+  listCardTablet: {
+    width: 360,
+    maxWidth: '42%',
   },
   headerBar: {
     flexDirection: 'row',
@@ -497,6 +544,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#222e35',
     overflow: 'hidden',
+  },
+  conversationCardTablet: {
+    flex: 1,
   },
   emptyConversation: {
     flex: 1,
