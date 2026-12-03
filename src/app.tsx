@@ -1,12 +1,17 @@
-import { useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Alert, StyleSheet, View } from 'react-native'
 import { useQueryClient } from '@tanstack/react-query'
 import type { RegistryDevice } from './api/types'
+import { LoginCodeDialog } from './components/auth/login-code-dialog'
+import { LoginQrDialog } from './components/auth/login-qr-dialog'
 import { isMessageOrChatEvent, onWsEvent } from './lib/events'
 import { wsClient } from './lib/ws'
 import { useConnection } from './stores/connection'
 import { useDeviceStore } from './stores/device'
+import ChatsPage from './pages/chats'
 import LodPage from './pages/loda'
+
+type AppRoute = 'loader' | 'qr' | 'phone' | 'chats'
 
 function useBootstrap() {
   const queryClient = useQueryClient()
@@ -86,9 +91,38 @@ export function useActiveRouteDevice(): RegistryDevice | null {
 export function AppView() {
   useBootstrap()
 
+  const activeDevice = useActiveRouteDevice()
+  const [route, setRoute] = useState<AppRoute>('loader')
+
+  const handleLoaderNavigate = useCallback((target: '/chats' | '/login/qr') => {
+    setRoute(target === '/chats' ? 'chats' : 'qr')
+  }, [])
+
+  const handleFeedback = useCallback((message: string, variant: 'success' | 'error') => {
+    Alert.alert(variant === 'success' ? 'Success' : 'Notice', message)
+  }, [])
+
   return (
     <View style={styles.container}>
-      <LodPage />
+      {route === 'loader' ? (
+        <LodPage onNavigate={handleLoaderNavigate} />
+      ) : route === 'qr' ? (
+        <LoginQrDialog
+          device={activeDevice}
+          onNavigatePhonePairing={() => setRoute('phone')}
+          onLoginSuccess={() => setRoute('chats')}
+          onFeedback={handleFeedback}
+        />
+      ) : route === 'phone' ? (
+        <LoginCodeDialog
+          device={activeDevice}
+          onNavigateQrLogin={() => setRoute('qr')}
+          onLoginSuccess={() => setRoute('chats')}
+          onFeedback={handleFeedback}
+        />
+      ) : (
+        <ChatsPage />
+      )}
     </View>
   )
 }
