@@ -5,7 +5,6 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
-  useWindowDimensions,
   View,
 } from 'react-native'
 import { useQueryClient } from '@tanstack/react-query'
@@ -20,8 +19,6 @@ import { ConnectedChatList } from '../components/chats/chat-list-pane'
 import { ConnectedMessageView } from '../components/chats/message-pane'
 import { selectedChatForDevice, type ChatSelection } from '../features/chat/device-scope'
 import { DeviceGuard, useSelectedDevice } from '../hooks/use-device-guard'
-
-const TABLET_MIN_DP = 600
 
 interface ChatsPageProps {
   initialJid?: string
@@ -40,9 +37,6 @@ export default function ChatsPage({
 }: ChatsPageProps) {
   const queryClient = useQueryClient()
   const device = useSelectedDevice()
-  const { width } = useWindowDimensions()
-  const isTablet = width >= TABLET_MIN_DP
-
   const [selection, setSelection] = useState<ChatSelection | null>(null)
   const [showSearch, setShowSearch] = useState(false)
   const [selectedJids, setSelectedJids] = useState<string[]>([])
@@ -99,10 +93,6 @@ export default function ChatsPage({
     },
     [device, onSelectChat],
   )
-
-  const handleBackToChats = useCallback(() => {
-    setSelection(null)
-  }, [])
 
   const handleToggleSelect = useCallback((jid: string) => {
     setSelectedJids((prev) =>
@@ -187,22 +177,16 @@ export default function ChatsPage({
   const isSelectionMode = selectedJids.length > 0
   const anySelectedPinned = selectedJids.some((jid) => Boolean(pinnedMap[jid]))
 
-  const showChatListPane = isTablet || !selected
-  const showMessagePane = isTablet || Boolean(selected)
-
   return (
     <View style={styles.screenRoot}>
       <ScrollView
         ref={scrollViewRef}
         style={styles.scrollArea}
-        contentContainerStyle={[
-          styles.scrollContent,
-          isTablet && styles.scrollContentTablet,
-        ]}
+        contentContainerStyle={styles.splitRow}
         keyboardShouldPersistTaps="handled"
       >
-        {showChatListPane ? (
-          <View style={[styles.listCard, isTablet && styles.listCardTablet]}>
+        <View style={styles.leftPane}>
+          <View style={styles.listCard}>
             {isSelectionMode ? (
               <View style={styles.headerBar}>
                 <View style={styles.headerLeft}>
@@ -280,7 +264,9 @@ export default function ChatsPage({
                   >
                     <Text style={styles.iconGlyph}>←</Text>
                   </TouchableOpacity>
-                  <Text style={styles.brandTitleSingle}>Archived</Text>
+                  <Text style={styles.brandTitleSingle} numberOfLines={1}>
+                    Archived
+                  </Text>
                 </View>
 
                 <View style={styles.headerActions}>
@@ -298,7 +284,9 @@ export default function ChatsPage({
               </View>
             ) : (
               <View style={styles.headerBar}>
-                <Text style={styles.brandTitle}>{'Whatsapp\nMessages'}</Text>
+                <Text style={styles.brandTitle} numberOfLines={2}>
+                  {'Whatsapp\nMessages'}
+                </Text>
                 <View style={styles.headerActions}>
                   <TouchableOpacity
                     style={[styles.iconBtn, showSearch && styles.iconBtnActive]}
@@ -351,34 +339,17 @@ export default function ChatsPage({
                   accessibilityRole="button"
                 >
                   <Text style={styles.startChatGlyph}>💬</Text>
-                  <Text style={styles.startChatText}>Start chat</Text>
+                  <Text style={styles.startChatText} numberOfLines={1}>
+                    Start chat
+                  </Text>
                 </TouchableOpacity>
               </View>
             </View>
           </View>
-        ) : null}
+        </View>
 
-        {showMessagePane ? (
-          <View style={[styles.conversationCard, isTablet && styles.conversationCardTablet]}>
-            {!isTablet && selected ? (
-              <View style={styles.headerBar}>
-                <View style={styles.headerLeft}>
-                  <TouchableOpacity
-                    style={styles.iconBtn}
-                    onPress={handleBackToChats}
-                    activeOpacity={0.75}
-                    accessibilityRole="button"
-                    accessibilityLabel="Back to chats"
-                  >
-                    <Text style={styles.iconGlyph}>←</Text>
-                  </TouchableOpacity>
-                  <Text style={styles.brandTitleSingle} numberOfLines={1}>
-                    {selected.name || selected.jid.split('@')[0]?.split(':')[0] || selected.jid}
-                  </Text>
-                </View>
-              </View>
-            ) : null}
-
+        <View style={styles.rightPane}>
+          <View style={styles.conversationCard}>
             {selected ? (
               <ConnectedMessageView
                 key={`${device}:${selected.jid}`}
@@ -393,10 +364,10 @@ export default function ChatsPage({
               </View>
             )}
           </View>
-        ) : null}
+        </View>
       </ScrollView>
 
-      {!isTablet && !selected ? <WhatsAppBottomNav activeTab="chats" /> : null}
+      <WhatsAppBottomNav activeTab="chats" />
     </View>
   )
 }
@@ -409,15 +380,21 @@ const styles = StyleSheet.create({
   scrollArea: {
     flex: 1,
   },
-  scrollContent: {
-    paddingHorizontal: 12,
-    paddingTop: 12,
-    paddingBottom: 24,
-    gap: 14,
-  },
-  scrollContentTablet: {
+  splitRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'stretch',
+    paddingHorizontal: 8,
+    paddingTop: 10,
+    paddingBottom: 20,
+    gap: 10,
+  },
+  leftPane: {
+    width: '44%',
+    minWidth: 165,
+  },
+  rightPane: {
+    flex: 1,
+    minWidth: 0,
   },
   guardContent: {
     flexGrow: 1,
@@ -431,53 +408,51 @@ const styles = StyleSheet.create({
     borderColor: '#222e35',
     overflow: 'hidden',
   },
-  listCardTablet: {
-    width: 360,
-    maxWidth: '42%',
-  },
   headerBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
     backgroundColor: '#111b21',
     borderBottomWidth: 1,
     borderBottomColor: '#222e35',
-    gap: 8,
+    gap: 6,
   },
   headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
     flex: 1,
     minWidth: 0,
   },
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 4,
   },
   brandTitle: {
-    fontSize: 19,
+    fontSize: 16,
     fontWeight: '700',
-    lineHeight: 23,
+    lineHeight: 20,
     color: '#e9edef',
+    flexShrink: 1,
   },
   brandTitleSingle: {
-    fontSize: 18,
+    fontSize: 15,
     fontWeight: '700',
     color: '#e9edef',
+    flexShrink: 1,
   },
   selectionCountText: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '600',
     color: '#e9edef',
   },
   iconBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     backgroundColor: '#202c33',
     alignItems: 'center',
     justifyContent: 'center',
@@ -488,28 +463,29 @@ const styles = StyleSheet.create({
     borderColor: '#25d366',
   },
   iconGlyph: {
-    fontSize: 15,
+    fontSize: 14,
     color: '#e9edef',
   },
   iconGlyphActive: {
     color: '#25d366',
   },
   listBody: {
-    padding: 10,
-    gap: 12,
+    padding: 8,
+    gap: 10,
     backgroundColor: '#0b141a',
   },
   fabRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'flex-end',
-    gap: 10,
+    gap: 8,
     paddingTop: 4,
+    flexWrap: 'wrap',
   },
   searchFab: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     backgroundColor: '#202c33',
     borderWidth: 1,
     borderColor: '#2a3942',
@@ -517,27 +493,28 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   searchFabGlyph: {
-    fontSize: 16,
+    fontSize: 15,
     color: '#25d366',
   },
   startChatFab: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
     borderRadius: 999,
     backgroundColor: '#25d366',
-    paddingHorizontal: 16,
-    paddingVertical: 11,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
   },
   startChatGlyph: {
-    fontSize: 14,
+    fontSize: 13,
   },
   startChatText: {
-    fontSize: 13.5,
+    fontSize: 12.5,
     fontWeight: '700',
     color: '#0b141a',
   },
   conversationCard: {
+    flex: 1,
     minHeight: 360,
     backgroundColor: '#111b21',
     borderRadius: 16,
@@ -545,18 +522,15 @@ const styles = StyleSheet.create({
     borderColor: '#222e35',
     overflow: 'hidden',
   },
-  conversationCardTablet: {
-    flex: 1,
-  },
   emptyConversation: {
     flex: 1,
     minHeight: 360,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 24,
+    padding: 16,
   },
   emptyConversationText: {
-    fontSize: 13.5,
+    fontSize: 12.5,
     color: '#8696a0',
     textAlign: 'center',
   },
