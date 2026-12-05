@@ -10,11 +10,21 @@ import {
   View,
 } from 'react-native'
 import { useQuery } from '@tanstack/react-query'
+import type { AppRoute } from '../app'
 import { listContacts, getUserAvatar } from '../api/user'
 import { DeviceGuard, useSelectedDevice } from '../hooks/use-device-guard'
 import { toApiError } from '../lib/api-error'
 import { connectionPlaceholder, trackedQueryFn, usePrivateQuery } from '../lib/private-query'
 import { useConnection } from '../stores/connection'
+
+// Ukubwa wa maandishi (ongeza au punguza namba hizi upendavyo)
+const FONT_PAGE_TITLE = 19
+const FONT_PAGE_SUBTITLE = 13.5
+const FONT_SECTION_LABEL = 13.5
+const FONT_CONTACT_NAME = 16
+const FONT_CONTACT_NUMBER = 13.5
+const FONT_SEARCH_INPUT = 15.5
+const FONT_AVATAR_INITIAL = 18
 
 const AVATAR_PALETTE = [
   { bg: '#81c784', color: '#0a3312' },
@@ -86,9 +96,10 @@ function formatContactNumber(jid: string): string {
 interface ContactPageProps {
   onBack?: () => void
   onSelectContact?: (jid: string) => void
+  onNavigate?: (route: AppRoute) => void
 }
 
-export default function ContactPage({ onBack, onSelectContact }: ContactPageProps) {
+export default function ContactPage({ onBack, onSelectContact, onNavigate }: ContactPageProps) {
   const device = useSelectedDevice()
   const [searchOpen, setSearchOpen] = useState(false)
   const [search, setSearch] = useState('')
@@ -124,8 +135,20 @@ export default function ContactPage({ onBack, onSelectContact }: ContactPageProp
     })
   }, [contacts, search])
 
+  const handleBack = () => {
+    if (onBack) {
+      onBack()
+      return
+    }
+    onNavigate?.('chats')
+  }
+
   const handleOpenChat = (jid: string) => {
-    onSelectContact?.(jid)
+    if (onSelectContact) {
+      onSelectContact(jid)
+      return
+    }
+    onNavigate?.('chats')
   }
 
   if (!device) {
@@ -142,7 +165,7 @@ export default function ContactPage({ onBack, onSelectContact }: ContactPageProp
         <View style={styles.topLeft}>
           <TouchableOpacity
             style={styles.iconBtn}
-            onPress={() => onBack?.()}
+            onPress={handleBack}
             activeOpacity={0.75}
             accessibilityRole="button"
             accessibilityLabel="Back"
@@ -301,7 +324,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   iconGlyph: {
-    fontSize: 16,
+    fontSize: 17,
     color: '#e9edef',
   },
   headerTitles: {
@@ -310,12 +333,12 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   pageTitle: {
-    fontSize: 16,
+    fontSize: FONT_PAGE_TITLE,
     fontWeight: '600',
     color: '#e9edef',
   },
   pageSubtitle: {
-    fontSize: 12,
+    fontSize: FONT_PAGE_SUBTITLE,
     color: '#8696a0',
   },
   searchWrap: {
@@ -326,16 +349,16 @@ const styles = StyleSheet.create({
     borderColor: '#2a3942',
     backgroundColor: '#111b21',
     paddingHorizontal: 10,
-    height: 40,
+    height: 44,
     gap: 8,
   },
   searchPrefix: {
-    fontSize: 14,
+    fontSize: 15,
     color: '#8696a0',
   },
   searchInput: {
     flex: 1,
-    fontSize: 14,
+    fontSize: FONT_SEARCH_INPUT,
     color: '#e9edef',
     paddingVertical: 4,
   },
@@ -343,11 +366,11 @@ const styles = StyleSheet.create({
     padding: 4,
   },
   clearSearchGlyph: {
-    fontSize: 13,
+    fontSize: 14,
     color: '#8696a0',
   },
   sectionLabel: {
-    fontSize: 12,
+    fontSize: FONT_SECTION_LABEL,
     fontWeight: '600',
     color: '#8696a0',
     paddingHorizontal: 4,
@@ -369,12 +392,12 @@ const styles = StyleSheet.create({
     paddingVertical: 32,
   },
   errorText: {
-    fontSize: 13.5,
+    fontSize: 14.5,
     color: '#f15c6d',
     textAlign: 'center',
   },
   emptyText: {
-    fontSize: 13.5,
+    fontSize: 14.5,
     color: '#8696a0',
     textAlign: 'center',
   },
@@ -398,7 +421,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 14,
-    paddingVertical: 11,
+    paddingVertical: 12,
     gap: 12,
   },
   contactRowLeft: {
@@ -409,9 +432,9 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   avatarCircle: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -421,7 +444,7 @@ const styles = StyleSheet.create({
     height: '100%',
   },
   avatarFallbackText: {
-    fontSize: 16,
+    fontSize: FONT_AVATAR_INITIAL,
     fontWeight: '700',
   },
   contactMeta: {
@@ -430,16 +453,16 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   contactName: {
-    fontSize: 14,
+    fontSize: FONT_CONTACT_NAME,
     fontWeight: '500',
     color: '#e9edef',
   },
   contactNumber: {
-    fontSize: 12,
+    fontSize: FONT_CONTACT_NUMBER,
     color: '#8696a0',
   },
   messageGlyph: {
-    fontSize: 16,
+    fontSize: 17,
     color: '#25d366',
   },
 })
