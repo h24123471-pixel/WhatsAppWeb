@@ -11,6 +11,18 @@ import {
 } from 'react-native'
 import { useQueryClient } from '@tanstack/react-query'
 import {
+  CheckCheck,
+  ChevronDown,
+  CornerUpRight,
+  Pencil,
+  Plus,
+  Smile,
+  Star,
+  Trash2,
+  Volume2,
+  X,
+} from 'lucide-react-native'
+import {
   deleteRequest,
   forwardRequest,
   playedRequest,
@@ -25,7 +37,7 @@ import { exec } from '../../api/request'
 import { useActionMutation } from '../../hooks/use-action-mutation'
 
 // ============================================================================
-// UKUBWA WA MAANDISHI (FONT SIZE SCALE) — Badilisha hizi unavyotaka
+// UKUBWA WA MAANDISHI (FONT SIZE SCALE) — Badilisha namba hizi unavyotaka
 // ============================================================================
 export const ACTION_MENU_TEXT = 17
 export const BUBBLE_BODY_TEXT = 16
@@ -41,7 +53,6 @@ export type MessageActionKind =
   | 'star'
   | 'read'
   | 'played'
-  | 'revoke'
   | 'delete'
 
 export interface LocalMessagePatch {
@@ -191,7 +202,7 @@ export function MessageBubbleDropdown({
         accessibilityRole="button"
         accessibilityLabel="Message options"
       >
-        <Text style={styles.triggerGlyph}>▾</Text>
+        <ChevronDown size={15} color="#8696a0" strokeWidth={2} />
       </TouchableOpacity>
     </View>
   )
@@ -208,7 +219,7 @@ export function RightPaneMessagePopup({
   bounds: PanePopupBounds
   onClose: () => void
   onQuickReact: (messageId: string, emoji: string) => void
-  onSelectAction: (action: MessageActionKind, id: string) => void
+  onSelectAction: (action: MessageActionKind, id: string, isDeleted?: boolean) => void
 }) {
   const [measured, setMeasured] = useState({
     width: POPUP_DEFAULT_WIDTH,
@@ -253,7 +264,7 @@ export function RightPaneMessagePopup({
 
   const pickAction = (action: MessageActionKind) => {
     onClose()
-    onSelectAction(action, popup.messageId)
+    onSelectAction(action, popup.messageId, popup.isDeleted)
   }
 
   const pickEmoji = (emoji: string) => {
@@ -311,7 +322,7 @@ export function RightPaneMessagePopup({
                   accessibilityRole="button"
                   accessibilityLabel="More reactions"
                 >
-                  <Text style={styles.moreEmojiText}>+</Text>
+                  <Plus size={15} color="#e9edef" strokeWidth={2.4} />
                 </TouchableOpacity>
               </View>
 
@@ -322,7 +333,9 @@ export function RightPaneMessagePopup({
                 onPress={() => pickAction('react')}
                 activeOpacity={0.75}
               >
-                <Text style={[styles.actionGlyph, styles.accentText]}>☺</Text>
+                <View style={styles.actionIconSlot}>
+                  <Smile size={16} color="#25d366" strokeWidth={2} />
+                </View>
                 <Text style={styles.actionLabel} numberOfLines={1}>
                   React
                 </Text>
@@ -333,7 +346,9 @@ export function RightPaneMessagePopup({
                 onPress={() => pickAction('update')}
                 activeOpacity={0.75}
               >
-                <Text style={[styles.actionGlyph, styles.mutedGlyph]}>✎</Text>
+                <View style={styles.actionIconSlot}>
+                  <Pencil size={15.5} color="#8696a0" strokeWidth={2} />
+                </View>
                 <Text style={styles.actionLabel} numberOfLines={1}>
                   Edit text
                 </Text>
@@ -344,7 +359,9 @@ export function RightPaneMessagePopup({
                 onPress={() => pickAction('forward')}
                 activeOpacity={0.75}
               >
-                <Text style={[styles.actionGlyph, styles.mutedGlyph]}>↪</Text>
+                <View style={styles.actionIconSlot}>
+                  <CornerUpRight size={16} color="#8696a0" strokeWidth={2} />
+                </View>
                 <Text style={styles.actionLabel} numberOfLines={1}>
                   Forward
                 </Text>
@@ -355,7 +372,9 @@ export function RightPaneMessagePopup({
                 onPress={() => pickAction('star')}
                 activeOpacity={0.75}
               >
-                <Text style={[styles.actionGlyph, styles.mutedGlyph]}>★</Text>
+                <View style={styles.actionIconSlot}>
+                  <Star size={16} color="#8696a0" strokeWidth={2} />
+                </View>
                 <Text style={styles.actionLabel} numberOfLines={1}>
                   Star / Unstar
                 </Text>
@@ -366,7 +385,9 @@ export function RightPaneMessagePopup({
                 onPress={() => pickAction('read')}
                 activeOpacity={0.75}
               >
-                <Text style={[styles.actionGlyph, styles.accentText]}>✓✓</Text>
+                <View style={styles.actionIconSlot}>
+                  <CheckCheck size={16} color="#25d366" strokeWidth={2} />
+                </View>
                 <Text style={styles.actionLabel} numberOfLines={1}>
                   Mark as read
                 </Text>
@@ -377,24 +398,15 @@ export function RightPaneMessagePopup({
                 onPress={() => pickAction('played')}
                 activeOpacity={0.75}
               >
-                <Text style={[styles.actionGlyph, styles.mutedGlyph]}>🔊</Text>
+                <View style={styles.actionIconSlot}>
+                  <Volume2 size={16} color="#8696a0" strokeWidth={2} />
+                </View>
                 <Text style={styles.actionLabel} numberOfLines={1}>
                   Mark audio played
                 </Text>
               </TouchableOpacity>
 
               <View style={styles.divider} />
-
-              <TouchableOpacity
-                style={styles.actionRow}
-                onPress={() => pickAction('revoke')}
-                activeOpacity={0.75}
-              >
-                <Text style={[styles.actionGlyph, styles.dangerText]}>🗑</Text>
-                <Text style={[styles.actionLabel, styles.dangerText]} numberOfLines={1}>
-                  Revoke (everyone)
-                </Text>
-              </TouchableOpacity>
             </>
           ) : null}
 
@@ -403,9 +415,11 @@ export function RightPaneMessagePopup({
             onPress={() => pickAction('delete')}
             activeOpacity={0.75}
           >
-            <Text style={[styles.actionGlyph, styles.dangerText]}>🗑</Text>
+            <View style={styles.actionIconSlot}>
+              <Trash2 size={16} color="#f15c6d" strokeWidth={2} />
+            </View>
             <Text style={[styles.actionLabel, styles.dangerText]} numberOfLines={1}>
-              Delete (for me)
+              Delete
             </Text>
           </TouchableOpacity>
         </ScrollView>
@@ -486,7 +500,7 @@ function QuickEmojiModal({
               accessibilityRole="button"
               accessibilityLabel="Close"
             >
-              <Text style={styles.dialogCloseGlyph}>✕</Text>
+              <X size={16} color="#e9edef" strokeWidth={2} />
             </TouchableOpacity>
           </View>
 
@@ -561,7 +575,7 @@ function ForwardModal({
               accessibilityRole="button"
               accessibilityLabel="Close"
             >
-              <Text style={styles.dialogCloseGlyph}>✕</Text>
+              <X size={16} color="#e9edef" strokeWidth={2} />
             </TouchableOpacity>
           </View>
 
@@ -591,6 +605,66 @@ function ForwardModal({
   )
 }
 
+function DeleteConfirmModal({
+  target,
+  onDeleteForMe,
+  onDeleteForEveryone,
+  onClose,
+}: {
+  target: { messageId: string; isDeleted: boolean } | null
+  onDeleteForMe: (messageId: string) => void
+  onDeleteForEveryone: (messageId: string) => void
+  onClose: () => void
+}) {
+  if (!target) return null
+
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable style={styles.dialogBackdrop} onPress={onClose}>
+        <Pressable style={styles.deletePromptCard} onPress={() => {}}>
+          <Text style={styles.deletePromptTitle}>Delete message?</Text>
+
+          <View style={styles.deletePromptActions}>
+            <TouchableOpacity
+              style={styles.deletePromptBtn}
+              onPress={onClose}
+              activeOpacity={0.75}
+            >
+              <Text style={styles.deletePromptCancelText}>Cancel</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.deletePromptBtn}
+              onPress={() => {
+                const id = target.messageId
+                onClose()
+                onDeleteForMe(id)
+              }}
+              activeOpacity={0.75}
+            >
+              <Text style={styles.deletePromptActionText}>Delete for me</Text>
+            </TouchableOpacity>
+
+            {!target.isDeleted ? (
+              <TouchableOpacity
+                style={styles.deletePromptBtn}
+                onPress={() => {
+                  const id = target.messageId
+                  onClose()
+                  onDeleteForEveryone(id)
+                }}
+                activeOpacity={0.75}
+              >
+                <Text style={styles.deletePromptActionText}>Delete for everyone</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  )
+}
+
 export function useMessageActions({
   chatJid,
   deviceId,
@@ -607,6 +681,10 @@ export function useMessageActions({
   const queryClient = useQueryClient()
   const [customReactMessageId, setCustomReactMessageId] = useState<string | null>(null)
   const [forwardMessageId, setForwardMessageId] = useState<string | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<{
+    messageId: string
+    isDeleted: boolean
+  } | null>(null)
 
   const invalidateChatMessages = () => {
     void queryClient.invalidateQueries({
@@ -664,7 +742,7 @@ export function useMessageActions({
   const revokeMutation = useActionMutation(
     (messageId: string) => exec(revokeRequest(messageId, { phone: chatJid })),
     {
-      successMessage: 'Message revoked',
+      successMessage: 'Message deleted for everyone',
       onSuccess: invalidateChatMessages,
     },
   )
@@ -672,7 +750,7 @@ export function useMessageActions({
   const deleteMutation = useActionMutation(
     (messageId: string) => exec(deleteRequest(messageId, { phone: chatJid })),
     {
-      successMessage: 'Message deleted',
+      successMessage: 'Message deleted for me',
       onSuccess: invalidateChatMessages,
     },
   )
@@ -709,7 +787,27 @@ export function useMessageActions({
     editMutation.mutate({ messageId, text: newText })
   }
 
-  const handleSelectAction = (action: MessageActionKind, messageId: string) => {
+  const handleDeleteForMe = (messageId: string) => {
+    setPatches((prev) => ({
+      ...prev,
+      [messageId]: { ...(prev[messageId] ?? {}), deleted: true },
+    }))
+    deleteMutation.mutate(messageId)
+  }
+
+  const handleDeleteForEveryone = (messageId: string) => {
+    setPatches((prev) => ({
+      ...prev,
+      [messageId]: { ...(prev[messageId] ?? {}), deleted: true },
+    }))
+    revokeMutation.mutate(messageId)
+  }
+
+  const handleSelectAction = (
+    action: MessageActionKind,
+    messageId: string,
+    isDeleted = false,
+  ) => {
     if (action === 'react') {
       setCustomReactMessageId(messageId)
       return
@@ -739,20 +837,8 @@ export function useMessageActions({
       playedMutation.mutate(messageId)
       return
     }
-    if (action === 'revoke') {
-      setPatches((prev) => ({
-        ...prev,
-        [messageId]: { ...(prev[messageId] ?? {}), deleted: true },
-      }))
-      revokeMutation.mutate(messageId)
-      return
-    }
     if (action === 'delete') {
-      setPatches((prev) => ({
-        ...prev,
-        [messageId]: { ...(prev[messageId] ?? {}), deleted: true },
-      }))
-      deleteMutation.mutate(messageId)
+      setDeleteTarget({ messageId, isDeleted })
     }
   }
 
@@ -767,6 +853,12 @@ export function useMessageActions({
         messageId={forwardMessageId}
         onForward={(messageId, phone) => forwardMutation.mutate({ messageId, phone })}
         onClose={() => setForwardMessageId(null)}
+      />
+      <DeleteConfirmModal
+        target={deleteTarget}
+        onDeleteForMe={handleDeleteForMe}
+        onDeleteForEveryone={handleDeleteForEveryone}
+        onClose={() => setDeleteTarget(null)}
       />
     </>
   )
@@ -789,10 +881,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  triggerGlyph: {
-    fontSize: 15,
-    color: '#8696a0',
   },
   paneOverlayRoot: {
     ...StyleSheet.absoluteFill,
@@ -844,11 +932,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: '#2a3942',
   },
-  moreEmojiText: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#e9edef',
-  },
   divider: {
     height: 1,
     backgroundColor: '#222e35',
@@ -861,23 +944,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 9,
   },
-  actionGlyph: {
+  actionIconSlot: {
     width: 22,
-    textAlign: 'center',
-    fontSize: ACTION_MENU_TEXT - 1,
-    fontWeight: '600',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   actionLabel: {
     flex: 1,
     fontSize: ACTION_MENU_TEXT - 1,
     fontWeight: '500',
     color: '#e9edef',
-  },
-  accentText: {
-    color: '#25d366',
-  },
-  mutedGlyph: {
-    color: '#8696a0',
   },
   dangerText: {
     color: '#f15c6d',
@@ -961,10 +1037,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dialogCloseGlyph: {
-    fontSize: 14,
-    color: '#e9edef',
-  },
   emojiGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1022,5 +1094,45 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '600',
     color: '#0b141a',
+  },
+  deletePromptCard: {
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: 340,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: '#2a3942',
+    backgroundColor: '#232d32',
+    paddingHorizontal: 22,
+    paddingTop: 22,
+    paddingBottom: 16,
+    gap: 20,
+  },
+  deletePromptTitle: {
+    fontSize: 20,
+    fontWeight: '500',
+    color: '#e9edef',
+  },
+  deletePromptActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    columnGap: 18,
+    rowGap: 8,
+  },
+  deletePromptBtn: {
+    paddingVertical: 6,
+    paddingHorizontal: 2,
+  },
+  deletePromptCancelText: {
+    fontSize: 14.5,
+    fontWeight: '600',
+    color: '#25d366',
+  },
+  deletePromptActionText: {
+    fontSize: 14.5,
+    fontWeight: '600',
+    color: '#25d366',
   },
 })
