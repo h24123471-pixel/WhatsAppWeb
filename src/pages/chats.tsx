@@ -8,6 +8,17 @@ import {
   View,
 } from 'react-native'
 import { useQueryClient } from '@tanstack/react-query'
+import {
+  Archive,
+  ArchiveRestore,
+  ArrowLeft,
+  MessageSquarePlus,
+  MoreVertical,
+  Pin,
+  PinOff,
+  Search,
+  Sparkles,
+} from 'lucide-react-native'
 import type { AppRoute } from '../app'
 import {
   archiveChat,
@@ -206,7 +217,7 @@ export default function ChatsPage({
           accessibilityRole="button"
           accessibilityLabel="Clear selection"
         >
-          <Text style={styles.iconGlyph}>←</Text>
+          <ArrowLeft size={16} color="#e9edef" strokeWidth={2} />
         </TouchableOpacity>
         <Text style={styles.selectionCountText}>{selectedJids.length}</Text>
       </View>
@@ -221,7 +232,7 @@ export default function ChatsPage({
             accessibilityRole="button"
             accessibilityLabel="Unpin"
           >
-            <Text style={styles.iconGlyph}>📌</Text>
+            <PinOff size={15} color="#e9edef" strokeWidth={2} />
           </TouchableOpacity>
         ) : (
           <TouchableOpacity
@@ -232,7 +243,7 @@ export default function ChatsPage({
             accessibilityRole="button"
             accessibilityLabel="Pin"
           >
-            <Text style={styles.iconGlyph}>📍</Text>
+            <Pin size={15} color="#e9edef" strokeWidth={2} />
           </TouchableOpacity>
         )}
 
@@ -244,7 +255,11 @@ export default function ChatsPage({
           accessibilityRole="button"
           accessibilityLabel={viewingArchived ? 'Unarchive' : 'Archive'}
         >
-          <Text style={styles.iconGlyph}>{viewingArchived ? '📤' : '📥'}</Text>
+          {viewingArchived ? (
+            <ArchiveRestore size={15} color="#e9edef" strokeWidth={2} />
+          ) : (
+            <Archive size={15} color="#e9edef" strokeWidth={2} />
+          )}
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -254,7 +269,7 @@ export default function ChatsPage({
           accessibilityRole="button"
           accessibilityLabel="Done"
         >
-          <Text style={styles.iconGlyph}>⋮</Text>
+          <MoreVertical size={15} color="#e9edef" strokeWidth={2} />
         </TouchableOpacity>
       </View>
     </View>
@@ -271,7 +286,7 @@ export default function ChatsPage({
           accessibilityRole="button"
           accessibilityLabel="Back to chats"
         >
-          <Text style={styles.iconGlyph}>←</Text>
+          <ArrowLeft size={16} color="#e9edef" strokeWidth={2} />
         </TouchableOpacity>
         <Text style={styles.brandTitleSingle} numberOfLines={1}>
           Archived
@@ -286,7 +301,11 @@ export default function ChatsPage({
           accessibilityRole="button"
           accessibilityLabel="Search"
         >
-          <Text style={[styles.iconGlyph, showSearch && styles.iconGlyphActive]}>🔍</Text>
+          <Search
+            size={15}
+            color={showSearch ? '#25d366' : '#e9edef'}
+            strokeWidth={2}
+          />
         </TouchableOpacity>
         <ProfileMenu deviceId={device} onNavigate={handleProfileMenuNavigate} />
       </View>
@@ -304,7 +323,11 @@ export default function ChatsPage({
           accessibilityRole="button"
           accessibilityLabel="Search"
         >
-          <Text style={[styles.iconGlyph, showSearch && styles.iconGlyphActive]}>🔍</Text>
+          <Search
+            size={15}
+            color={showSearch ? '#25d366' : '#e9edef'}
+            strokeWidth={2}
+          />
         </TouchableOpacity>
         <ProfileMenu deviceId={device} onNavigate={handleProfileMenuNavigate} />
       </View>
@@ -347,7 +370,7 @@ export default function ChatsPage({
           accessibilityRole="button"
           accessibilityLabel="Search"
         >
-          <Text style={styles.searchFabGlyph}>✦</Text>
+          <Sparkles size={16} color="#25d366" strokeWidth={2} />
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -356,7 +379,7 @@ export default function ChatsPage({
           activeOpacity={0.8}
           accessibilityRole="button"
         >
-          <Text style={styles.startChatGlyph}>💬</Text>
+          <MessageSquarePlus size={15} color="#0b141a" strokeWidth={2.2} />
           <Text style={styles.startChatText} numberOfLines={1}>
             Start chat
           </Text>
@@ -452,13 +475,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#25d366',
   },
-  iconGlyph: {
-    fontSize: 14,
-    color: '#e9edef',
-  },
-  iconGlyphActive: {
-    color: '#25d366',
-  },
   chatListScroll: {
     flex: 1,
     minHeight: 0,
@@ -484,10 +500,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  searchFabGlyph: {
-    fontSize: 15,
-    color: '#25d366',
-  },
   startChatFab: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -496,9 +508,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#25d366',
     paddingHorizontal: 12,
     paddingVertical: 9,
-  },
-  startChatGlyph: {
-    fontSize: 13,
   },
   startChatText: {
     fontSize: 12.5,
