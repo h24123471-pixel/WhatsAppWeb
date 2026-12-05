@@ -3,6 +3,7 @@ import { Alert, StyleSheet, View } from 'react-native'
 import { useQueryClient } from '@tanstack/react-query'
 import type { ChatInfo } from './api/chat'
 import type { RegistryDevice } from './api/types'
+import type { ProfileMenuRoute } from './components/shared/profile-menu'
 import { LoginCodeDialog } from './features/session/login-code-dialog'
 import { LoginQrDialog } from './features/session/login-qr-dialog'
 import { isMessageOrChatEvent, onWsEvent } from './lib/events'
@@ -134,6 +135,18 @@ export function AppView() {
     setRoute(tab)
   }, [])
 
+  const handleMenuNavigate = useCallback((menuRoute: ProfileMenuRoute) => {
+    if (menuRoute === '/account') {
+      setRoute('account')
+    } else if (menuRoute === '/scheduled') {
+      setRoute('scheduled')
+    } else if (menuRoute === '/settings') {
+      setRoute('settings')
+    } else if (menuRoute.startsWith('/contact')) {
+      setRoute('contact')
+    }
+  }, [])
+
   return (
     <View style={styles.container}>
       {route === 'loader' ? (
@@ -157,13 +170,18 @@ export function AppView() {
       ) : route === 'communities' ? (
         <CommunitiesPage />
       ) : route === 'calls' ? (
-        <CallsPage />
+        <CallsPage onNavigateTab={handleNavigateTab} />
       ) : route === 'contact' ? (
         <ContactPage />
       ) : route === 'account' ? (
         <AccountPage />
       ) : route === 'settings' ? (
-        <SettingsPage />
+        <SettingsPage
+          onBack={() => setRoute('chats')}
+          onOpenAccount={() => setRoute('account')}
+          onOpenDevices={() => setRoute('qr')}
+          onLogout={() => setRoute('loader')}
+        />
       ) : route === 'scheduled' ? (
         <ScheduledPage />
       ) : (
@@ -172,6 +190,7 @@ export function AppView() {
           onOpenContact={handleOpenContact}
           onSelectChat={handleSelectChat}
           onNavigateTab={handleNavigateTab}
+          onMenuNavigate={handleMenuNavigate}
         />
       )}
     </View>
