@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Star, User } from 'lucide-react-native'
 import {
   getChatMessages,
   type ChatInfo,
@@ -150,7 +151,7 @@ function SenderAvatar({
 }) {
   const connectionId = useConnection((state) => state.connectionId)
   const seed = senderJid || label
-  const initial = label.trim().slice(0, 1).toUpperCase() || '👤'
+  const initial = label.trim().slice(0, 1).toUpperCase()
 
   const avatarQuery = useQuery({
     queryKey: ['group-sender-avatar', deviceId, senderJid, connectionId],
@@ -171,8 +172,10 @@ function SenderAvatar({
     <View style={[styles.senderAvatar, { backgroundColor: palette.bg }]}>
       {avatarUrl ? (
         <Image source={{ uri: avatarUrl }} style={styles.senderAvatarImage} resizeMode="cover" />
-      ) : (
+      ) : initial ? (
         <Text style={[styles.senderAvatarText, { color: palette.color }]}>{initial}</Text>
+      ) : (
+        <User size={14} color={palette.color} strokeWidth={2.2} />
       )}
     </View>
   )
@@ -245,7 +248,7 @@ function MessageBubble({
           </View>
 
           {patch?.starred && !isDeleted ? (
-            <Text style={styles.starGlyph}>★</Text>
+            <Star size={14} color="#25d366" fill="#25d366" strokeWidth={2} />
           ) : null}
 
           {message.id ? (
@@ -695,10 +698,6 @@ const styles = StyleSheet.create({
   senderNameText: {
     fontSize: 12,
     fontWeight: '600',
-  },
-  starGlyph: {
-    fontSize: 14,
-    color: '#25d366',
   },
   quotedBox: {
     borderLeftWidth: 3,
