@@ -8,6 +8,7 @@ import {
   NewsletterChannelSection,
 } from '../components/updates/newsletter-channel-section'
 import { WhatsAppBottomNav, type WhatsAppNavTab } from '../components/shared/whatsapp-bottom-nav'
+import { SplitScreenShell } from '../components/shared/split-screen-shell'
 import { selectedChatForDevice, type ChatSelection } from '../features/chat/device-scope'
 import { DeviceGuard, useSelectedDevice } from '../hooks/use-device-guard'
 import { useDeviceAvatar } from '../hooks/use-device-avatar'
@@ -58,104 +59,70 @@ export default function UpdatesPage({ onNavigateTab }: UpdatesPageProps) {
     setSelectedMeta(meta)
   }
 
-  return (
-    <View style={styles.screenRoot}>
-      <View style={styles.splitRow}>
-        {/* KUSHOTO: Header fixed juu, status na channels zinascroll katikati, BottomNav fixed chini */}
-        <View style={styles.leftPane}>
-          <View style={styles.listCard}>
-            <View style={styles.headerBar}>
-              <Text style={styles.brandTitle} numberOfLines={2}>
-                {'Whatsapp\nUpdates'}
-              </Text>
-              <ProfileAvatar deviceId={device} />
-            </View>
-
-            <View style={styles.listBody}>
-              <ScrollView
-                style={styles.sectionsScroll}
-                contentContainerStyle={styles.sectionsScrollContent}
-                showsVerticalScrollIndicator={false}
-                keyboardShouldPersistTaps="handled"
-                nestedScrollEnabled
-              >
-                <View style={styles.sectionsStack}>
-                  <BroadcastStatusSection deviceId={device} />
-                  <NewsletterChannelSection
-                    deviceId={device}
-                    selectedJid={selectedChannel?.jid ?? null}
-                    onSelectChannel={handleSelectChannel}
-                  />
-                </View>
-              </ScrollView>
-            </View>
-          </View>
-
-          <View style={styles.leftBottomNavWrap}>
-            <WhatsAppBottomNav
-              activeTab="updates"
-              onSelectTab={(tab) => onNavigateTab?.(tab)}
-            />
-          </View>
-        </View>
-
-        {/* KULIA: Pane ya detail imefungwa ndani ya frame kama conversationCard */}
-        <View style={styles.rightPane}>
-          <View style={styles.detailCard}>
-            {selectedChannel ? (
-              <ChannelDetailPane
-                key={`${device}:${selectedChannel.jid}`}
-                chat={selectedChannel}
-                meta={selectedMeta}
-                deviceId={device}
-              />
-            ) : (
-              <View style={styles.emptyDetail}>
-                <Text style={styles.emptyDetailText}>
-                  Select a channel from the left or view a status
-                </Text>
-              </View>
-            )}
-          </View>
-        </View>
-      </View>
+  const leftHeader = (
+    <View style={styles.headerBar}>
+      <Text style={styles.brandTitle} numberOfLines={2}>
+        {'Whatsapp\nUpdates'}
+      </Text>
+      <ProfileAvatar deviceId={device} />
     </View>
+  )
+
+  const leftBody = (
+    <ScrollView
+      style={styles.sectionsScroll}
+      contentContainerStyle={styles.sectionsScrollContent}
+      showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+      nestedScrollEnabled
+    >
+      <View style={styles.sectionsStack}>
+        <BroadcastStatusSection deviceId={device} />
+        <NewsletterChannelSection
+          deviceId={device}
+          selectedJid={selectedChannel?.jid ?? null}
+          onSelectChannel={handleSelectChannel}
+        />
+      </View>
+    </ScrollView>
+  )
+
+  const rightContent = selectedChannel ? (
+    <ChannelDetailPane
+      key={`${device}:${selectedChannel.jid}`}
+      chat={selectedChannel}
+      meta={selectedMeta}
+      deviceId={device}
+    />
+  ) : (
+    <View style={styles.emptyDetail}>
+      <Text style={styles.emptyDetailText}>
+        Select a channel from the left or view a status
+      </Text>
+    </View>
+  )
+
+  return (
+    <SplitScreenShell
+      leftHeader={leftHeader}
+      leftBody={leftBody}
+      leftBottomNav={
+        <WhatsAppBottomNav
+          activeTab="updates"
+          onSelectTab={(tab) => onNavigateTab?.(tab)}
+        />
+      }
+      rightContent={rightContent}
+    />
   )
 }
 
 const styles = StyleSheet.create({
-  screenRoot: {
-    flex: 1,
-    backgroundColor: '#0b141a',
-  },
   guardRoot: {
     flex: 1,
     backgroundColor: '#0b141a',
     paddingHorizontal: 14,
     paddingVertical: 24,
-  },
-  splitRow: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'stretch',
-    paddingHorizontal: 8,
-    paddingTop: 10,
-    paddingBottom: 10,
-    gap: 10,
-  },
-  leftPane: {
-    width: '44%',
-    minWidth: 165,
-    gap: 8,
-  },
-  listCard: {
-    flex: 1,
-    minHeight: 0,
-    backgroundColor: '#111b21',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#222e35',
-    overflow: 'hidden',
   },
   headerBar: {
     flexDirection: 'row',
@@ -163,9 +130,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 10,
     paddingVertical: 10,
-    backgroundColor: '#111b21',
-    borderBottomWidth: 1,
-    borderBottomColor: '#222e35',
     gap: 6,
   },
   brandTitle: {
@@ -195,12 +159,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#25d366',
   },
-  listBody: {
-    flex: 1,
-    minHeight: 0,
-    padding: 8,
-    backgroundColor: '#0b141a',
-  },
   sectionsScroll: {
     flex: 1,
     minHeight: 0,
@@ -210,27 +168,6 @@ const styles = StyleSheet.create({
   },
   sectionsStack: {
     gap: 10,
-  },
-  leftBottomNavWrap: {
-    borderRadius: 14,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: '#222e35',
-    backgroundColor: '#111b21',
-  },
-  rightPane: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 0,
-  },
-  detailCard: {
-    flex: 1,
-    minHeight: 0,
-    backgroundColor: '#111b21',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#222e35',
-    overflow: 'hidden',
   },
   emptyDetail: {
     flex: 1,
