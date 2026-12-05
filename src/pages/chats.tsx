@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native'
 import { useQueryClient } from '@tanstack/react-query'
+import type { AppRoute } from '../app'
 import {
   archiveChat,
   pinChat,
@@ -25,6 +26,7 @@ import { DeviceGuard, useSelectedDevice } from '../hooks/use-device-guard'
 
 interface ChatsPageProps {
   initialJid?: string
+  onNavigate?: (route: AppRoute) => void
   onOpenContact?: () => void
   onSelectChat?: (chat: ChatInfo) => void
   onNavigateTab?: (tab: WhatsAppNavTab) => void
@@ -36,6 +38,7 @@ function notifyUser(message: string) {
 
 export default function ChatsPage({
   initialJid,
+  onNavigate,
   onOpenContact,
   onSelectChat,
   onNavigateTab,
@@ -188,6 +191,21 @@ export default function ChatsPage({
     }
   }
 
+  const handleProfileMenuNavigate = useCallback(
+    (menuRoute: string) => {
+      if (menuRoute === '/account') {
+        onNavigate?.('account')
+      } else if (menuRoute === '/scheduled') {
+        onNavigate?.('scheduled')
+      } else if (menuRoute === '/settings') {
+        onNavigate?.('settings')
+      } else if (menuRoute.startsWith('/contact')) {
+        onNavigate?.('contact')
+      }
+    },
+    [onNavigate],
+  )
+
   if (!device) {
     return (
       <View style={styles.guardRoot}>
@@ -308,7 +326,7 @@ export default function ChatsPage({
                   >
                     <Text style={[styles.iconGlyph, showSearch && styles.iconGlyphActive]}>🔍</Text>
                   </TouchableOpacity>
-                  <ProfileMenu deviceId={device} />
+                  <ProfileMenu deviceId={device} onNavigate={handleProfileMenuNavigate} />
                 </View>
               </View>
             ) : (
@@ -326,7 +344,7 @@ export default function ChatsPage({
                   >
                     <Text style={[styles.iconGlyph, showSearch && styles.iconGlyphActive]}>🔍</Text>
                   </TouchableOpacity>
-                  <ProfileMenu deviceId={device} />
+                  <ProfileMenu deviceId={device} onNavigate={handleProfileMenuNavigate} />
                 </View>
               </View>
             )}
