@@ -1,4 +1,5 @@
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { CircleDot, MessageSquare, Phone, Users } from 'lucide-react-native'
 
 export type WhatsAppNavTab = 'chats' | 'updates' | 'communities' | 'calls'
 
@@ -7,16 +8,31 @@ export type WhatsAppNavPath = '/chats' | '/updates' | '/communities' | '/calls'
 interface NavItemConfig {
   id: WhatsAppNavTab
   path: WhatsAppNavPath
-  glyph: string
   label: string
 }
 
 const NAV_ITEMS: NavItemConfig[] = [
-  { id: 'chats', path: '/chats', glyph: '💬', label: 'Chats' },
-  { id: 'updates', path: '/updates', glyph: '◔', label: 'Updates' },
-  { id: 'communities', path: '/communities', glyph: '👥', label: 'Communities' },
-  { id: 'calls', path: '/calls', glyph: '📞', label: 'Calls' },
+  { id: 'chats', path: '/chats', label: 'Chats' },
+  { id: 'updates', path: '/updates', label: 'Updates' },
+  { id: 'communities', path: '/communities', label: 'Communities' },
+  { id: 'calls', path: '/calls', label: 'Calls' },
 ]
+
+function NavTabIcon({ id, isActive }: { id: WhatsAppNavTab; isActive: boolean }) {
+  const color = isActive ? '#25d366' : '#8696a0'
+  const strokeWidth = isActive ? 2.2 : 2
+
+  switch (id) {
+    case 'chats':
+      return <MessageSquare size={18} color={color} strokeWidth={strokeWidth} />
+    case 'updates':
+      return <CircleDot size={18} color={color} strokeWidth={strokeWidth} />
+    case 'communities':
+      return <Users size={18} color={color} strokeWidth={strokeWidth} />
+    case 'calls':
+      return <Phone size={18} color={color} strokeWidth={strokeWidth} />
+  }
+}
 
 export function WhatsAppBottomNav({
   activeTab,
@@ -49,7 +65,7 @@ export function WhatsAppBottomNav({
             accessibilityLabel={tab.label}
           >
             <View style={[styles.iconPill, isActive && styles.iconPillActive]}>
-              <Text style={[styles.glyph, isActive && styles.glyphActive]}>{tab.glyph}</Text>
+              <NavTabIcon id={tab.id} isActive={isActive} />
             </View>
             <Text
               style={[styles.label, isActive && styles.labelActive]}
@@ -86,21 +102,13 @@ const styles = StyleSheet.create({
   },
   iconPill: {
     paddingHorizontal: 14,
-    paddingVertical: 3,
+    paddingVertical: 4,
     borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
   },
   iconPillActive: {
     backgroundColor: 'rgba(37, 211, 102, 0.16)',
-  },
-  glyph: {
-    fontSize: 16,
-    lineHeight: 20,
-    color: '#8696a0',
-  },
-  glyphActive: {
-    color: '#25d366',
   },
   label: {
     fontSize: 11.5,
