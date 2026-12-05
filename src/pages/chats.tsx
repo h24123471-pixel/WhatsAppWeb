@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
   Alert,
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -45,8 +48,27 @@ export default function ChatsPage({
   const [viewingArchived, setViewingArchived] = useState(false)
   const [archivedCount, setArchivedCount] = useState(0)
   const [isActing, setIsActing] = useState(false)
+  const [keyboardHeight, setKeyboardHeight] = useState(0)
 
   const selected = selectedChatForDevice(selection, device)
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow'
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide'
+
+    const onShow = Keyboard.addListener(showEvent, (e) => {
+      const h = e.endCoordinates?.height ?? 0
+      setKeyboardHeight(h > 0 ? h : 0)
+    })
+    const onHide = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0)
+    })
+
+    return () => {
+      onShow.remove()
+      onHide.remove()
+    }
+  }, [])
 
   useEffect(() => {
     if (!device) {
@@ -176,8 +198,19 @@ export default function ChatsPage({
   const anySelectedPinned = selectedJids.some((jid) => Boolean(pinnedMap[jid]))
 
   return (
-    <View style={styles.screenRoot}>
-      <View style={styles.splitRow}>
+    <KeyboardAvoidingView
+      style={styles.screenRoot}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      enabled={Platform.OS === 'ios'}
+    >
+      <View
+        style={[
+          styles.splitRow,
+          Platform.OS === 'android' && keyboardHeight > 0
+            ? { paddingBottom: keyboardHeight + 8 }
+            : null,
+        ]}
+      >
         {/* KUSHOTO: Header fixed juu, orodha ya chats inascroll katikati, BottomNav fixed chini */}
         <View style={styles.leftPane}>
           <View style={styles.listCard}>
@@ -354,7 +387,7 @@ export default function ChatsPage({
           </View>
         </View>
 
-        {/* KULIA: Pane ya ujumbe imefungwa ndani ya frame ya skrini; compose inabaki chini */}
+        {/* KULIA: Pane ya ujumbe imefungwa ndani ya frame; compose hupanda juu keyboard ikitokea */}
         <View style={styles.rightPane}>
           <View style={styles.conversationCard}>
             {selected ? (
@@ -373,7 +406,7 @@ export default function ChatsPage({
           </View>
         </View>
       </View>
-    </View>
+    </KeyboardAvoidingView>
   )
 }
 
