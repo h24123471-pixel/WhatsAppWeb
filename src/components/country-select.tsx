@@ -10,6 +10,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native'
+import { Check, ChevronDown, ChevronUp } from 'lucide-react-native'
 
 export interface CountryOption {
   code: string
@@ -313,7 +314,11 @@ export function CountrySelect({
             {value.name}
           </Text>
         </View>
-        <Text style={styles.chevron}>{open ? '▴' : '▾'}</Text>
+        {open ? (
+          <ChevronUp size={16} color="#8696a0" strokeWidth={2} />
+        ) : (
+          <ChevronDown size={16} color="#8696a0" strokeWidth={2} />
+        )}
       </TouchableOpacity>
 
       <Modal
@@ -379,7 +384,9 @@ export function CountrySelect({
 
                       <View style={styles.rowRight}>
                         <Text style={styles.dialCode}>{country.dial}</Text>
-                        {isSelected ? <Text style={styles.checkmark}>✓</Text> : null}
+                        {isSelected ? (
+                          <Check size={16} color="#25d366" strokeWidth={2.4} />
+                        ) : null}
                       </View>
                     </TouchableOpacity>
                   )
@@ -429,10 +436,6 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 15,
     color: '#e9edef',
-  },
-  chevron: {
-    fontSize: 12,
-    color: '#8696a0',
   },
   backdrop: {
     flex: 1,
@@ -529,10 +532,5 @@ const styles = StyleSheet.create({
   dialCode: {
     fontSize: 13.5,
     color: '#8696a0',
-  },
-  checkmark: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#25d366',
   },
 })
