@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native'
 import { useQueryClient } from '@tanstack/react-query'
+import type { AppRoute } from '../app'
 import { AvatarForm } from '../features/account/avatar-form'
 import { BusinessProfileForm } from '../features/account/business-profile-form'
 import { ChangeAvatarForm } from '../features/account/change-avatar-form'
@@ -24,6 +25,17 @@ import { useDeviceAvatar } from '../hooks/use-device-avatar'
 import { DeviceGuard, useSelectedDevice } from '../hooks/use-device-guard'
 import { useDevices } from '../hooks/use-devices'
 import { useConnection } from '../stores/connection'
+
+// ============================================================================
+// UKUBWA WA MAANDISHI (FONT SIZE SCALE) — Badilisha namba hizi unavyotaka
+// ============================================================================
+const IDENTITY_NAME_TEXT = 21.5
+const IDENTITY_SUBTITLE_TEXT = 13.5
+const SECTION_TITLE_TEXT = 17
+const SECTION_DESC_TEXT = 13.5
+const MENU_TITLE_TEXT = 15.5
+const MENU_SUB_TEXT = 13
+const TAB_TEXT = 14
 
 interface LookupType {
   value: string
@@ -200,6 +212,7 @@ interface AccountPageProps {
   onOpenDevices?: () => void
   onOpenSettings?: () => void
   onLogout?: () => void
+  onNavigate?: (route: AppRoute) => void
 }
 
 export default function AccountPage({
@@ -207,6 +220,7 @@ export default function AccountPage({
   onOpenDevices,
   onOpenSettings,
   onLogout,
+  onNavigate,
 }: AccountPageProps) {
   const queryClient = useQueryClient()
   const selectedDeviceId = useSelectedDevice()
@@ -232,6 +246,30 @@ export default function AccountPage({
     [devices, selectedDeviceId],
   )
 
+  const handleBack = () => {
+    if (onBack) {
+      onBack()
+      return
+    }
+    onNavigate?.('settings')
+  }
+
+  const handleOpenDevices = () => {
+    if (onOpenDevices) {
+      onOpenDevices()
+      return
+    }
+    onNavigate?.('qr')
+  }
+
+  const handleOpenSettings = () => {
+    if (onOpenSettings) {
+      onOpenSettings()
+      return
+    }
+    onNavigate?.('settings')
+  }
+
   const handleSyncAccount = () => {
     void queryClient.invalidateQueries({ queryKey: ['devices'] })
     setSynced(true)
@@ -244,7 +282,11 @@ export default function AccountPage({
   const handleLogout = () => {
     queryClient.clear()
     disconnect()
-    onLogout?.()
+    if (onLogout) {
+      onLogout()
+      return
+    }
+    onNavigate?.('loader')
   }
 
   if (!selectedDeviceId) {
@@ -272,7 +314,7 @@ export default function AccountPage({
       <View style={styles.topBar}>
         <TouchableOpacity
           style={styles.iconCircleBtn}
-          onPress={() => onBack?.()}
+          onPress={handleBack}
           activeOpacity={0.75}
           accessibilityRole="button"
           accessibilityLabel="Back"
@@ -370,7 +412,7 @@ export default function AccountPage({
           <View style={styles.menuGroupCard}>
             <TouchableOpacity
               style={styles.menuRow}
-              onPress={() => onOpenDevices?.()}
+              onPress={handleOpenDevices}
               activeOpacity={0.75}
             >
               <View style={styles.menuRowLeft}>
@@ -391,7 +433,7 @@ export default function AccountPage({
 
             <TouchableOpacity
               style={styles.menuRow}
-              onPress={() => onOpenSettings?.()}
+              onPress={handleOpenSettings}
               activeOpacity={0.75}
             >
               <View style={styles.menuRowLeft}>
@@ -481,17 +523,17 @@ const styles = StyleSheet.create({
     color: '#8696a0',
   },
   syncText: {
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: '500',
     color: '#8696a0',
   },
   syncedGlyph: {
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: '700',
     color: '#25d366',
   },
   syncedText: {
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: '600',
     color: '#25d366',
   },
@@ -531,12 +573,12 @@ const styles = StyleSheet.create({
   },
   identityName: {
     marginTop: 4,
-    fontSize: 20,
+    fontSize: IDENTITY_NAME_TEXT,
     fontWeight: '700',
     color: '#e9edef',
   },
   identitySubtitle: {
-    fontSize: 12,
+    fontSize: IDENTITY_SUBTITLE_TEXT,
     color: '#8696a0',
   },
   statusPill: {
@@ -563,7 +605,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#fbbf24',
   },
   statusLabel: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '600',
   },
   statusLabelOnline: {
@@ -592,7 +634,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#25d366',
   },
   tabText: {
-    fontSize: 13,
+    fontSize: TAB_TEXT,
     fontWeight: '600',
     color: '#8696a0',
   },
@@ -614,12 +656,12 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   sectionCardTitle: {
-    fontSize: 15.5,
+    fontSize: SECTION_TITLE_TEXT,
     fontWeight: '600',
     color: '#e9edef',
   },
   sectionCardDesc: {
-    fontSize: 12.5,
+    fontSize: SECTION_DESC_TEXT,
     color: '#8696a0',
   },
   sectionCardBody: {
@@ -648,7 +690,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   menuGlyph: {
-    fontSize: 16,
+    fontSize: 17,
     color: '#8696a0',
   },
   accentGlyph: {
@@ -663,23 +705,23 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   menuTitle: {
-    fontSize: 14,
+    fontSize: MENU_TITLE_TEXT,
     fontWeight: '500',
     color: '#e9edef',
   },
   menuSub: {
-    fontSize: 12,
+    fontSize: MENU_SUB_TEXT,
     color: '#8696a0',
   },
   dangerTitle: {
-    fontSize: 14,
+    fontSize: MENU_TITLE_TEXT,
     fontWeight: '600',
     color: '#f15c6d',
   },
   chevronText: {
-    fontSize: 20,
+    fontSize: 21,
     color: '#8696a0',
-    lineHeight: 22,
+    lineHeight: 23,
   },
   rowDivider: {
     height: 1,
@@ -713,14 +755,14 @@ const styles = StyleSheet.create({
     backgroundColor: '#25d366',
   },
   lookupChipGlyph: {
-    fontSize: 13,
+    fontSize: 13.5,
     color: '#8696a0',
   },
   lookupChipGlyphActive: {
     color: '#0b141a',
   },
   lookupChipText: {
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: '500',
     color: '#8696a0',
   },
@@ -732,7 +774,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   pickerLabel: {
-    fontSize: 12,
+    fontSize: 12.5,
     color: '#8696a0',
   },
   pickerTrigger: {
@@ -747,7 +789,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   pickerTriggerText: {
-    fontSize: 14,
+    fontSize: 14.5,
     color: '#e9edef',
   },
   pickerChevron: {
@@ -772,7 +814,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   modalTitle: {
-    fontSize: 14,
+    fontSize: 14.5,
     fontWeight: '600',
     color: '#25d366',
     paddingHorizontal: 8,
@@ -790,7 +832,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#202c33',
   },
   modalOptionText: {
-    fontSize: 14,
+    fontSize: 14.5,
     color: '#e9edef',
   },
   modalOptionTextActive: {
@@ -798,7 +840,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   modalCheck: {
-    fontSize: 14,
+    fontSize: 14.5,
     fontWeight: '700',
     color: '#25d366',
   },
