@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import {
   Image,
-  Modal,
   Pressable,
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
   type StyleProp,
   type ViewStyle,
@@ -15,12 +15,18 @@ import { useDevices } from '../../hooks/use-devices'
 
 // Badilisha namba hii (kwa dp): punguza mfano 124 au ongeza mfano 170
 const MENU_WIDTH = 136
+const MENU_SAFE_MARGIN = 10
 
 export type ProfileMenuRoute =
   | '/account'
   | '/scheduled'
   | '/contact?mode=new-group'
   | '/settings'
+
+function clampNumber(value: number, min: number, max: number): number {
+  if (max <= min) return min
+  return Math.max(min, Math.min(value, max))
+}
 
 function ProfileAvatar({ deviceId }: { deviceId: string }) {
   const { data: devices } = useDevices()
@@ -59,7 +65,30 @@ export function ProfileMenu({
   onNavigate?: (route: ProfileMenuRoute) => void
   style?: StyleProp<ViewStyle>
 }) {
+  const { width: winWidth, height: winHeight } = useWindowDimensions()
   const [open, setOpen] = useState(false)
+  const [triggerRef, setTriggerRef] = useState<View | null>(null)
+  const [anchor, setAnchor] = useState({ x: 180, y: 52, width: 34, height: 34 })
+  const [menuSize, setMenuSize] = useState({ width: MENU_WIDTH, height: 184 })
+
+  const handleToggle = () => {
+    if (open) {
+      setOpen(false)
+      return
+    }
+
+    if (!triggerRef) {
+      setOpen(true)
+      return
+    }
+
+    triggerRef.measureInWindow((x, y, width, height) => {
+      if (width > 0 || height > 0) {
+        setAnchor({ x, y, width, height })
+      }
+      setOpen(true)
+    })
+  }
 
   const go = (customHandler: (() => void) | undefined, fallbackRoute: ProfileMenuRoute) => {
     setOpen(false)
@@ -70,28 +99,67 @@ export function ProfileMenu({
     }
   }
 
+  const effectiveWidth = Math.min(MENU_WIDTH, Math.max(110, winWidth - MENU_SAFE_MARGIN * 2))
+  const desiredLeft = anchor.x + anchor.width - effectiveWidth
+  const left = clampNumber(
+    desiredLeft,
+    MENU_SAFE_MARGIN,
+    Math.max(MENU_SAFE_MARGIN, winWidth - effectiveWidth - MENU_SAFE_MARGIN),
+  )
+
+  const belowTop = anchor.y + anchor.height + 4
+  const aboveTop = anchor.y - menuSize.height - 4
+  const maxBottom = winHeight - MENU_SAFE_MARGIN
+  const desiredTop =
+    belowTop + menuSize.height <= maxBottom
+      ? belowTop
+      : aboveTop >= MENU_SAFE_MARGIN
+        ? aboveTop
+        : belowTop
+
+  const top = clampNumber(
+    desiredTop,
+    MENU_SAFE_MARGIN,
+    Math.max(MENU_SAFE_MARGIN, maxBottom - Math.min(menuSize.height, maxBottom - MENU_SAFE_MARGIN)),
+  )
+
   return (
     <View style={[styles.container, style]}>
       <ProfileAvatar deviceId={deviceId} />
 
-      <TouchableOpacity
-        style={[styles.iconBtn, open && styles.iconBtnActive]}
-        onPress={() => setOpen((prev) => !prev)}
-        activeOpacity={0.8}
-        accessibilityRole="button"
-        accessibilityLabel="More options"
-      >
-        <Text style={styles.moreIcon}>⋮</Text>
-      </TouchableOpacity>
+      <View ref={setTriggerRef} collapsable={false}>
+        <TouchableOpacity
+          style={[styles.iconBtn, open && styles.iconBtnActive]}
+          onPress={handleToggle}
+          activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel="More options"
+        >
+          <Text style={styles.moreIcon}>⋮</Text>
+        </TouchableOpacity>
+      </View>
 
-      <Modal
-        visible={open}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setOpen(false)}
-      >
-        <Pressable style={styles.backdrop} onPress={() => setOpen(false)}>
-          <Pressable style={[styles.menuCard, { width: MENU_WIDTH }]} onPress={() => {}}>
+      {open ? (
+        <View style={styles.inlineOverlayRoot} pointerEvents="box-none">
+          <Pressable style={styles.inlineBackdrop} onPress={() => setOpen(false)} />
+          <View
+            onLayout={(e) => {
+              const { width, height } = e.nativeEvent.layout
+              if (width > 0 && height > 0) {
+                setMenuSize((prev) =>
+                  prev.width === width && prev.height === height ? prev : { width, height },
+                )
+              }
+            }}
+            style={[
+              styles.menuCard,
+              {
+                width: effectiveWidth,
+                left,
+                top,
+              },
+            ]}
+          >
             <TouchableOpacity
               style={styles.menuItem}
               onPress={() => go(onAccount, '/account')}
@@ -123,9 +191,9 @@ export function ProfileMenu({
             >
               <Text style={styles.menuItemText}>Settings</Text>
             </TouchableOpacity>
-          </Pressable>
-        </Pressable>
-      </Modal>
+          </View>
+        </View>
+      ) : null}
     </View>
   )
 }
@@ -171,20 +239,27 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#e9edef',
   },
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(11, 20, 26, 0.55)',
-    alignItems: 'flex-end',
-    paddingTop: 56,
-    paddingHorizontal: 14,
+  inlineOverlayRoot: {
+    position: 'fixed' as never,
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 40,
+  },
+  inlineBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(11, 20, 26, 0.35)',
   },
   menuCard: {
+    position: 'absolute',
     borderRadius: 10,
     borderWidth: 1,
     borderColor: '#2a3942',
     backgroundColor: '#111b21',
     paddingVertical: 4,
     overflow: 'hidden',
+    elevation: 12,
   },
   menuItem: {
     paddingHorizontal: 14,
