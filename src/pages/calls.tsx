@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native'
+import { PhoneOff } from 'lucide-react-native'
 import { WhatsAppBottomNav, type WhatsAppNavTab } from '../components/shared/whatsapp-bottom-nav'
 import { SplitScreenShell } from '../components/shared/split-screen-shell'
 import { CallRejectForm } from '../features/call/call-reject-form'
@@ -71,7 +72,7 @@ export default function CallsPage({ onNavigateTab }: CallsPageProps) {
       <View style={styles.infoCard}>
         <View style={styles.controlBanner}>
           <View style={styles.bannerIconCircle}>
-            <Text style={styles.bannerIconGlyph}>📵</Text>
+            <PhoneOff size={16} color="#25d366" strokeWidth={2} />
           </View>
           <View style={styles.bannerTextCol}>
             <Text style={styles.bannerTitle} numberOfLines={1}>
@@ -212,9 +213,6 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(37, 211, 102, 0.16)',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  bannerIconGlyph: {
-    fontSize: 15,
   },
   bannerTextCol: {
     flex: 1,
