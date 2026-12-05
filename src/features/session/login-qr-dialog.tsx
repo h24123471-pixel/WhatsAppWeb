@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native'
 import { useQueryClient } from '@tanstack/react-query'
+import { ChevronRight, RotateCw } from 'lucide-react-native'
 import { deviceStatus, loginDevice } from '../../api/devices'
 import type { LoginQr, RegistryDevice } from '../../api/types'
 import { useAppInfo } from '../../hooks/use-app-info'
@@ -137,7 +138,8 @@ export function LoginQrDialog({
                     onPress={() => void requestQr(deviceId)}
                     activeOpacity={0.8}
                   >
-                    <Text style={styles.retryBtnText}>↻ Retry</Text>
+                    <RotateCw size={13} color="#0b141a" strokeWidth={2.4} />
+                    <Text style={styles.retryBtnText}>Retry</Text>
                   </TouchableOpacity>
                 ) : null}
               </View>
@@ -205,7 +207,8 @@ export function LoginQrDialog({
           onPress={openPhonePairing}
           activeOpacity={0.75}
         >
-          <Text style={styles.phoneLinkText}>Log in with phone number &gt;</Text>
+          <Text style={styles.phoneLinkText}>Log in with phone number</Text>
+          <ChevronRight size={15} color="#25d366" strokeWidth={2.2} />
         </TouchableOpacity>
       </View>
     </View>
@@ -318,6 +321,9 @@ const styles = StyleSheet.create({
   },
   retryBtn: {
     marginTop: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
     borderRadius: 999,
     backgroundColor: '#25d366',
     paddingHorizontal: 14,
@@ -383,7 +389,10 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(37, 211, 102, 0.14)',
   },
   phoneLinkBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
     alignSelf: 'flex-start',
+    gap: 2,
     paddingVertical: 4,
   },
   phoneLinkText: {
