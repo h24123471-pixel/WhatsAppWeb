@@ -346,6 +346,10 @@ export default function ChatsPage({
               </View>
             </View>
           </View>
+
+          <View style={styles.leftBottomNavWrap}>
+            <WhatsAppBottomNav activeTab="chats" />
+          </View>
         </View>
 
         <View style={styles.rightPane}>
@@ -366,8 +370,6 @@ export default function ChatsPage({
           </View>
         </View>
       </ScrollView>
-
-      <WhatsAppBottomNav activeTab="chats" />
     </View>
   )
 }
@@ -391,6 +393,14 @@ const styles = StyleSheet.create({
   leftPane: {
     width: '44%',
     minWidth: 165,
+    gap: 8,
+  },
+  leftBottomNavWrap: {
+    borderRadius: 14,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#222e35',
+    backgroundColor: '#111b21',
   },
   rightPane: {
     flex: 1,
