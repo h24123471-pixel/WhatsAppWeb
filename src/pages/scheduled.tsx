@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native'
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query'
+import type { AppRoute } from '../app'
 import {
   listSchedules,
   pauseSchedule,
@@ -31,12 +32,12 @@ const PAGE_SIZE = 25
 // ============================================================================
 // UKUBWA WA MAANDISHI (FONT SIZE SCALE) — Badilisha namba hizi unavyotaka
 // ============================================================================
-const PAGE_TITLE_TEXT = 24
-const PAGE_SUBTITLE_TEXT = 14
-const ITEM_TITLE_TEXT = 17
-const ITEM_DESC_TEXT = 14.5
-const DETAIL_LABEL_TEXT = 13.5
-const DETAIL_VALUE_TEXT = 14
+const PAGE_TITLE_TEXT = 25
+const PAGE_SUBTITLE_TEXT = 14.5
+const ITEM_TITLE_TEXT = 18
+const ITEM_DESC_TEXT = 15
+const DETAIL_LABEL_TEXT = 14
+const DETAIL_VALUE_TEXT = 14.5
 
 const STATUS_FILTERS: { value: ScheduleStatus | 'all'; label: string }[] = [
   { value: 'all', label: 'All' },
@@ -220,9 +221,11 @@ function ScheduleItemRow({
 function ScheduleListView({
   device,
   onBack,
+  onNavigate,
 }: {
   device: string
   onBack?: () => void
+  onNavigate?: (route: AppRoute) => void
 }) {
   const queryClient = useQueryClient()
   const [status, setStatus] = useState<ScheduleStatus | 'all'>('all')
@@ -260,6 +263,14 @@ function ScheduleListView({
         ? cancel.variables
         : undefined
 
+  const handleBack = () => {
+    if (onBack) {
+      onBack()
+      return
+    }
+    onNavigate?.('chats')
+  }
+
   const run = (action: ScheduleAction, id: string) => {
     const options = { onSettled: refresh }
     if (action === 'pause') {
@@ -294,7 +305,7 @@ function ScheduleListView({
         <View style={styles.topLeft}>
           <TouchableOpacity
             style={styles.iconCircleBtn}
-            onPress={() => onBack?.()}
+            onPress={handleBack}
             activeOpacity={0.75}
             accessibilityRole="button"
             accessibilityLabel="Back"
@@ -487,7 +498,12 @@ function ScheduleListView({
   )
 }
 
-export default function ScheduledPage({ onBack }: { onBack?: () => void }) {
+interface ScheduledPageProps {
+  onBack?: () => void
+  onNavigate?: (route: AppRoute) => void
+}
+
+export default function ScheduledPage({ onBack, onNavigate }: ScheduledPageProps) {
   const device = useSelectedDevice()
   if (!device) {
     return (
@@ -496,7 +512,7 @@ export default function ScheduledPage({ onBack }: { onBack?: () => void }) {
       </ScrollView>
     )
   }
-  return <ScheduleListView key={device} device={device} onBack={onBack} />
+  return <ScheduleListView key={device} device={device} onBack={onBack} onNavigate={onNavigate} />
 }
 
 const styles = StyleSheet.create({
@@ -544,7 +560,7 @@ const styles = StyleSheet.create({
     color: '#e9edef',
   },
   refreshGlyph: {
-    fontSize: 17,
+    fontSize: 18,
     color: '#25d366',
   },
   headerTextCol: {
@@ -604,7 +620,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   searchIcon: {
-    fontSize: 14,
+    fontSize: 15,
     color: '#8696a0',
   },
   searchInput: {
@@ -615,8 +631,8 @@ const styles = StyleSheet.create({
   },
   typeSelectBtn: {
     height: 44,
-    minWidth: 118,
-    maxWidth: 145,
+    minWidth: 120,
+    maxWidth: 150,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -655,7 +671,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   modalTitle: {
-    fontSize: 15,
+    fontSize: 15.5,
     fontWeight: '600',
     color: '#25d366',
     paddingHorizontal: 8,
@@ -676,7 +692,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#202c33',
   },
   modalOptionText: {
-    fontSize: 14,
+    fontSize: 14.5,
     color: '#e9edef',
   },
   modalOptionTextActive: {
@@ -684,7 +700,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   modalCheck: {
-    fontSize: 14,
+    fontSize: 14.5,
     fontWeight: '700',
     color: '#25d366',
   },
@@ -810,11 +826,11 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   metaAccent: {
-    fontSize: 13,
+    fontSize: 13.5,
     color: '#25d366',
   },
   metaMuted: {
-    fontSize: 13,
+    fontSize: 13.5,
     color: '#8696a0',
   },
   metaText: {
