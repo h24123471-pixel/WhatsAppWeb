@@ -6,13 +6,11 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   getChatMessages,
-  requestChatHistory,
   type ChatInfo,
   type MessageInfo,
 } from '../../api/chat'
@@ -25,15 +23,16 @@ import {
   isGroupJid,
 } from './chat-list-pane'
 import {
-  BUBBLE_BODY_TEXT,
   BubbleEditForm,
   DELETED_MESSAGE_TEXT,
   extractDeletedMessageIdsFromEvent,
   isServerMessageDeleted,
   MessageBubbleDropdown,
+  RightPaneMessagePopup,
   useMessageActions,
+  type ActiveMessagePopupState,
   type LocalMessagePatch,
-  type MessageActionKind,
+  type PanePopupBounds,
 } from './message-actions-sheet'
 import { MessageComposer } from './message-composer'
 import { chatMessagesQueryKey } from '../../features/chat/device-scope'
@@ -49,8 +48,6 @@ import { connectionPlaceholder, trackedQueryFn } from '../../lib/private-query'
 import { useConnection } from '../../stores/connection'
 
 const MESSAGE_PAGE_SIZE = 30
-const HISTORY_POLL_MS = 3_000
-const HISTORY_POLL_WINDOW_MS = 30_000
 
 const AVATAR_PALETTE = [
   { bg: '#81c784', color: '#0a3312' },
@@ -188,10 +185,10 @@ function MessageBubble({
   isGroup,
   patch,
   isEditing,
+  paneRef,
   onSaveEdit,
   onCancelEdit,
-  onQuickReact,
-  onSelectAction,
+  onOpenPopup,
 }: {
   message: MessageInfo
   quoted?: MessageInfo | null
@@ -199,10 +196,10 @@ function MessageBubble({
   isGroup: boolean
   patch?: LocalMessagePatch
   isEditing: boolean
+  paneRef: React.RefObject<ComponentRef<typeof View> | null>
   onSaveEdit: (messageId: string, newText: string) => void
   onCancelEdit: () => void
-  onQuickReact: (messageId: string, emoji: string) => void
-  onSelectAction: (action: MessageActionKind, id: string) => void
+  onOpenPopup: (state: ActiveMessagePopupState) => void
 }) {
   const isDeleted = Boolean(patch?.deleted) || isServerMessageDeleted(message)
   const hasMedia = !isDeleted && Boolean(message.media_type && message.media_type !== '')
@@ -255,8 +252,8 @@ function MessageBubble({
             <MessageBubbleDropdown
               messageId={message.id}
               isDeleted={isDeleted}
-              onQuickReact={onQuickReact}
-              onSelectAction={onSelectAction}
+              paneRef={paneRef}
+              onOpenPopup={onOpenPopup}
             />
           ) : null}
         </View>
@@ -333,14 +330,19 @@ export function ConnectedMessageView({ chat, deviceId }: { chat: ChatInfo; devic
   const connectionId = useConnection((state) => state.connectionId)
   const listRef = useRef<FlatList<MessageInfo>>(null)
   const messageInputRef = useRef<ComponentRef<typeof TextInput>>(null)
+  const paneBodyRef = useRef<ComponentRef<typeof View>>(null)
 
   const [search] = useState('')
   const [mediaOnly] = useState(false)
-  const [offset, setOffset] = useState(0)
   const [draft, setDraft] = useState('')
-  const [historyPollUntil, setHistoryPollUntil] = useState(0)
   const [patches, setPatches] = useState<Record<string, LocalMessagePatch>>({})
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null)
+  const [activePopup, setActivePopup] = useState<ActiveMessagePopupState | null>(null)
+  const [paneBounds, setPaneBounds] = useState<PanePopupBounds>({
+    width: 320,
+    height: 500,
+    composerHeight: 64,
+  })
   const { draft: scheduleDraft, patch: patchSchedule, reset: resetSchedule } = useScheduleDraft()
 
   const { handleQuickReact, handleSaveEdit, handleSelectAction, actionModals } =
@@ -352,7 +354,7 @@ export function ConnectedMessageView({ chat, deviceId }: { chat: ChatInfo; devic
       setEditingMessageId,
     })
 
-  const filters = { search, mediaOnly, offset }
+  const filters = { search, mediaOnly, offset: 0 }
   const query = useQuery({
     queryKey: chatMessagesQueryKey(deviceId, chat.jid, filters, connectionId),
     queryFn: trackedQueryFn(connectionId, () =>
@@ -362,7 +364,7 @@ export function ConnectedMessageView({ chat, deviceId }: { chat: ChatInfo; devic
           search: search || undefined,
           media_only: mediaOnly || undefined,
           limit: MESSAGE_PAGE_SIZE,
-          offset,
+          offset: 0,
         },
         deviceId,
       ),
@@ -370,7 +372,6 @@ export function ConnectedMessageView({ chat, deviceId }: { chat: ChatInfo; devic
     enabled: connectionId !== null,
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
-    refetchInterval: () => (Date.now() < historyPollUntil ? HISTORY_POLL_MS : false),
     placeholderData:
       connectionPlaceholder<Awaited<ReturnType<typeof getChatMessages>>>(connectionId),
   })
@@ -396,6 +397,10 @@ export function ConnectedMessageView({ chat, deviceId }: { chat: ChatInfo; devic
     })
   }, [refetch])
 
+  useEffect(() => {
+    setActivePopup(null)
+  }, [chat.jid])
+
   const messages = useMemo(
     () => sortMessagesChronologically(query.data?.data ?? []),
     [query.data?.data],
@@ -404,7 +409,6 @@ export function ConnectedMessageView({ chat, deviceId }: { chat: ChatInfo; devic
     () => new Map(messages.map((message) => [message.id, message])),
     [messages],
   )
-  const total = query.data?.pagination.total ?? 0
   const responseChat = query.data?.chat_info
   const resolvedChat = responseChat?.jid === chat.jid ? responseChat : chat
   const displayTitle = chatDisplayName(resolvedChat)
@@ -432,11 +436,6 @@ export function ConnectedMessageView({ chat, deviceId }: { chat: ChatInfo; devic
     },
   )
 
-  const historyMutation = useActionMutation(() => requestChatHistory(chat.jid, MESSAGE_PAGE_SIZE), {
-    successMessage: 'Asked the phone for older messages; they appear once it answers',
-    onSuccess: () => setHistoryPollUntil(Date.now() + HISTORY_POLL_WINDOW_MS),
-  })
-
   const replyTarget = (message: MessageInfo) => {
     const id = repliedToId(message)
     return id === undefined ? undefined : (messagesById.get(id) ?? null)
@@ -453,44 +452,25 @@ export function ConnectedMessageView({ chat, deviceId }: { chat: ChatInfo; devic
         </View>
 
         <View style={styles.headerActions}>
-          {offset > 0 ? (
-            <TouchableOpacity
-              style={styles.miniBtn}
-              onPress={() => setOffset((prev) => Math.max(0, prev - MESSAGE_PAGE_SIZE))}
-              activeOpacity={0.75}
-            >
-              <Text style={styles.miniBtnText}>Newer</Text>
-            </TouchableOpacity>
-          ) : null}
-
-          {offset + MESSAGE_PAGE_SIZE < total ? (
-            <TouchableOpacity
-              style={styles.miniBtn}
-              onPress={() => setOffset((prev) => prev + MESSAGE_PAGE_SIZE)}
-              activeOpacity={0.75}
-            >
-              <Text style={styles.miniBtnText}>Older</Text>
-            </TouchableOpacity>
-          ) : null}
-
-          {total > 0 && offset + MESSAGE_PAGE_SIZE >= total ? (
-            <TouchableOpacity
-              style={styles.miniBtn}
-              disabled={historyMutation.isPending}
-              onPress={() => historyMutation.mutate(undefined)}
-              activeOpacity={0.75}
-              accessibilityRole="button"
-              accessibilityLabel="Fetch older from phone"
-            >
-              <Text style={styles.miniBtnText}>🕒</Text>
-            </TouchableOpacity>
-          ) : null}
-
           <ChatControls chat={resolvedChat} />
         </View>
       </View>
 
-      <View style={styles.bodyCard}>
+      <View
+        ref={paneBodyRef}
+        collapsable={false}
+        onLayout={(e) => {
+          const { width, height } = e.nativeEvent.layout
+          if (width > 0 && height > 0) {
+            setPaneBounds((prev) =>
+              prev.width === width && prev.height === height
+                ? prev
+                : { ...prev, width, height },
+            )
+          }
+        }}
+        style={styles.bodyCard}
+      >
         {query.isLoading ? (
           <View style={styles.centerLoading}>
             <ActivityIndicator size="small" color="#25d366" />
@@ -527,10 +507,10 @@ export function ConnectedMessageView({ chat, deviceId }: { chat: ChatInfo; devic
                     isGroup={isGroup}
                     patch={patches[message.id]}
                     isEditing={editingMessageId === message.id}
+                    paneRef={paneBodyRef}
                     onSaveEdit={handleSaveEdit}
                     onCancelEdit={() => setEditingMessageId(null)}
-                    onQuickReact={handleQuickReact}
-                    onSelectAction={handleSelectAction}
+                    onOpenPopup={setActivePopup}
                   />
                 </View>
               )
@@ -538,14 +518,33 @@ export function ConnectedMessageView({ chat, deviceId }: { chat: ChatInfo; devic
           />
         )}
 
-        <MessageComposer
-          draft={draft}
-          onDraftChange={setDraft}
-          onSendMessage={(trimmed) => sendMutation.mutate(trimmed)}
-          isSending={sendMutation.isPending}
-          scheduleDraft={scheduleDraft}
-          onPatchSchedule={patchSchedule}
-          inputRef={messageInputRef}
+        <View
+          onLayout={(e) => {
+            const { height } = e.nativeEvent.layout
+            if (height > 0) {
+              setPaneBounds((prev) =>
+                prev.composerHeight === height ? prev : { ...prev, composerHeight: height },
+              )
+            }
+          }}
+        >
+          <MessageComposer
+            draft={draft}
+            onDraftChange={setDraft}
+            onSendMessage={(trimmed) => sendMutation.mutate(trimmed)}
+            isSending={sendMutation.isPending}
+            scheduleDraft={scheduleDraft}
+            onPatchSchedule={patchSchedule}
+            inputRef={messageInputRef}
+          />
+        </View>
+
+        <RightPaneMessagePopup
+          popup={activePopup}
+          bounds={paneBounds}
+          onClose={() => setActivePopup(null)}
+          onQuickReact={handleQuickReact}
+          onSelectAction={handleSelectAction}
         />
       </View>
 
@@ -588,22 +587,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
   },
-  miniBtn: {
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: '#2a3942',
-    backgroundColor: '#202c33',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-  },
-  miniBtnText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#e9edef',
-  },
   bodyCard: {
     flex: 1,
     backgroundColor: '#0b141a',
+    position: 'relative',
   },
   centerLoading: {
     flex: 1,
