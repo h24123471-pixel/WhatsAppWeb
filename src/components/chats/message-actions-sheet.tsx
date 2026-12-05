@@ -1,4 +1,4 @@
-import { useState, type Dispatch, type SetStateAction } from 'react'
+import { useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import {
   Modal,
   Pressable,
@@ -31,6 +31,9 @@ export const ACTION_MENU_TEXT = 17
 export const BUBBLE_BODY_TEXT = 16
 export const DELETED_MESSAGE_TEXT = 15
 
+const POPUP_SAFE_MARGIN = 10
+const POPUP_DEFAULT_WIDTH = 256
+
 export type MessageActionKind =
   | 'react'
   | 'update'
@@ -48,8 +51,27 @@ export interface LocalMessagePatch {
   deleted?: boolean
 }
 
+export interface ActiveMessagePopupState {
+  messageId: string
+  isDeleted: boolean
+  anchorX: number
+  anchorY: number
+  anchorHeight: number
+}
+
+export interface PanePopupBounds {
+  width: number
+  height: number
+  composerHeight: number
+}
+
 const QUICK_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏']
 const PICKER_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '👏', '🎉', '💯']
+
+function clampNumber(value: number, min: number, max: number): number {
+  if (max <= min) return min
+  return Math.max(min, Math.min(value, max))
+}
 
 export function isServerMessageDeleted(message: {
   content?: string
@@ -107,147 +129,282 @@ export function extractDeletedMessageIdsFromEvent(event: unknown): string[] {
 export function MessageBubbleDropdown({
   messageId,
   isDeleted,
-  onQuickReact,
-  onSelectAction,
+  paneRef,
+  onOpenPopup,
 }: {
   messageId: string
   isDeleted: boolean
-  onQuickReact: (messageId: string, emoji: string) => void
-  onSelectAction: (action: MessageActionKind, id: string) => void
+  paneRef: RefObject<View | null>
+  onOpenPopup: (state: ActiveMessagePopupState) => void
 }) {
-  const [open, setOpen] = useState(false)
+  const [triggerRef, setTriggerRef] = useState<View | null>(null)
 
-  const pickAction = (action: MessageActionKind) => {
-    setOpen(false)
-    onSelectAction(action, messageId)
-  }
+  const handlePress = () => {
+    if (!triggerRef || !paneRef.current) {
+      onOpenPopup({
+        messageId,
+        isDeleted,
+        anchorX: 120,
+        anchorY: 140,
+        anchorHeight: 24,
+      })
+      return
+    }
 
-  const pickEmoji = (emoji: string) => {
-    setOpen(false)
-    onQuickReact(messageId, emoji)
+    triggerRef.measureLayout(
+      paneRef.current,
+      (x, y, _w, h) => {
+        onOpenPopup({
+          messageId,
+          isDeleted,
+          anchorX: x,
+          anchorY: y,
+          anchorHeight: h,
+        })
+      },
+      () => {
+        onOpenPopup({
+          messageId,
+          isDeleted,
+          anchorX: 120,
+          anchorY: 140,
+          anchorHeight: 24,
+        })
+      },
+    )
   }
 
   return (
-    <View style={styles.triggerWrap}>
+    <View ref={setTriggerRef} style={styles.triggerWrap} collapsable={false}>
       <TouchableOpacity
         style={styles.triggerBtn}
-        onPress={() => setOpen(true)}
+        onPress={handlePress}
         activeOpacity={0.75}
         accessibilityRole="button"
         accessibilityLabel="Message options"
       >
         <Text style={styles.triggerGlyph}>▾</Text>
       </TouchableOpacity>
+    </View>
+  )
+}
 
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <Pressable style={styles.backdrop} onPress={() => setOpen(false)}>
-          <Pressable style={styles.sheetCard} onPress={() => {}}>
-            <ScrollView style={styles.sheetScroll} contentContainerStyle={styles.sheetContent}>
-              {!isDeleted ? (
-                <>
-                  <View style={styles.quickEmojiRow}>
-                    {QUICK_EMOJIS.map((emoji) => (
-                      <TouchableOpacity
-                        key={emoji}
-                        style={styles.quickEmojiBtn}
-                        onPress={() => pickEmoji(emoji)}
-                        activeOpacity={0.75}
-                      >
-                        <Text style={styles.quickEmojiText}>{emoji}</Text>
-                      </TouchableOpacity>
-                    ))}
-                    <TouchableOpacity
-                      style={styles.moreEmojiBtn}
-                      onPress={() => pickAction('react')}
-                      activeOpacity={0.75}
-                      accessibilityRole="button"
-                      accessibilityLabel="More reactions"
-                    >
-                      <Text style={styles.moreEmojiText}>+</Text>
-                    </TouchableOpacity>
-                  </View>
+export function RightPaneMessagePopup({
+  popup,
+  bounds,
+  onClose,
+  onQuickReact,
+  onSelectAction,
+}: {
+  popup: ActiveMessagePopupState | null
+  bounds: PanePopupBounds
+  onClose: () => void
+  onQuickReact: (messageId: string, emoji: string) => void
+  onSelectAction: (action: MessageActionKind, id: string) => void
+}) {
+  const [measured, setMeasured] = useState({
+    width: POPUP_DEFAULT_WIDTH,
+    height: 360,
+  })
 
-                  <View style={styles.divider} />
+  if (!popup) return null
 
+  const paneW = bounds.width > 0 ? bounds.width : 320
+  const paneH = bounds.height > 0 ? bounds.height : 500
+  const composerH = bounds.composerHeight > 0 ? bounds.composerHeight : 64
+
+  const maxPopupWidth = Math.max(190, paneW - POPUP_SAFE_MARGIN * 2)
+  const popupWidth = Math.min(POPUP_DEFAULT_WIDTH, maxPopupWidth)
+
+  // Nafasi ya juu na chini ndani ya pane bila kugusa compose bar
+  const minTop = POPUP_SAFE_MARGIN
+  const maxBottom = Math.max(minTop + 140, paneH - composerH - POPUP_SAFE_MARGIN)
+  const maxAvailableHeight = Math.max(140, maxBottom - minTop)
+  const effectiveHeight = Math.min(measured.height, maxAvailableHeight)
+
+  // Panga kushoto/kulia ndani ya ukuta wa rightPane
+  const desiredLeft = popup.anchorX - popupWidth + 24
+  const left = clampNumber(
+    desiredLeft,
+    POPUP_SAFE_MARGIN,
+    Math.max(POPUP_SAFE_MARGIN, paneW - popupWidth - POPUP_SAFE_MARGIN),
+  )
+
+  // Jaribu kuweka chini ya bubble/trigger; ikibana na compose, weka juu
+  const belowTop = popup.anchorY + popup.anchorHeight + 6
+  const aboveTop = popup.anchorY - effectiveHeight - 6
+  const fitsBelow = belowTop + effectiveHeight <= maxBottom
+  const desiredTop = fitsBelow
+    ? belowTop
+    : aboveTop >= minTop
+      ? aboveTop
+      : belowTop
+
+  const top = clampNumber(
+    desiredTop,
+    minTop,
+    Math.max(minTop, maxBottom - effectiveHeight),
+  )
+
+  const pickAction = (action: MessageActionKind) => {
+    onClose()
+    onSelectAction(action, popup.messageId)
+  }
+
+  const pickEmoji = (emoji: string) => {
+    onClose()
+    onQuickReact(popup.messageId, emoji)
+  }
+
+  return (
+    <View style={styles.paneOverlayRoot} pointerEvents="box-none">
+      <Pressable style={styles.paneBackdrop} onPress={onClose} />
+
+      <View
+        onLayout={(e) => {
+          const { width, height } = e.nativeEvent.layout
+          if (width > 0 && height > 0) {
+            setMeasured((prev) =>
+              prev.width === width && prev.height === height ? prev : { width, height },
+            )
+          }
+        }}
+        style={[
+          styles.sheetCard,
+          {
+            width: popupWidth,
+            maxHeight: maxAvailableHeight,
+            left,
+            top,
+          },
+        ]}
+      >
+        <ScrollView
+          style={[styles.sheetScroll, { maxHeight: maxAvailableHeight }]}
+          contentContainerStyle={styles.sheetContent}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          nestedScrollEnabled
+        >
+          {!popup.isDeleted ? (
+            <>
+              <View style={styles.quickEmojiRow}>
+                {QUICK_EMOJIS.map((emoji) => (
                   <TouchableOpacity
-                    style={styles.actionRow}
-                    onPress={() => pickAction('react')}
+                    key={emoji}
+                    style={styles.quickEmojiBtn}
+                    onPress={() => pickEmoji(emoji)}
                     activeOpacity={0.75}
                   >
-                    <Text style={[styles.actionGlyph, styles.accentText]}>☺</Text>
-                    <Text style={styles.actionLabel}>React</Text>
+                    <Text style={styles.quickEmojiText}>{emoji}</Text>
                   </TouchableOpacity>
+                ))}
+                <TouchableOpacity
+                  style={styles.moreEmojiBtn}
+                  onPress={() => pickAction('react')}
+                  activeOpacity={0.75}
+                  accessibilityRole="button"
+                  accessibilityLabel="More reactions"
+                >
+                  <Text style={styles.moreEmojiText}>+</Text>
+                </TouchableOpacity>
+              </View>
 
-                  <TouchableOpacity
-                    style={styles.actionRow}
-                    onPress={() => pickAction('update')}
-                    activeOpacity={0.75}
-                  >
-                    <Text style={[styles.actionGlyph, styles.mutedGlyph]}>✎</Text>
-                    <Text style={styles.actionLabel}>Edit text</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.actionRow}
-                    onPress={() => pickAction('forward')}
-                    activeOpacity={0.75}
-                  >
-                    <Text style={[styles.actionGlyph, styles.mutedGlyph]}>↪</Text>
-                    <Text style={styles.actionLabel}>Forward</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.actionRow}
-                    onPress={() => pickAction('star')}
-                    activeOpacity={0.75}
-                  >
-                    <Text style={[styles.actionGlyph, styles.mutedGlyph]}>★</Text>
-                    <Text style={styles.actionLabel}>Star / Unstar</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.actionRow}
-                    onPress={() => pickAction('read')}
-                    activeOpacity={0.75}
-                  >
-                    <Text style={[styles.actionGlyph, styles.accentText]}>✓✓</Text>
-                    <Text style={styles.actionLabel}>Mark as read</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.actionRow}
-                    onPress={() => pickAction('played')}
-                    activeOpacity={0.75}
-                  >
-                    <Text style={[styles.actionGlyph, styles.mutedGlyph]}>🔊</Text>
-                    <Text style={styles.actionLabel}>Mark audio played</Text>
-                  </TouchableOpacity>
-
-                  <View style={styles.divider} />
-
-                  <TouchableOpacity
-                    style={styles.actionRow}
-                    onPress={() => pickAction('revoke')}
-                    activeOpacity={0.75}
-                  >
-                    <Text style={[styles.actionGlyph, styles.dangerText]}>🗑</Text>
-                    <Text style={[styles.actionLabel, styles.dangerText]}>Revoke (everyone)</Text>
-                  </TouchableOpacity>
-                </>
-              ) : null}
+              <View style={styles.divider} />
 
               <TouchableOpacity
                 style={styles.actionRow}
-                onPress={() => pickAction('delete')}
+                onPress={() => pickAction('react')}
+                activeOpacity={0.75}
+              >
+                <Text style={[styles.actionGlyph, styles.accentText]}>☺</Text>
+                <Text style={styles.actionLabel} numberOfLines={1}>
+                  React
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.actionRow}
+                onPress={() => pickAction('update')}
+                activeOpacity={0.75}
+              >
+                <Text style={[styles.actionGlyph, styles.mutedGlyph]}>✎</Text>
+                <Text style={styles.actionLabel} numberOfLines={1}>
+                  Edit text
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.actionRow}
+                onPress={() => pickAction('forward')}
+                activeOpacity={0.75}
+              >
+                <Text style={[styles.actionGlyph, styles.mutedGlyph]}>↪</Text>
+                <Text style={styles.actionLabel} numberOfLines={1}>
+                  Forward
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.actionRow}
+                onPress={() => pickAction('star')}
+                activeOpacity={0.75}
+              >
+                <Text style={[styles.actionGlyph, styles.mutedGlyph]}>★</Text>
+                <Text style={styles.actionLabel} numberOfLines={1}>
+                  Star / Unstar
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.actionRow}
+                onPress={() => pickAction('read')}
+                activeOpacity={0.75}
+              >
+                <Text style={[styles.actionGlyph, styles.accentText]}>✓✓</Text>
+                <Text style={styles.actionLabel} numberOfLines={1}>
+                  Mark as read
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.actionRow}
+                onPress={() => pickAction('played')}
+                activeOpacity={0.75}
+              >
+                <Text style={[styles.actionGlyph, styles.mutedGlyph]}>🔊</Text>
+                <Text style={styles.actionLabel} numberOfLines={1}>
+                  Mark audio played
+                </Text>
+              </TouchableOpacity>
+
+              <View style={styles.divider} />
+
+              <TouchableOpacity
+                style={styles.actionRow}
+                onPress={() => pickAction('revoke')}
                 activeOpacity={0.75}
               >
                 <Text style={[styles.actionGlyph, styles.dangerText]}>🗑</Text>
-                <Text style={[styles.actionLabel, styles.dangerText]}>Delete (for me)</Text>
+                <Text style={[styles.actionLabel, styles.dangerText]} numberOfLines={1}>
+                  Revoke (everyone)
+                </Text>
               </TouchableOpacity>
-            </ScrollView>
-          </Pressable>
-        </Pressable>
-      </Modal>
+            </>
+          ) : null}
+
+          <TouchableOpacity
+            style={styles.actionRow}
+            onPress={() => pickAction('delete')}
+            activeOpacity={0.75}
+          >
+            <Text style={[styles.actionGlyph, styles.dangerText]}>🗑</Text>
+            <Text style={[styles.actionLabel, styles.dangerText]} numberOfLines={1}>
+              Delete (for me)
+            </Text>
+          </TouchableOpacity>
+        </ScrollView>
+      </View>
     </View>
   )
 }
@@ -632,57 +789,58 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: '#8696a0',
   },
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(11, 20, 26, 0.72)',
-    justifyContent: 'center',
-    padding: 16,
+  paneOverlayRoot: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 30,
+  },
+  paneBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(11, 20, 26, 0.35)',
   },
   sheetCard: {
-    alignSelf: 'center',
-    width: '100%',
-    maxWidth: 320,
-    maxHeight: '80%',
+    position: 'absolute',
     borderRadius: 16,
     borderWidth: 1,
     borderColor: '#2a3942',
     backgroundColor: '#111b21',
     overflow: 'hidden',
+    elevation: 10,
   },
   sheetScroll: {
-    maxHeight: 420,
+    flexGrow: 0,
   },
   sheetContent: {
-    paddingVertical: 10,
+    paddingVertical: 8,
   },
   quickEmojiRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 10,
-    paddingBottom: 8,
+    paddingHorizontal: 8,
+    paddingBottom: 6,
+    gap: 2,
   },
   quickEmojiBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#202c33',
   },
   quickEmojiText: {
-    fontSize: 16,
+    fontSize: 14.5,
   },
   moreEmojiBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#2a3942',
   },
   moreEmojiText: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
     color: '#e9edef',
   },
@@ -694,18 +852,19 @@ const styles = StyleSheet.create({
   actionRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
   },
   actionGlyph: {
     width: 22,
     textAlign: 'center',
-    fontSize: ACTION_MENU_TEXT,
+    fontSize: ACTION_MENU_TEXT - 1,
     fontWeight: '600',
   },
   actionLabel: {
-    fontSize: ACTION_MENU_TEXT,
+    flex: 1,
+    fontSize: ACTION_MENU_TEXT - 1,
     fontWeight: '500',
     color: '#e9edef',
   },
