@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Alert, StyleSheet, View } from 'react-native'
 import { useQueryClient } from '@tanstack/react-query'
+import type { ChatInfo } from './api/chat'
 import type { RegistryDevice } from './api/types'
 import { LoginCodeDialog } from './features/session/login-code-dialog'
 import { LoginQrDialog } from './features/session/login-qr-dialog'
@@ -8,10 +9,30 @@ import { isMessageOrChatEvent, onWsEvent } from './lib/events'
 import { wsClient } from './lib/ws'
 import { useConnection } from './stores/connection'
 import { useDeviceStore } from './stores/device'
+import AccountPage from './pages/account'
+import CallsPage from './pages/calls'
 import ChatsPage from './pages/chats'
+import CommunitiesPage from './pages/communities'
+import ContactPage from './pages/contact'
 import LodPage from './pages/loda'
+import MessagingPage from './pages/messaging'
+import ScheduledPage from './pages/scheduled'
+import SettingsPage from './pages/settings'
+import UpdatesPage from './pages/updates'
 
-type AppRoute = 'loader' | 'qr' | 'phone' | 'chats'
+export type AppRoute =
+  | 'loader'
+  | 'qr'
+  | 'phone'
+  | 'chats'
+  | 'updates'
+  | 'communities'
+  | 'calls'
+  | 'contact'
+  | 'messaging'
+  | 'account'
+  | 'settings'
+  | 'scheduled'
 
 function useBootstrap() {
   const queryClient = useQueryClient()
@@ -93,6 +114,7 @@ export function AppView() {
 
   const activeDevice = useActiveRouteDevice()
   const [route, setRoute] = useState<AppRoute>('loader')
+  const [selectedChatJid, setSelectedChatJid] = useState<string | undefined>(undefined)
 
   const handleLoaderNavigate = useCallback((target: '/chats' | '/login/qr') => {
     setRoute(target === '/chats' ? 'chats' : 'qr')
@@ -100,6 +122,14 @@ export function AppView() {
 
   const handleFeedback = useCallback((message: string, variant: 'success' | 'error') => {
     Alert.alert(variant === 'success' ? 'Success' : 'Notice', message)
+  }, [])
+
+  const handleSelectChat = useCallback((chat: ChatInfo) => {
+    setSelectedChatJid(chat.jid)
+  }, [])
+
+  const handleOpenContact = useCallback(() => {
+    setRoute('contact')
   }, [])
 
   return (
@@ -120,8 +150,28 @@ export function AppView() {
           onLoginSuccess={() => setRoute('chats')}
           onFeedback={handleFeedback}
         />
+      ) : route === 'updates' ? (
+        <UpdatesPage />
+      ) : route === 'communities' ? (
+        <CommunitiesPage />
+      ) : route === 'calls' ? (
+        <CallsPage />
+      ) : route === 'contact' ? (
+        <ContactPage />
+      ) : route === 'messaging' ? (
+        <MessagingPage initialJid={selectedChatJid} />
+      ) : route === 'account' ? (
+        <AccountPage />
+      ) : route === 'settings' ? (
+        <SettingsPage />
+      ) : route === 'scheduled' ? (
+        <ScheduledPage />
       ) : (
-        <ChatsPage />
+        <ChatsPage
+          initialJid={selectedChatJid}
+          onOpenContact={handleOpenContact}
+          onSelectChat={handleSelectChat}
+        />
       )}
     </View>
   )
