@@ -11,6 +11,21 @@ import {
   View,
 } from 'react-native'
 import { useQueryClient } from '@tanstack/react-query'
+import {
+  ArrowLeft,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Image as ImageIcon,
+  LogOut,
+  RefreshCw,
+  Search,
+  Settings,
+  Smartphone,
+  Store,
+  User,
+  UserCheck,
+} from 'lucide-react-native'
 import type { AppRoute } from '../app'
 import { AvatarForm } from '../features/account/avatar-form'
 import { BusinessProfileForm } from '../features/account/business-profile-form'
@@ -37,11 +52,12 @@ const MENU_TITLE_TEXT = 15.5
 const MENU_SUB_TEXT = 13
 const TAB_TEXT = 14
 
+type LookupKind = 'info' | 'check' | 'avatar' | 'business'
+
 interface LookupType {
-  value: string
+  value: LookupKind
   label: string
   description: string
-  glyph: string
   form: ReactNode
 }
 
@@ -50,31 +66,48 @@ const lookups: LookupType[] = [
     value: 'info',
     label: 'User info',
     description: "Look up a user's public info by phone or LID.",
-    glyph: '🔎',
     form: <UserInfoForm />,
   },
   {
     value: 'check',
     label: 'User check',
     description: 'Check whether a number is on WhatsApp.',
-    glyph: '✓',
     form: <UserCheckForm />,
   },
   {
     value: 'avatar',
     label: 'Avatar',
     description: 'Fetch a profile picture by phone or group.',
-    glyph: '🖼',
     form: <AvatarForm />,
   },
   {
     value: 'business',
     label: 'Business profile',
     description: "Fetch a WhatsApp Business account's public profile.",
-    glyph: '🏪',
     form: <BusinessProfileForm />,
   },
 ]
+
+function LookupIcon({
+  value,
+  size = 15,
+  color,
+}: {
+  value: LookupKind
+  size?: number
+  color: string
+}) {
+  switch (value) {
+    case 'info':
+      return <Search size={size} color={color} strokeWidth={2} />
+    case 'check':
+      return <UserCheck size={size} color={color} strokeWidth={2} />
+    case 'avatar':
+      return <ImageIcon size={size} color={color} strokeWidth={2} />
+    case 'business':
+      return <Store size={size} color={color} strokeWidth={2} />
+  }
+}
 
 function SectionCard({
   title,
@@ -122,7 +155,7 @@ function AccountCenterAvatar({
 }
 
 function LookupPanel() {
-  const [type, setType] = useState('info')
+  const [type, setType] = useState<LookupKind>('info')
   const [pickerOpen, setPickerOpen] = useState(false)
   const active = lookups.find((item) => item.value === type) ?? lookups[0]
 
@@ -131,6 +164,7 @@ function LookupPanel() {
       <View style={styles.lookupChipsRow}>
         {lookups.map((item) => {
           const selected = type === item.value
+          const iconColor = selected ? '#0b141a' : '#8696a0'
           return (
             <TouchableOpacity
               key={item.value}
@@ -140,9 +174,7 @@ function LookupPanel() {
               accessibilityRole="button"
               accessibilityState={{ selected }}
             >
-              <Text style={[styles.lookupChipGlyph, selected && styles.lookupChipGlyphActive]}>
-                {item.glyph}
-              </Text>
+              <LookupIcon value={item.value} size={14} color={iconColor} />
               <Text
                 style={[styles.lookupChipText, selected && styles.lookupChipTextActive]}
                 numberOfLines={1}
@@ -161,10 +193,11 @@ function LookupPanel() {
           onPress={() => setPickerOpen(true)}
           activeOpacity={0.75}
         >
-          <Text style={styles.pickerTriggerText}>
-            {active.glyph}  {active.label}
-          </Text>
-          <Text style={styles.pickerChevron}>▾</Text>
+          <View style={styles.pickerTriggerLeft}>
+            <LookupIcon value={active.value} size={16} color="#25d366" />
+            <Text style={styles.pickerTriggerText}>{active.label}</Text>
+          </View>
+          <ChevronDown size={16} color="#8696a0" strokeWidth={2} />
         </TouchableOpacity>
 
         <Modal
@@ -188,10 +221,22 @@ function LookupPanel() {
                     }}
                     activeOpacity={0.75}
                   >
-                    <Text style={[styles.modalOptionText, selected && styles.modalOptionTextActive]}>
-                      {item.glyph}  {item.label}
-                    </Text>
-                    {selected ? <Text style={styles.modalCheck}>✓</Text> : null}
+                    <View style={styles.modalOptionLeft}>
+                      <LookupIcon
+                        value={item.value}
+                        size={16}
+                        color={selected ? '#25d366' : '#8696a0'}
+                      />
+                      <Text
+                        style={[
+                          styles.modalOptionText,
+                          selected && styles.modalOptionTextActive,
+                        ]}
+                      >
+                        {item.label}
+                      </Text>
+                    </View>
+                    {selected ? <Check size={16} color="#25d366" strokeWidth={2.4} /> : null}
                   </TouchableOpacity>
                 )
               })}
@@ -319,7 +364,7 @@ export default function AccountPage({
           accessibilityRole="button"
           accessibilityLabel="Back"
         >
-          <Text style={styles.topBarGlyph}>←</Text>
+          <ArrowLeft size={19} color="#e9edef" strokeWidth={2} />
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -331,7 +376,7 @@ export default function AccountPage({
         >
           {synced ? (
             <>
-              <Text style={styles.syncedGlyph}>✓</Text>
+              <Check size={15} color="#25d366" strokeWidth={2.4} />
               <Text style={styles.syncedText}>Synced</Text>
             </>
           ) : devicesFetching ? (
@@ -341,7 +386,7 @@ export default function AccountPage({
             </>
           ) : (
             <>
-              <Text style={styles.syncGlyph}>↻</Text>
+              <RefreshCw size={14} color="#8696a0" strokeWidth={2} />
               <Text style={styles.syncText}>Sync</Text>
             </>
           )}
@@ -359,8 +404,18 @@ export default function AccountPage({
         </Text>
 
         <View style={styles.statusPill}>
-          <View style={[styles.statusDot, isOnline ? styles.statusDotOnline : styles.statusDotStandby]} />
-          <Text style={[styles.statusLabel, isOnline ? styles.statusLabelOnline : styles.statusLabelStandby]}>
+          <View
+            style={[
+              styles.statusDot,
+              isOnline ? styles.statusDotOnline : styles.statusDotStandby,
+            ]}
+          />
+          <Text
+            style={[
+              styles.statusLabel,
+              isOnline ? styles.statusLabelOnline : styles.statusLabelStandby,
+            ]}
+          >
             {isOnline ? 'Active Session' : 'Standby'}
           </Text>
         </View>
@@ -375,8 +430,13 @@ export default function AccountPage({
           accessibilityRole="tab"
           accessibilityState={{ selected: tab === 'account' }}
         >
+          <User
+            size={15}
+            color={tab === 'account' ? '#0b141a' : '#8696a0'}
+            strokeWidth={2.2}
+          />
           <Text style={[styles.tabText, tab === 'account' && styles.tabTextActive]}>
-            👤  My account
+            My account
           </Text>
         </TouchableOpacity>
 
@@ -387,8 +447,13 @@ export default function AccountPage({
           accessibilityRole="tab"
           accessibilityState={{ selected: tab === 'lookup' }}
         >
+          <Search
+            size={15}
+            color={tab === 'lookup' ? '#0b141a' : '#8696a0'}
+            strokeWidth={2.2}
+          />
           <Text style={[styles.tabText, tab === 'lookup' && styles.tabTextActive]}>
-            🔍  Lookup
+            Lookup
           </Text>
         </TouchableOpacity>
       </View>
@@ -416,7 +481,7 @@ export default function AccountPage({
               activeOpacity={0.75}
             >
               <View style={styles.menuRowLeft}>
-                <Text style={[styles.menuGlyph, styles.accentGlyph]}>📱</Text>
+                <Smartphone size={18} color="#25d366" strokeWidth={2} />
                 <View style={styles.menuTextCol}>
                   <Text style={styles.menuTitle}>Linked devices</Text>
                   <Text style={styles.menuSub} numberOfLines={1}>
@@ -426,7 +491,7 @@ export default function AccountPage({
                   </Text>
                 </View>
               </View>
-              <Text style={styles.chevronText}>›</Text>
+              <ChevronRight size={18} color="#8696a0" strokeWidth={2} />
             </TouchableOpacity>
 
             <View style={styles.rowDivider} />
@@ -437,7 +502,7 @@ export default function AccountPage({
               activeOpacity={0.75}
             >
               <View style={styles.menuRowLeft}>
-                <Text style={styles.menuGlyph}>⚙</Text>
+                <Settings size={18} color="#8696a0" strokeWidth={2} />
                 <View style={styles.menuTextCol}>
                   <Text style={styles.menuTitle}>App & server settings</Text>
                   <Text style={styles.menuSub} numberOfLines={1}>
@@ -445,7 +510,7 @@ export default function AccountPage({
                   </Text>
                 </View>
               </View>
-              <Text style={styles.chevronText}>›</Text>
+              <ChevronRight size={18} color="#8696a0" strokeWidth={2} />
             </TouchableOpacity>
 
             <View style={styles.rowDivider} />
@@ -456,7 +521,7 @@ export default function AccountPage({
               activeOpacity={0.75}
             >
               <View style={styles.menuRowLeft}>
-                <Text style={[styles.menuGlyph, styles.dangerGlyph]}>⎋</Text>
+                <LogOut size={18} color="#f15c6d" strokeWidth={2} />
                 <Text style={styles.dangerTitle}>Disconnect & logout</Text>
               </View>
             </TouchableOpacity>
@@ -503,10 +568,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  topBarGlyph: {
-    fontSize: 18,
-    color: '#e9edef',
-  },
   syncBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -518,19 +579,10 @@ const styles = StyleSheet.create({
     borderColor: '#222e35',
     paddingHorizontal: 12,
   },
-  syncGlyph: {
-    fontSize: 15,
-    color: '#8696a0',
-  },
   syncText: {
     fontSize: 13,
     fontWeight: '500',
     color: '#8696a0',
-  },
-  syncedGlyph: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#25d366',
   },
   syncedText: {
     fontSize: 13,
@@ -625,10 +677,12 @@ const styles = StyleSheet.create({
   },
   tabBtn: {
     flex: 1,
+    flexDirection: 'row',
     borderRadius: 12,
     paddingVertical: 9,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 6,
   },
   tabBtnActive: {
     backgroundColor: '#25d366',
@@ -689,16 +743,6 @@ const styles = StyleSheet.create({
     gap: 12,
     minWidth: 0,
   },
-  menuGlyph: {
-    fontSize: 17,
-    color: '#8696a0',
-  },
-  accentGlyph: {
-    color: '#25d366',
-  },
-  dangerGlyph: {
-    color: '#f15c6d',
-  },
   menuTextCol: {
     flex: 1,
     minWidth: 0,
@@ -717,11 +761,6 @@ const styles = StyleSheet.create({
     fontSize: MENU_TITLE_TEXT,
     fontWeight: '600',
     color: '#f15c6d',
-  },
-  chevronText: {
-    fontSize: 21,
-    color: '#8696a0',
-    lineHeight: 23,
   },
   rowDivider: {
     height: 1,
@@ -754,13 +793,6 @@ const styles = StyleSheet.create({
   lookupChipActive: {
     backgroundColor: '#25d366',
   },
-  lookupChipGlyph: {
-    fontSize: 13.5,
-    color: '#8696a0',
-  },
-  lookupChipGlyphActive: {
-    color: '#0b141a',
-  },
   lookupChipText: {
     fontSize: 13,
     fontWeight: '500',
@@ -788,13 +820,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
+  pickerTriggerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   pickerTriggerText: {
     fontSize: 14.5,
     color: '#e9edef',
-  },
-  pickerChevron: {
-    fontSize: 14,
-    color: '#8696a0',
   },
   modalBackdrop: {
     flex: 1,
@@ -831,6 +864,11 @@ const styles = StyleSheet.create({
   modalOptionActive: {
     backgroundColor: '#202c33',
   },
+  modalOptionLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   modalOptionText: {
     fontSize: 14.5,
     color: '#e9edef',
@@ -838,10 +876,5 @@ const styles = StyleSheet.create({
   modalOptionTextActive: {
     color: '#25d366',
     fontWeight: '600',
-  },
-  modalCheck: {
-    fontSize: 14.5,
-    fontWeight: '700',
-    color: '#25d366',
   },
 })
