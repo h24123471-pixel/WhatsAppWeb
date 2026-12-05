@@ -12,6 +12,20 @@ import {
   View,
 } from 'react-native'
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query'
+import {
+  ArrowLeft,
+  Calendar,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Pause,
+  Play,
+  RefreshCw,
+  Search,
+  X,
+} from 'lucide-react-native'
 import type { AppRoute } from '../app'
 import {
   listSchedules,
@@ -153,14 +167,14 @@ function ScheduleItemRow({
       {/* Meta details: Next run, Recurrence, Sent count */}
       <View style={styles.metaRow}>
         <View style={styles.metaChip}>
-          <Text style={styles.metaAccent}>🕒</Text>
+          <Clock size={14} color="#25d366" strokeWidth={2} />
           <Text style={styles.metaText}>
             {item.next_run_at ? formatDate(item.next_run_at) : 'No next run'}
           </Text>
         </View>
 
         <View style={styles.metaChip}>
-          <Text style={styles.metaMuted}>↻</Text>
+          <RefreshCw size={13.5} color="#8696a0" strokeWidth={2} />
           <Text style={styles.metaText}>
             {item.recurrence}
             {item.timezone ? ` (${item.timezone})` : ''}
@@ -187,7 +201,8 @@ function ScheduleItemRow({
               onPress={() => run('resume', item.id)}
               activeOpacity={0.8}
             >
-              <Text style={styles.resumeBtnText}>▶  Resume</Text>
+              <Play size={13} color="#0b141a" strokeWidth={2.4} />
+              <Text style={styles.resumeBtnText}>Resume</Text>
             </TouchableOpacity>
           ) : null}
 
@@ -198,7 +213,8 @@ function ScheduleItemRow({
               onPress={() => run('pause', item.id)}
               activeOpacity={0.75}
             >
-              <Text style={styles.pauseBtnText}>⏸  Pause</Text>
+              <Pause size={13} color="#fcd34d" strokeWidth={2.2} />
+              <Text style={styles.pauseBtnText}>Pause</Text>
             </TouchableOpacity>
           ) : null}
 
@@ -209,7 +225,8 @@ function ScheduleItemRow({
               onPress={() => run('cancel', item.id)}
               activeOpacity={0.75}
             >
-              <Text style={styles.cancelBtnText}>✕  Cancel</Text>
+              <X size={13.5} color="#f15c6d" strokeWidth={2.2} />
+              <Text style={styles.cancelBtnText}>Cancel</Text>
             </TouchableOpacity>
           ) : null}
         </View>
@@ -310,7 +327,7 @@ function ScheduleListView({
             accessibilityRole="button"
             accessibilityLabel="Back"
           >
-            <Text style={styles.topBarGlyph}>←</Text>
+            <ArrowLeft size={19} color="#e9edef" strokeWidth={2} />
           </TouchableOpacity>
           <View style={styles.headerTextCol}>
             <Text style={styles.pageTitle}>Scheduled</Text>
@@ -328,7 +345,7 @@ function ScheduleListView({
           {query.isFetching ? (
             <ActivityIndicator size="small" color="#25d366" />
           ) : (
-            <Text style={styles.refreshGlyph}>↻</Text>
+            <RefreshCw size={18} color="#25d366" strokeWidth={2} />
           )}
         </TouchableOpacity>
       </View>
@@ -362,7 +379,7 @@ function ScheduleListView({
       {/* Search & Message Type Filter */}
       <View style={styles.controlsRow}>
         <View style={styles.searchBox}>
-          <Text style={styles.searchIcon}>🔍</Text>
+          <Search size={16} color="#8696a0" strokeWidth={2} />
           <TextInput
             style={styles.searchInput}
             value={search}
@@ -386,7 +403,7 @@ function ScheduleListView({
           <Text style={styles.typeSelectText} numberOfLines={1}>
             {selectedTypeLabel}
           </Text>
-          <Text style={styles.typeSelectChevron}>▾</Text>
+          <ChevronDown size={15} color="#8696a0" strokeWidth={2} />
         </TouchableOpacity>
       </View>
 
@@ -416,7 +433,7 @@ function ScheduleListView({
                     <Text style={[styles.modalOptionText, selected && styles.modalOptionTextActive]}>
                       {type.label}
                     </Text>
-                    {selected ? <Text style={styles.modalCheck}>✓</Text> : null}
+                    {selected ? <Check size={16} color="#25d366" strokeWidth={2.4} /> : null}
                   </TouchableOpacity>
                 )
               })}
@@ -445,7 +462,7 @@ function ScheduleListView({
       {query.data && rows.length === 0 ? (
         <View style={styles.emptyState}>
           <View style={styles.emptyIconCircle}>
-            <Text style={styles.emptyIconGlyph}>🗓</Text>
+            <Calendar size={24} color="#8696a0" strokeWidth={2} />
           </View>
           <Text style={styles.emptyTitle}>No schedules</Text>
           <Text style={styles.emptyDesc}>
@@ -481,7 +498,8 @@ function ScheduleListView({
               onPress={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
               activeOpacity={0.75}
             >
-              <Text style={styles.pageBtnText}>‹  Previous</Text>
+              <ChevronLeft size={15} color="#e9edef" strokeWidth={2} />
+              <Text style={styles.pageBtnText}>Previous</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.pageBtn, offset + PAGE_SIZE >= total && styles.disabledBtn]}
@@ -489,7 +507,8 @@ function ScheduleListView({
               onPress={() => setOffset(offset + PAGE_SIZE)}
               activeOpacity={0.75}
             >
-              <Text style={styles.pageBtnText}>Next  ›</Text>
+              <Text style={styles.pageBtnText}>Next</Text>
+              <ChevronRight size={15} color="#e9edef" strokeWidth={2} />
             </TouchableOpacity>
           </View>
         </View>
@@ -555,14 +574,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  topBarGlyph: {
-    fontSize: 18,
-    color: '#e9edef',
-  },
-  refreshGlyph: {
-    fontSize: 18,
-    color: '#25d366',
-  },
   headerTextCol: {
     flex: 1,
     minWidth: 0,
@@ -619,10 +630,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     gap: 8,
   },
-  searchIcon: {
-    fontSize: 15,
-    color: '#8696a0',
-  },
   searchInput: {
     flex: 1,
     fontSize: DETAIL_VALUE_TEXT,
@@ -647,10 +654,6 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: DETAIL_VALUE_TEXT,
     color: '#e9edef',
-  },
-  typeSelectChevron: {
-    fontSize: 14,
-    color: '#8696a0',
   },
   modalBackdrop: {
     flex: 1,
@@ -699,11 +702,6 @@ const styles = StyleSheet.create({
     color: '#25d366',
     fontWeight: '600',
   },
-  modalCheck: {
-    fontSize: 14.5,
-    fontWeight: '700',
-    color: '#25d366',
-  },
   errorBanner: {
     borderRadius: 14,
     borderWidth: 1,
@@ -743,9 +741,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 4,
-  },
-  emptyIconGlyph: {
-    fontSize: 26,
   },
   emptyTitle: {
     fontSize: ITEM_TITLE_TEXT,
@@ -825,14 +820,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 5,
   },
-  metaAccent: {
-    fontSize: 13.5,
-    color: '#25d366',
-  },
-  metaMuted: {
-    fontSize: 13.5,
-    color: '#8696a0',
-  },
   metaText: {
     fontSize: DETAIL_LABEL_TEXT,
     color: '#8696a0',
@@ -849,6 +836,9 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   resumeBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     borderRadius: 999,
     backgroundColor: '#25d366',
     paddingHorizontal: 14,
@@ -860,6 +850,9 @@ const styles = StyleSheet.create({
     color: '#0b141a',
   },
   pauseBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: '#2a3942',
@@ -873,6 +866,9 @@ const styles = StyleSheet.create({
     color: '#fcd34d',
   },
   cancelBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: 'rgba(241, 92, 109, 0.35)',
@@ -904,6 +900,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   pageBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: '#2a3942',
