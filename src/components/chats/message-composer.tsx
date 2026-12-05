@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native'
+import { Camera, Mic, Paperclip, Send, Smile } from 'lucide-react-native'
 import {
   ComposerAttachmentTray,
   type ComposerTrayActionId,
@@ -138,7 +139,7 @@ export function MessageComposer({
                 accessibilityRole="button"
                 accessibilityLabel="Emoji"
               >
-                <Text style={styles.toolGlyph}>☺</Text>
+                <Smile size={19} color="#8696a0" strokeWidth={2} />
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -148,7 +149,11 @@ export function MessageComposer({
                 accessibilityRole="button"
                 accessibilityLabel="Attach"
               >
-                <Text style={[styles.toolGlyph, showTray && styles.toolGlyphActive]}>📎</Text>
+                <Paperclip
+                  size={19}
+                  color={showTray ? '#25d366' : '#8696a0'}
+                  strokeWidth={2}
+                />
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -158,7 +163,7 @@ export function MessageComposer({
                 accessibilityRole="button"
                 accessibilityLabel="Camera"
               >
-                <Text style={styles.toolGlyph}>📷</Text>
+                <Camera size={19} color="#8696a0" strokeWidth={2} />
               </TouchableOpacity>
 
               {hasText ? (
@@ -173,7 +178,7 @@ export function MessageComposer({
                   {isSending ? (
                     <ActivityIndicator size="small" color="#0b141a" />
                   ) : (
-                    <Text style={styles.sendGlyph}>➤</Text>
+                    <Send size={17} color="#0b141a" strokeWidth={2.2} />
                   )}
                 </TouchableOpacity>
               ) : (
@@ -185,7 +190,7 @@ export function MessageComposer({
                   accessibilityRole="button"
                   accessibilityLabel="Record voice message"
                 >
-                  <Text style={styles.micGlyph}>🎤</Text>
+                  <Mic size={18} color="#e9edef" strokeWidth={2} />
                 </TouchableOpacity>
               )}
             </View>
@@ -281,13 +286,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  toolGlyph: {
-    fontSize: 16,
-    color: '#8696a0',
-  },
-  toolGlyphActive: {
-    color: '#25d366',
-  },
   sendBtn: {
     width: 38,
     height: 38,
@@ -301,14 +299,5 @@ const styles = StyleSheet.create({
   },
   sendBtnMic: {
     backgroundColor: '#2a3942',
-  },
-  sendGlyph: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#0b141a',
-  },
-  micGlyph: {
-    fontSize: 15,
-    color: '#e9edef',
   },
 })
