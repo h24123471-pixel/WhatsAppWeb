@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState, type ComponentRef } from 'react'
 import {
   Pressable,
   ScrollView,
@@ -36,7 +36,7 @@ export function ChatControls({
 }) {
   const { width: winWidth, height: winHeight } = useWindowDimensions()
   const [open, setOpen] = useState(false)
-  const [triggerRef, setTriggerRef] = useState<View | null>(null)
+  const triggerRef = useRef<ComponentRef<typeof View>>(null)
   const [anchor, setAnchor] = useState({ x: 320, y: 48, width: 36, height: 36 })
   const [menuSize, setMenuSize] = useState({ width: MENU_WIDTH, height: 340 })
   const queryClient = useQueryClient()
@@ -47,12 +47,18 @@ export function ChatControls({
       return
     }
 
-    if (!triggerRef) {
+    const node = triggerRef.current as unknown as {
+      measureInWindow?: (
+        cb: (x: number, y: number, width: number, height: number) => void,
+      ) => void
+    } | null
+
+    if (!node?.measureInWindow) {
       setOpen(true)
       return
     }
 
-    triggerRef.measureInWindow((x, y, width, height) => {
+    node.measureInWindow((x: number, y: number, width: number, height: number) => {
       if (width > 0 || height > 0) {
         setAnchor({ x, y, width, height })
       }
@@ -98,7 +104,7 @@ export function ChatControls({
 
   return (
     <View>
-      <View ref={setTriggerRef} collapsable={false}>
+      <View ref={triggerRef} collapsable={false}>
         <TouchableOpacity
           style={[styles.trigger, open && styles.triggerActive]}
           onPress={handleToggle}
@@ -223,7 +229,7 @@ const styles = StyleSheet.create({
     zIndex: 45,
   },
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(11, 20, 26, 0.35)',
   },
   menu: {
