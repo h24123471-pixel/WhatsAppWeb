@@ -1,15 +1,19 @@
 import { useState } from 'react'
 import {
-  Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native'
 import { useQueryClient } from '@tanstack/react-query'
 import { archiveChat, pinChat, setDisappearing, type ChatInfo } from '../../api/chat'
 import { toApiError } from '../../lib/api-error'
+
+const MENU_WIDTH = 216
+const MENU_SAFE_MARGIN = 10
 
 const DISAPPEARING_OPTIONS: { label: string; seconds: number }[] = [
   { label: 'Off', seconds: 0 },
@@ -18,6 +22,11 @@ const DISAPPEARING_OPTIONS: { label: string; seconds: number }[] = [
   { label: '90 days', seconds: 7_776_000 },
 ]
 
+function clampNumber(value: number, min: number, max: number): number {
+  if (max <= min) return min
+  return Math.max(min, Math.min(value, max))
+}
+
 export function ChatControls({
   chat,
   onFeedback,
@@ -25,8 +34,31 @@ export function ChatControls({
   chat: ChatInfo
   onFeedback?: (message: string, variant: 'success' | 'error') => void
 }) {
+  const { width: winWidth, height: winHeight } = useWindowDimensions()
   const [open, setOpen] = useState(false)
+  const [triggerRef, setTriggerRef] = useState<View | null>(null)
+  const [anchor, setAnchor] = useState({ x: 320, y: 48, width: 36, height: 36 })
+  const [menuSize, setMenuSize] = useState({ width: MENU_WIDTH, height: 340 })
   const queryClient = useQueryClient()
+
+  const handleToggle = () => {
+    if (open) {
+      setOpen(false)
+      return
+    }
+
+    if (!triggerRef) {
+      setOpen(true)
+      return
+    }
+
+    triggerRef.measureInWindow((x, y, width, height) => {
+      if (width > 0 || height > 0) {
+        setAnchor({ x, y, width, height })
+      }
+      setOpen(true)
+    })
+  }
 
   const run = async (label: string, action: () => Promise<unknown>) => {
     setOpen(false)
@@ -39,80 +71,129 @@ export function ChatControls({
     }
   }
 
+  const effectiveWidth = Math.min(MENU_WIDTH, Math.max(150, winWidth - MENU_SAFE_MARGIN * 2))
+  const desiredLeft = anchor.x + anchor.width - effectiveWidth
+  const left = clampNumber(
+    desiredLeft,
+    MENU_SAFE_MARGIN,
+    Math.max(MENU_SAFE_MARGIN, winWidth - effectiveWidth - MENU_SAFE_MARGIN),
+  )
+
+  const belowTop = anchor.y + anchor.height + 4
+  const aboveTop = anchor.y - menuSize.height - 4
+  const maxBottom = winHeight - MENU_SAFE_MARGIN
+  const desiredTop =
+    belowTop + menuSize.height <= maxBottom
+      ? belowTop
+      : aboveTop >= MENU_SAFE_MARGIN
+        ? aboveTop
+        : belowTop
+
+  const maxMenuHeight = Math.max(160, maxBottom - MENU_SAFE_MARGIN)
+  const top = clampNumber(
+    desiredTop,
+    MENU_SAFE_MARGIN,
+    Math.max(MENU_SAFE_MARGIN, maxBottom - Math.min(menuSize.height, maxMenuHeight)),
+  )
+
   return (
     <View>
-      <TouchableOpacity
-        style={styles.trigger}
-        onPress={() => setOpen(true)}
-        accessibilityLabel="Chat actions"
-        activeOpacity={0.75}
-      >
-        <Text style={styles.triggerText}>⋮</Text>
-      </TouchableOpacity>
+      <View ref={setTriggerRef} collapsable={false}>
+        <TouchableOpacity
+          style={[styles.trigger, open && styles.triggerActive]}
+          onPress={handleToggle}
+          accessibilityLabel="Chat actions"
+          activeOpacity={0.75}
+        >
+          <Text style={styles.triggerText}>⋮</Text>
+        </TouchableOpacity>
+      </View>
 
-      <Modal
-        visible={open}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setOpen(false)}
-      >
-        <Pressable style={styles.backdrop} onPress={() => setOpen(false)}>
-          <Pressable style={styles.menu} onPress={() => {}}>
-            <TouchableOpacity
-              style={styles.menuItem}
-              onPress={() => run('Chat pinned', () => pinChat(chat.jid, true))}
-              activeOpacity={0.7}
-            >
-              <Text style={styles.itemIcon}>📌</Text>
-              <Text style={styles.itemText}>Pin</Text>
-            </TouchableOpacity>
+      {open ? (
+        <View style={styles.overlayRoot} pointerEvents="box-none">
+          <Pressable style={styles.backdrop} onPress={() => setOpen(false)} />
 
-            <TouchableOpacity
-              style={styles.menuItem}
-              onPress={() => run('Chat unpinned', () => pinChat(chat.jid, false))}
-              activeOpacity={0.7}
-            >
-              <Text style={styles.itemIcon}>📍</Text>
-              <Text style={styles.itemText}>Unpin</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.menuItem}
-              onPress={() =>
-                run(chat.archived ? 'Chat unarchived' : 'Chat archived', () =>
-                  archiveChat(chat.jid, !chat.archived),
+          <View
+            onLayout={(e) => {
+              const { width, height } = e.nativeEvent.layout
+              if (width > 0 && height > 0) {
+                setMenuSize((prev) =>
+                  prev.width === width && prev.height === height ? prev : { width, height },
                 )
               }
-              activeOpacity={0.7}
+            }}
+            style={[
+              styles.menu,
+              {
+                width: effectiveWidth,
+                maxHeight: maxMenuHeight,
+                left,
+                top,
+              },
+            ]}
+          >
+            <ScrollView
+              style={{ maxHeight: maxMenuHeight }}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              nestedScrollEnabled
             >
-              <Text style={styles.itemIcon}>🗄️</Text>
-              <Text style={styles.itemText}>{chat.archived ? 'Unarchive' : 'Archive'}</Text>
-            </TouchableOpacity>
-
-            <View style={styles.separator} />
-
-            <View style={styles.sectionHeader}>
-              <Text style={styles.itemIcon}>⏱️</Text>
-              <Text style={styles.sectionLabel}>Disappearing</Text>
-            </View>
-
-            {DISAPPEARING_OPTIONS.map((option) => (
               <TouchableOpacity
-                key={option.seconds}
+                style={styles.menuItem}
+                onPress={() => run('Chat pinned', () => pinChat(chat.jid, true))}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.itemIcon}>📌</Text>
+                <Text style={styles.itemText}>Pin</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.menuItem}
+                onPress={() => run('Chat unpinned', () => pinChat(chat.jid, false))}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.itemIcon}>📍</Text>
+                <Text style={styles.itemText}>Unpin</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
                 style={styles.menuItem}
                 onPress={() =>
-                  run(`Disappearing set: ${option.label}`, () =>
-                    setDisappearing(chat.jid, option.seconds),
+                  run(chat.archived ? 'Chat unarchived' : 'Chat archived', () =>
+                    archiveChat(chat.jid, !chat.archived),
                   )
                 }
                 activeOpacity={0.7}
               >
-                <Text style={styles.optionText}>{option.label}</Text>
+                <Text style={styles.itemIcon}>🗄️</Text>
+                <Text style={styles.itemText}>{chat.archived ? 'Unarchive' : 'Archive'}</Text>
               </TouchableOpacity>
-            ))}
-          </Pressable>
-        </Pressable>
-      </Modal>
+
+              <View style={styles.separator} />
+
+              <View style={styles.sectionHeader}>
+                <Text style={styles.itemIcon}>⏱️</Text>
+                <Text style={styles.sectionLabel}>Disappearing</Text>
+              </View>
+
+              {DISAPPEARING_OPTIONS.map((option) => (
+                <TouchableOpacity
+                  key={option.seconds}
+                  style={styles.menuItem}
+                  onPress={() =>
+                    run(`Disappearing set: ${option.label}`, () =>
+                      setDisappearing(chat.jid, option.seconds),
+                    )
+                  }
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.optionText}>{option.label}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        </View>
+      ) : null}
     </View>
   )
 }
@@ -125,25 +206,35 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  triggerActive: {
+    backgroundColor: 'rgba(37, 211, 102, 0.16)',
+  },
   triggerText: {
     fontSize: 20,
     lineHeight: 22,
     color: '#aebac1',
   },
+  overlayRoot: {
+    position: 'fixed' as never,
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 45,
+  },
   backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(11, 20, 26, 0.72)',
-    justifyContent: 'center',
-    alignItems: 'flex-end',
-    paddingHorizontal: 16,
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(11, 20, 26, 0.35)',
   },
   menu: {
-    width: 220,
+    position: 'absolute',
     borderRadius: 10,
     borderWidth: 1,
     borderColor: '#222e35',
     backgroundColor: '#111b21',
     paddingVertical: 6,
+    overflow: 'hidden',
+    elevation: 12,
   },
   menuItem: {
     flexDirection: 'row',
