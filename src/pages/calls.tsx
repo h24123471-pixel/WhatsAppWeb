@@ -7,11 +7,15 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native'
-import { WhatsAppBottomNav } from '../components/shared/whatsapp-bottom-nav'
+import { WhatsAppBottomNav, type WhatsAppNavTab } from '../components/shared/whatsapp-bottom-nav'
 import { CallRejectForm } from '../features/call/call-reject-form'
 import { DeviceGuard, useSelectedDevice } from '../hooks/use-device-guard'
 import { useDeviceAvatar } from '../hooks/use-device-avatar'
 import { useDevices } from '../hooks/use-devices'
+
+interface CallsPageProps {
+  onNavigateTab?: (tab: WhatsAppNavTab) => void
+}
 
 function ProfileAvatar({ deviceId }: { deviceId: string }) {
   const { data: devices } = useDevices()
@@ -34,15 +38,21 @@ function ProfileAvatar({ deviceId }: { deviceId: string }) {
   )
 }
 
-export default function CallsPage() {
+export default function CallsPage({ onNavigateTab }: CallsPageProps) {
   const device = useSelectedDevice()
   const [showDetailPane, setShowDetailPane] = useState(true)
 
   if (!device) {
     return (
-      <ScrollView style={styles.screenRoot} contentContainerStyle={styles.guardContent}>
-        <DeviceGuard />
-      </ScrollView>
+      <View style={styles.screenRoot}>
+        <ScrollView style={styles.scrollArea} contentContainerStyle={styles.guardContent}>
+          <DeviceGuard />
+        </ScrollView>
+        <WhatsAppBottomNav
+          activeTab="calls"
+          onSelectTab={(tab) => onNavigateTab?.(tab)}
+        />
+      </View>
     )
   }
 
@@ -97,7 +107,10 @@ export default function CallsPage() {
         ) : null}
       </ScrollView>
 
-      <WhatsAppBottomNav activeTab="calls" />
+      <WhatsAppBottomNav
+        activeTab="calls"
+        onSelectTab={(tab) => onNavigateTab?.(tab)}
+      />
     </View>
   )
 }
