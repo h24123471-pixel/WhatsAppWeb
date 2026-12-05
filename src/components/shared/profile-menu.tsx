@@ -10,10 +10,11 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native'
+import { MoreVertical, User } from 'lucide-react-native'
 import { useDeviceAvatar } from '../../hooks/use-device-avatar'
 import { useDevices } from '../../hooks/use-devices'
 
-const MENU_WIDTH = 136
+const MENU_WIDTH = 140
 const MENU_SAFE_MARGIN = 10
 
 export type ProfileMenuRoute =
@@ -41,7 +42,7 @@ function ProfileAvatar({ deviceId }: { deviceId: string }) {
           resizeMode="cover"
         />
       ) : (
-        <Text style={styles.avatarFallback}>👤</Text>
+        <User size={18} color="#e9edef" strokeWidth={2} />
       )}
     </View>
   )
@@ -66,7 +67,9 @@ export function ProfileMenu({
 }) {
   const { width: winWidth, height: winHeight } = useWindowDimensions()
   const [open, setOpen] = useState(false)
+  const rootRef = useRef<ComponentRef<typeof View>>(null)
   const triggerRef = useRef<ComponentRef<typeof View>>(null)
+  const [rootOrigin, setRootOrigin] = useState({ x: 0, y: 0 })
   const [anchor, setAnchor] = useState({ x: 180, y: 52, width: 34, height: 34 })
   const [menuSize, setMenuSize] = useState({ width: MENU_WIDTH, height: 184 })
 
@@ -76,18 +79,30 @@ export function ProfileMenu({
       return
     }
 
-    const node = triggerRef.current as unknown as {
+    const rootNode = rootRef.current as unknown as {
       measureInWindow?: (
         cb: (x: number, y: number, width: number, height: number) => void,
       ) => void
     } | null
 
-    if (!node?.measureInWindow) {
+    const triggerNode = triggerRef.current as unknown as {
+      measureInWindow?: (
+        cb: (x: number, y: number, width: number, height: number) => void,
+      ) => void
+    } | null
+
+    if (rootNode?.measureInWindow) {
+      rootNode.measureInWindow((rx: number, ry: number) => {
+        setRootOrigin({ x: rx, y: ry })
+      })
+    }
+
+    if (!triggerNode?.measureInWindow) {
       setOpen(true)
       return
     }
 
-    node.measureInWindow((x: number, y: number, width: number, height: number) => {
+    triggerNode.measureInWindow((x: number, y: number, width: number, height: number) => {
       if (width > 0 || height > 0) {
         setAnchor({ x, y, width, height })
       }
@@ -104,32 +119,38 @@ export function ProfileMenu({
     }
   }
 
-  const effectiveWidth = Math.min(MENU_WIDTH, Math.max(110, winWidth - MENU_SAFE_MARGIN * 2))
-  const desiredLeft = anchor.x + anchor.width - effectiveWidth
-  const left = clampNumber(
-    desiredLeft,
+  const effectiveWidth = Math.min(MENU_WIDTH, Math.max(116, winWidth - MENU_SAFE_MARGIN * 2))
+
+  // Weka menu chini ya nukta 3 na ijiseti ndani ya mipaka ya skrini
+  const desiredWinLeft = anchor.x + anchor.width - effectiveWidth
+  const winLeft = clampNumber(
+    desiredWinLeft,
     MENU_SAFE_MARGIN,
     Math.max(MENU_SAFE_MARGIN, winWidth - effectiveWidth - MENU_SAFE_MARGIN),
   )
 
-  const belowTop = anchor.y + anchor.height + 4
-  const aboveTop = anchor.y - menuSize.height - 4
-  const maxBottom = winHeight - MENU_SAFE_MARGIN
-  const desiredTop =
-    belowTop + menuSize.height <= maxBottom
-      ? belowTop
-      : aboveTop >= MENU_SAFE_MARGIN
-        ? aboveTop
-        : belowTop
+  const belowWinTop = anchor.y + anchor.height + 4
+  const aboveWinTop = anchor.y - menuSize.height - 4
+  const maxWinBottom = winHeight - MENU_SAFE_MARGIN
+  const desiredWinTop =
+    belowWinTop + menuSize.height <= maxWinBottom
+      ? belowWinTop
+      : aboveWinTop >= MENU_SAFE_MARGIN
+        ? aboveWinTop
+        : belowWinTop
 
-  const top = clampNumber(
-    desiredTop,
+  const winTop = clampNumber(
+    desiredWinTop,
     MENU_SAFE_MARGIN,
-    Math.max(MENU_SAFE_MARGIN, maxBottom - Math.min(menuSize.height, maxBottom - MENU_SAFE_MARGIN)),
+    Math.max(MENU_SAFE_MARGIN, maxWinBottom - Math.min(menuSize.height, maxWinBottom - MENU_SAFE_MARGIN)),
   )
 
   return (
-    <View style={[styles.container, style]}>
+    <View
+      ref={rootRef}
+      collapsable={false}
+      style={[styles.container, open && styles.containerOpen, style]}
+    >
       <ProfileAvatar deviceId={deviceId} />
 
       <View ref={triggerRef} collapsable={false}>
@@ -140,14 +161,26 @@ export function ProfileMenu({
           accessibilityRole="button"
           accessibilityLabel="More options"
         >
-          <Text style={styles.moreIcon}>⋮</Text>
+          <MoreVertical size={18} color="#e9edef" strokeWidth={2} />
         </TouchableOpacity>
       </View>
 
       {open ? (
-        <View style={styles.inlineOverlayRoot} pointerEvents="box-none">
-          <Pressable style={styles.inlineBackdrop} onPress={() => setOpen(false)} />
+        <View
+          style={[
+            styles.overlayCover,
+            {
+              width: winWidth,
+              height: winHeight,
+              left: -rootOrigin.x,
+              top: -rootOrigin.y,
+            },
+          ]}
+          pointerEvents="box-none"
+        >
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} />
           <View
+            renderToHardwareTextureAndroid
             onLayout={(e) => {
               const { width, height } = e.nativeEvent.layout
               if (width > 0 && height > 0) {
@@ -160,8 +193,8 @@ export function ProfileMenu({
               styles.menuCard,
               {
                 width: effectiveWidth,
-                left,
-                top,
+                left: winLeft,
+                top: winTop,
               },
             ]}
           >
@@ -208,6 +241,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    zIndex: 50,
+    elevation: 16,
+  },
+  containerOpen: {
+    zIndex: 999,
+    elevation: 30,
   },
   avatarCircle: {
     width: 36,
@@ -224,10 +263,6 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
-  avatarFallback: {
-    fontSize: 16,
-    color: '#e9edef',
-  },
   iconBtn: {
     width: 34,
     height: 34,
@@ -238,23 +273,10 @@ const styles = StyleSheet.create({
   iconBtnActive: {
     backgroundColor: 'rgba(37, 211, 102, 0.16)',
   },
-  moreIcon: {
-    fontSize: 18,
-    lineHeight: 20,
-    fontWeight: '700',
-    color: '#e9edef',
-  },
-  inlineOverlayRoot: {
-    position: 'fixed' as never,
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    zIndex: 40,
-  },
-  inlineBackdrop: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(11, 20, 26, 0.35)',
+  overlayCover: {
+    position: 'absolute',
+    zIndex: 999,
+    elevation: 28,
   },
   menuCard: {
     position: 'absolute',
@@ -264,7 +286,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#111b21',
     paddingVertical: 4,
     overflow: 'hidden',
-    elevation: 12,
+    zIndex: 1000,
+    elevation: 32,
   },
   menuItem: {
     paddingHorizontal: 14,
