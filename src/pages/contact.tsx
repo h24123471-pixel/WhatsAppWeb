@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native'
 import { useQuery } from '@tanstack/react-query'
+import { ArrowLeft, MessageSquare, Search, X } from 'lucide-react-native'
 import type { AppRoute } from '../app'
 import { listContacts, getUserAvatar } from '../api/user'
 import { DeviceGuard, useSelectedDevice } from '../hooks/use-device-guard'
@@ -170,7 +171,7 @@ export default function ContactPage({ onBack, onSelectContact, onNavigate }: Con
             accessibilityRole="button"
             accessibilityLabel="Back"
           >
-            <Text style={styles.iconGlyph}>←</Text>
+            <ArrowLeft size={18} color="#e9edef" strokeWidth={2} />
           </TouchableOpacity>
           <View style={styles.headerTitles}>
             <Text style={styles.pageTitle} numberOfLines={1}>
@@ -196,13 +197,17 @@ export default function ContactPage({ onBack, onSelectContact, onNavigate }: Con
           accessibilityRole="button"
           accessibilityLabel="Toggle search"
         >
-          <Text style={styles.iconGlyph}>{searchOpen ? '✕' : '🔍'}</Text>
+          {searchOpen ? (
+            <X size={18} color="#e9edef" strokeWidth={2} />
+          ) : (
+            <Search size={18} color="#e9edef" strokeWidth={2} />
+          )}
         </TouchableOpacity>
       </View>
 
       {searchOpen ? (
         <View style={styles.searchWrap}>
-          <Text style={styles.searchPrefix}>🔍</Text>
+          <Search size={16} color="#8696a0" strokeWidth={2} />
           <TextInput
             style={styles.searchInput}
             value={search}
@@ -220,7 +225,7 @@ export default function ContactPage({ onBack, onSelectContact, onNavigate }: Con
               accessibilityRole="button"
               accessibilityLabel="Clear search"
             >
-              <Text style={styles.clearSearchGlyph}>✕</Text>
+              <X size={16} color="#8696a0" strokeWidth={2} />
             </TouchableOpacity>
           ) : null}
         </View>
@@ -273,7 +278,7 @@ export default function ContactPage({ onBack, onSelectContact, onNavigate }: Con
                     </Text>
                   </View>
                 </View>
-                <Text style={styles.messageGlyph}>💬</Text>
+                <MessageSquare size={18} color="#25d366" strokeWidth={2} />
               </TouchableOpacity>
             )
           }}
@@ -323,10 +328,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  iconGlyph: {
-    fontSize: 17,
-    color: '#e9edef',
-  },
   headerTitles: {
     flex: 1,
     minWidth: 0,
@@ -352,10 +353,6 @@ const styles = StyleSheet.create({
     height: 44,
     gap: 8,
   },
-  searchPrefix: {
-    fontSize: 15,
-    color: '#8696a0',
-  },
   searchInput: {
     flex: 1,
     fontSize: FONT_SEARCH_INPUT,
@@ -364,10 +361,6 @@ const styles = StyleSheet.create({
   },
   clearSearchBtn: {
     padding: 4,
-  },
-  clearSearchGlyph: {
-    fontSize: 14,
-    color: '#8696a0',
   },
   sectionLabel: {
     fontSize: FONT_SECTION_LABEL,
@@ -460,9 +453,5 @@ const styles = StyleSheet.create({
   contactNumber: {
     fontSize: FONT_CONTACT_NUMBER,
     color: '#8696a0',
-  },
-  messageGlyph: {
-    fontSize: 17,
-    color: '#25d366',
   },
 })
