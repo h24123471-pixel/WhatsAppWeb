@@ -1,4 +1,4 @@
-import { useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
+import { useRef, useState, type ComponentRef, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import {
   Modal,
   Pressable,
@@ -134,13 +134,21 @@ export function MessageBubbleDropdown({
 }: {
   messageId: string
   isDeleted: boolean
-  paneRef: RefObject<View | null>
+  paneRef: RefObject<ComponentRef<typeof View> | null>
   onOpenPopup: (state: ActiveMessagePopupState) => void
 }) {
-  const [triggerRef, setTriggerRef] = useState<View | null>(null)
+  const triggerRef = useRef<ComponentRef<typeof View>>(null)
 
   const handlePress = () => {
-    if (!triggerRef || !paneRef.current) {
+    const triggerNode = triggerRef.current as unknown as {
+      measureLayout?: (
+        relativeToNativeNode: unknown,
+        onSuccess: (x: number, y: number, width: number, height: number) => void,
+        onFail: () => void,
+      ) => void
+    } | null
+
+    if (!triggerNode?.measureLayout || !paneRef.current) {
       onOpenPopup({
         messageId,
         isDeleted,
@@ -151,9 +159,9 @@ export function MessageBubbleDropdown({
       return
     }
 
-    triggerRef.measureLayout(
+    triggerNode.measureLayout(
       paneRef.current,
-      (x, y, _w, h) => {
+      (x: number, y: number, _w: number, h: number) => {
         onOpenPopup({
           messageId,
           isDeleted,
@@ -175,7 +183,7 @@ export function MessageBubbleDropdown({
   }
 
   return (
-    <View ref={setTriggerRef} style={styles.triggerWrap} collapsable={false}>
+    <View ref={triggerRef} style={styles.triggerWrap} collapsable={false}>
       <TouchableOpacity
         style={styles.triggerBtn}
         onPress={handlePress}
@@ -216,13 +224,11 @@ export function RightPaneMessagePopup({
   const maxPopupWidth = Math.max(190, paneW - POPUP_SAFE_MARGIN * 2)
   const popupWidth = Math.min(POPUP_DEFAULT_WIDTH, maxPopupWidth)
 
-  // Nafasi ya juu na chini ndani ya pane bila kugusa compose bar
   const minTop = POPUP_SAFE_MARGIN
   const maxBottom = Math.max(minTop + 140, paneH - composerH - POPUP_SAFE_MARGIN)
   const maxAvailableHeight = Math.max(140, maxBottom - minTop)
   const effectiveHeight = Math.min(measured.height, maxAvailableHeight)
 
-  // Panga kushoto/kulia ndani ya ukuta wa rightPane
   const desiredLeft = popup.anchorX - popupWidth + 24
   const left = clampNumber(
     desiredLeft,
@@ -230,7 +236,6 @@ export function RightPaneMessagePopup({
     Math.max(POPUP_SAFE_MARGIN, paneW - popupWidth - POPUP_SAFE_MARGIN),
   )
 
-  // Jaribu kuweka chini ya bubble/trigger; ikibana na compose, weka juu
   const belowTop = popup.anchorY + popup.anchorHeight + 6
   const aboveTop = popup.anchorY - effectiveHeight - 6
   const fitsBelow = belowTop + effectiveHeight <= maxBottom
@@ -790,11 +795,11 @@ const styles = StyleSheet.create({
     color: '#8696a0',
   },
   paneOverlayRoot: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     zIndex: 30,
   },
   paneBackdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(11, 20, 26, 0.35)',
   },
   sheetCard: {
