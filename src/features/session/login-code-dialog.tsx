@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native'
 import { useQueryClient } from '@tanstack/react-query'
+import { ChevronRight, MoreVertical, Settings } from 'lucide-react-native'
 import { deviceStatus, loginDeviceWithCode } from '../../api/devices'
 import type { RegistryDevice } from '../../api/types'
 import {
@@ -15,6 +16,7 @@ import {
   WORLD_COUNTRIES,
   type CountryOption,
 } from '../../components/country-select'
+
 const STATUS_POLL_MS = 3_000
 
 export type FeedbackHandler = (message: string, variant: 'success' | 'error') => void
@@ -204,10 +206,12 @@ export function LoginCodeDialog({
                 <View style={styles.stepCircle}>
                   <Text style={styles.stepNum}>2</Text>
                 </View>
-                <Text style={styles.stepText}>
-                  On Android tap Menu <Text style={styles.inlinePill}>⋮</Text> · On iPhone tap
-                  Settings <Text style={styles.inlinePill}>⚙</Text>
-                </Text>
+                <View style={styles.stepRichRow}>
+                  <Text style={styles.stepText}>On Android tap Menu</Text>
+                  <MoreVertical size={14} color="#8696a0" strokeWidth={2} />
+                  <Text style={styles.stepText}>· On iPhone tap Settings</Text>
+                  <Settings size={14} color="#8696a0" strokeWidth={2} />
+                </View>
               </View>
 
               <View style={styles.stepRow}>
@@ -232,8 +236,13 @@ export function LoginCodeDialog({
             </View>
 
             <View style={styles.codeFooterRow}>
-              <TouchableOpacity onPress={openQrLogin} activeOpacity={0.75}>
-                <Text style={styles.linkText}>Log in with QR code &gt;</Text>
+              <TouchableOpacity
+                style={styles.qrLinkBtn}
+                onPress={openQrLogin}
+                activeOpacity={0.75}
+              >
+                <Text style={styles.linkText}>Log in with QR code</Text>
+                <ChevronRight size={15} color="#25d366" strokeWidth={2.2} />
               </TouchableOpacity>
 
               <View style={styles.waitingRow}>
@@ -289,8 +298,13 @@ export function LoginCodeDialog({
                 <Text style={styles.nextBtnText}>Next</Text>
               </TouchableOpacity>
 
-              <TouchableOpacity onPress={openQrLogin} activeOpacity={0.75}>
-                <Text style={styles.linkText}>Log in with QR code &gt;</Text>
+              <TouchableOpacity
+                style={styles.qrLinkBtn}
+                onPress={openQrLogin}
+                activeOpacity={0.75}
+              >
+                <Text style={styles.linkText}>Log in with QR code</Text>
+                <ChevronRight size={15} color="#25d366" strokeWidth={2.2} />
               </TouchableOpacity>
 
               {phoneError ? <Text style={styles.errorText}>{phoneError}</Text> : null}
@@ -423,8 +437,14 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#e9edef',
   },
-  stepText: {
+  stepRichRow: {
     flex: 1,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 4,
+  },
+  stepText: {
     fontSize: 13.5,
     lineHeight: 19,
     color: '#e9edef',
@@ -438,17 +458,17 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#25d366',
   },
-  inlinePill: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#8696a0',
-  },
   codeFooterRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
     paddingTop: 4,
+  },
+  qrLinkBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
   },
   linkText: {
     fontSize: 14,
