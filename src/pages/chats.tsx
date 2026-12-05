@@ -16,7 +16,7 @@ import {
   pinChat,
   type ChatInfo,
 } from '../api/chat'
-import { WhatsAppBottomNav } from '../components/shared/whatsapp-bottom-nav'
+import { WhatsAppBottomNav, type WhatsAppNavTab } from '../components/shared/whatsapp-bottom-nav'
 import { ProfileMenu } from '../components/shared/profile-menu'
 import { ConnectedChatList } from '../components/chats/chat-list-pane'
 import { ConnectedMessageView } from '../components/chats/message-pane'
@@ -27,6 +27,7 @@ interface ChatsPageProps {
   initialJid?: string
   onOpenContact?: () => void
   onSelectChat?: (chat: ChatInfo) => void
+  onNavigateTab?: (tab: WhatsAppNavTab) => void
 }
 
 function notifyUser(message: string) {
@@ -37,6 +38,7 @@ export default function ChatsPage({
   initialJid,
   onOpenContact,
   onSelectChat,
+  onNavigateTab,
 }: ChatsPageProps) {
   const queryClient = useQueryClient()
   const device = useSelectedDevice()
@@ -383,7 +385,10 @@ export default function ChatsPage({
           </View>
 
           <View style={styles.leftBottomNavWrap}>
-            <WhatsAppBottomNav activeTab="chats" />
+            <WhatsAppBottomNav
+              activeTab="chats"
+              onSelectTab={(tab) => onNavigateTab?.(tab)}
+            />
           </View>
         </View>
 
