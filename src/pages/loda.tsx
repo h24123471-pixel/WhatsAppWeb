@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { Alert, StyleSheet, Text, View } from 'react-native'
+import Svg, { Path } from 'react-native-svg'
 import * as devicesApi from '../api/devices'
 import type { RegistryDevice } from '../api/types'
 import { toApiError } from '../lib/api-error'
@@ -47,6 +48,23 @@ function delay(ms: number): Promise<void> {
   })
 }
 
+function WhatsAppSplashMark() {
+  return (
+    <Svg width={68} height={68} viewBox="0 0 68 68" fill="none">
+      <Path
+        d="M34 8C19.6406 8 8 19.6406 8 34C8 38.7959 9.29837 43.2909 11.5637 47.1445L8.35 59.65L21.225 56.5125C24.9594 58.4594 29.3344 59.5625 34 59.5625C48.3594 59.5625 60 47.9219 60 33.5625C60 19.2031 48.3594 8 34 8Z"
+        stroke="#e9edef"
+        strokeWidth={4.2}
+        strokeLinejoin="round"
+      />
+      <Path
+        d="M24.2 22.8C23.5 21.2 22.7 21.1 21.9 21.1C21.3 21.1 20.6 21.1 20 21.1C19.3 21.1 18.2 21.4 17.3 22.4C16.4 23.4 13.9 25.8 13.9 30.7C13.9 35.6 17.5 40.3 18 41C18.5 41.7 24.9 51.8 35 55.6C43.4 58.7 45.1 58.1 47 57.9C48.9 57.7 53.1 55.4 54 53C54.9 50.6 54.9 48.5 54.6 48.1C54.3 47.7 53.6 47.4 52.5 46.9C51.4 46.4 46.1 43.8 45.1 43.4C44.1 43 43.4 42.8 42.7 43.9C42 45 39.9 47.5 39.3 48.2C38.7 48.9 38.1 49 37 48.5C35.9 48 32.3 46.8 28.1 43C24.8 40.1 22.6 36.5 22 35.4C21.4 34.3 21.9 33.7 22.5 33.1C23 32.6 23.6 31.8 24.1 31.2C24.6 30.6 24.8 30.2 25.1 29.5C25.4 28.8 25.3 28.1 25 27.6C24.7 27.1 22.6 21.9 21.7 19.8"
+        fill="#e9edef"
+      />
+    </Svg>
+  )
+}
+
 interface LodaProps {
   onNavigate?: (route: '/chats' | '/login/qr') => void
 }
@@ -56,8 +74,6 @@ export default function Loda({ onNavigate }: LodaProps) {
   const bootConnection = useConnection((s) => s.boot)
   const startedRef = useRef(false)
   const mountedRef = useRef(true)
-
-  const [progress, setProgress] = useState(15)
 
   useEffect(() => {
     mountedRef.current = true
@@ -70,12 +86,9 @@ export default function Loda({ onNavigate }: LodaProps) {
     if (startedRef.current) return
     startedRef.current = true
 
-    setProgress(20)
-
     try {
       await bootConnection()
       if (!mountedRef.current) return
-      setProgress(45)
 
       const allDevices = await fetchAllDevices()
       if (!mountedRef.current) return
@@ -87,11 +100,7 @@ export default function Loda({ onNavigate }: LodaProps) {
         if (!mountedRef.current) return
         if (confirmed || isDeviceLinked(linkedDevice)) {
           selectDevice(linkedDevice.id)
-          setProgress(85)
-          await delay(200)
-          if (!mountedRef.current) return
-          setProgress(100)
-          await delay(200)
+          await delay(300)
           if (!mountedRef.current) return
           onNavigate?.('/chats')
           return
@@ -107,8 +116,6 @@ export default function Loda({ onNavigate }: LodaProps) {
         allDevices[0]?.id ||
         null
 
-      setProgress(62)
-
       let targetDeviceId = existingCandidateId
 
       if (!targetDeviceId) {
@@ -120,8 +127,6 @@ export default function Loda({ onNavigate }: LodaProps) {
 
       selectDevice(targetDeviceId)
 
-      // Haijai 100% kwa sababu bado haja-pair (QR au Phone Pairing Code)
-      setProgress(70)
       await delay(250)
       if (!mountedRef.current) return
       onNavigate?.('/login/qr')
@@ -131,7 +136,6 @@ export default function Loda({ onNavigate }: LodaProps) {
       if (!msg.toLowerCase().includes('connection changed')) {
         Alert.alert('Connection', msg)
       }
-      setProgress(70)
       await delay(300)
       if (!mountedRef.current) return
       onNavigate?.('/login/qr')
@@ -142,27 +146,15 @@ export default function Loda({ onNavigate }: LodaProps) {
     void runLoader()
   }, [runLoader])
 
-  const clampedProgress = Math.min(100, Math.max(0, progress))
-
   return (
     <View style={styles.screenRoot}>
-      <View style={styles.centerCard}>
-        <View style={styles.logoBadge}>
-          <Text style={styles.logoGlyph}>💬</Text>
-        </View>
+      <View style={styles.centerWrap}>
+        <WhatsAppSplashMark />
+      </View>
 
-        <Text style={styles.brandLabel}>WhatsApp</Text>
-
-        {/* Mstari wa kijani unaojaa */}
-        <View style={styles.progressTrack}>
-          <View style={[styles.progressFill, { width: `${clampedProgress}%` }]} />
-        </View>
-
-        {/* Maelezo ya chini */}
-        <View style={styles.footerRow}>
-          <Text style={styles.lockGlyph}>🔒</Text>
-          <Text style={styles.footerText}>from Apex</Text>
-        </View>
+      <View style={styles.footerWrap}>
+        <Text style={styles.fromLabel}>from</Text>
+        <Text style={styles.brandLabel}>Apex</Text>
       </View>
     </View>
   )
@@ -174,58 +166,29 @@ const styles = StyleSheet.create({
     backgroundColor: '#0b141a',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 20,
+    paddingHorizontal: 24,
   },
-  centerCard: {
-    width: '100%',
-    maxWidth: 340,
-    alignItems: 'center',
-  },
-  logoBadge: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: '#111b21',
-    borderWidth: 1,
-    borderColor: '#222e35',
+  centerWrap: {
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 20,
   },
-  logoGlyph: {
-    fontSize: 30,
+  footerWrap: {
+    position: 'absolute',
+    bottom: 36,
+    alignItems: 'center',
+    gap: 1,
+  },
+  fromLabel: {
+    fontSize: 12,
+    lineHeight: 16,
+    color: '#8696a0',
+    fontWeight: '400',
   },
   brandLabel: {
-    fontSize: 19,
-    fontWeight: '500',
+    fontSize: 17,
+    lineHeight: 22,
     color: '#e9edef',
+    fontWeight: '700',
     letterSpacing: 0.2,
-    marginBottom: 24,
-  },
-  progressTrack: {
-    width: '100%',
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: '#202c33',
-    overflow: 'hidden',
-    marginBottom: 26,
-  },
-  progressFill: {
-    height: '100%',
-    borderRadius: 2,
-    backgroundColor: '#25d366',
-  },
-  footerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  lockGlyph: {
-    fontSize: 12,
-    color: '#8696a0',
-  },
-  footerText: {
-    fontSize: 13,
-    color: '#8696a0',
   },
 })
