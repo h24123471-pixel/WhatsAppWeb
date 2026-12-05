@@ -9,6 +9,19 @@ import {
   View,
 } from 'react-native'
 import {
+  BarChart2,
+  Calendar,
+  Camera,
+  CreditCard,
+  FileText,
+  Image as ImageIcon,
+  MapPin,
+  Store,
+  User,
+  X,
+  Zap,
+} from 'lucide-react-native'
+import {
   sendContact,
   sendFile,
   sendImage,
@@ -35,7 +48,6 @@ export type ComposerTrayActionId =
 interface TrayItemConfig {
   id: ComposerTrayActionId
   label: string
-  glyph: string
   iconBg: string
   iconColor: string
   borderColor: string
@@ -46,7 +58,6 @@ const TRAY_ITEMS: TrayItemConfig[] = [
   {
     id: 'document',
     label: 'Document',
-    glyph: '📄',
     iconBg: 'rgba(99, 102, 241, 0.2)',
     iconColor: '#818cf8',
     borderColor: 'rgba(129, 140, 248, 0.3)',
@@ -54,7 +65,6 @@ const TRAY_ITEMS: TrayItemConfig[] = [
   {
     id: 'camera',
     label: 'Camera',
-    glyph: '📷',
     iconBg: 'rgba(244, 63, 94, 0.2)',
     iconColor: '#fb7185',
     borderColor: 'rgba(251, 113, 133, 0.3)',
@@ -62,7 +72,6 @@ const TRAY_ITEMS: TrayItemConfig[] = [
   {
     id: 'gallery',
     label: 'Gallery',
-    glyph: '🖼',
     iconBg: 'rgba(168, 85, 247, 0.2)',
     iconColor: '#c084fc',
     borderColor: 'rgba(192, 132, 252, 0.3)',
@@ -70,7 +79,6 @@ const TRAY_ITEMS: TrayItemConfig[] = [
   {
     id: 'payments',
     label: 'Payments',
-    glyph: '💳',
     iconBg: 'rgba(20, 184, 166, 0.2)',
     iconColor: '#2dd4bf',
     borderColor: 'rgba(45, 212, 191, 0.3)',
@@ -78,7 +86,6 @@ const TRAY_ITEMS: TrayItemConfig[] = [
   {
     id: 'catalogue',
     label: 'Catalogue',
-    glyph: '🏪',
     iconBg: 'rgba(16, 185, 129, 0.2)',
     iconColor: '#34d399',
     borderColor: 'rgba(52, 211, 153, 0.3)',
@@ -87,7 +94,6 @@ const TRAY_ITEMS: TrayItemConfig[] = [
   {
     id: 'quick-reply',
     label: 'Quick Reply',
-    glyph: '⚡',
     iconBg: 'rgba(245, 158, 11, 0.2)',
     iconColor: '#fbbf24',
     borderColor: 'rgba(251, 191, 36, 0.3)',
@@ -95,7 +101,6 @@ const TRAY_ITEMS: TrayItemConfig[] = [
   {
     id: 'location',
     label: 'Location',
-    glyph: '📍',
     iconBg: 'rgba(37, 211, 102, 0.2)',
     iconColor: '#25d366',
     borderColor: 'rgba(37, 211, 102, 0.35)',
@@ -103,7 +108,6 @@ const TRAY_ITEMS: TrayItemConfig[] = [
   {
     id: 'contact',
     label: 'Contact',
-    glyph: '👤',
     iconBg: 'rgba(14, 165, 233, 0.2)',
     iconColor: '#38bdf8',
     borderColor: 'rgba(56, 189, 248, 0.3)',
@@ -111,7 +115,6 @@ const TRAY_ITEMS: TrayItemConfig[] = [
   {
     id: 'poll',
     label: 'Poll',
-    glyph: '📊',
     iconBg: 'rgba(249, 115, 22, 0.2)',
     iconColor: '#fb923c',
     borderColor: 'rgba(251, 146, 60, 0.3)',
@@ -119,12 +122,38 @@ const TRAY_ITEMS: TrayItemConfig[] = [
   {
     id: 'event',
     label: 'Event',
-    glyph: '📅',
     iconBg: 'rgba(236, 72, 153, 0.2)',
     iconColor: '#f472b6',
     borderColor: 'rgba(244, 114, 182, 0.3)',
   },
 ]
+
+function TrayActionIcon({ id, color }: { id: ComposerTrayActionId; color: string }) {
+  const strokeWidth = 2
+
+  switch (id) {
+    case 'document':
+      return <FileText size={20} color={color} strokeWidth={strokeWidth} />
+    case 'camera':
+      return <Camera size={20} color={color} strokeWidth={strokeWidth} />
+    case 'gallery':
+      return <ImageIcon size={20} color={color} strokeWidth={strokeWidth} />
+    case 'payments':
+      return <CreditCard size={20} color={color} strokeWidth={strokeWidth} />
+    case 'catalogue':
+      return <Store size={20} color={color} strokeWidth={strokeWidth} />
+    case 'quick-reply':
+      return <Zap size={20} color={color} strokeWidth={strokeWidth} />
+    case 'location':
+      return <MapPin size={20} color={color} strokeWidth={strokeWidth} />
+    case 'contact':
+      return <User size={20} color={color} strokeWidth={strokeWidth} />
+    case 'poll':
+      return <BarChart2 size={20} color={color} strokeWidth={strokeWidth} />
+    case 'event':
+      return <Calendar size={20} color={color} strokeWidth={strokeWidth} />
+  }
+}
 
 const QUICK_REPLIES = [
   'Nipo hewani sasa hivi.',
@@ -505,7 +534,7 @@ function TrayPollForm({
               onPress={() => setOptions((prev) => prev.filter((_, i) => i !== idx))}
               activeOpacity={0.75}
             >
-              <Text style={styles.removeOptionGlyph}>✕</Text>
+              <X size={14} color="#e9edef" strokeWidth={2} />
             </TouchableOpacity>
           </View>
         ))}
@@ -606,7 +635,7 @@ export function ComposerAttachmentTray({
           accessibilityRole="button"
           accessibilityLabel="Close panel"
         >
-          <Text style={styles.closeTrayGlyph}>✕</Text>
+          <X size={14} color="#e9edef" strokeWidth={2} />
         </TouchableOpacity>
       </View>
 
@@ -633,7 +662,7 @@ export function ComposerAttachmentTray({
                   },
                 ]}
               >
-                <Text style={[styles.iconGlyph, { color: item.iconColor }]}>{item.glyph}</Text>
+                <TrayActionIcon id={item.id} color={item.iconColor} />
               </View>
               <Text style={styles.gridLabel} numberOfLines={1}>
                 {item.label}
@@ -755,10 +784,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: '#202c33',
   },
-  closeTrayGlyph: {
-    fontSize: 13,
-    color: '#e9edef',
-  },
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -794,9 +819,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  iconGlyph: {
-    fontSize: 20,
   },
   gridLabel: {
     fontSize: 11,
@@ -877,10 +899,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#202c33',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  removeOptionGlyph: {
-    fontSize: 13,
-    color: '#e9edef',
   },
   disabledBtn: {
     opacity: 0.4,
