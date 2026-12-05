@@ -12,6 +12,20 @@ import {
   View,
 } from 'react-native'
 import { useQueryClient } from '@tanstack/react-query'
+import {
+  Activity,
+  ArrowLeft,
+  Check,
+  ChevronDown,
+  HardDrive,
+  LogOut,
+  MessageSquare,
+  Palette,
+  RefreshCw,
+  Server,
+  Smartphone,
+  User,
+} from 'lucide-react-native'
 import type { AppRoute } from '../app'
 import { MetricsCard } from '../features/server/metrics-card'
 import { useAppInfo } from '../hooks/use-app-info'
@@ -200,7 +214,7 @@ export default function SettingsPage({
           accessibilityRole="button"
           accessibilityLabel="Back"
         >
-          <Text style={styles.topBarGlyph}>←</Text>
+          <ArrowLeft size={19} color="#e9edef" strokeWidth={2} />
         </TouchableOpacity>
 
         {section !== 'overview' ? (
@@ -231,7 +245,7 @@ export default function SettingsPage({
               onPress={handleOpenAccount}
               activeOpacity={0.75}
             >
-              <Text style={styles.itemGlyph}>👤</Text>
+              <User size={19} color="#8696a0" strokeWidth={2} />
               <View style={styles.itemTextCol}>
                 <Text style={styles.itemTitle}>Account</Text>
                 <Text style={styles.itemDesc} numberOfLines={1}>
@@ -247,7 +261,7 @@ export default function SettingsPage({
               onPress={handleOpenDevices}
               activeOpacity={0.75}
             >
-              <Text style={styles.itemGlyph}>📱</Text>
+              <Smartphone size={19} color="#8696a0" strokeWidth={2} />
               <View style={styles.itemTextCol}>
                 <Text style={styles.itemTitle}>Linked devices</Text>
                 <Text style={styles.itemDesc} numberOfLines={1}>
@@ -265,7 +279,7 @@ export default function SettingsPage({
               onPress={() => setSection('connection')}
               activeOpacity={0.75}
             >
-              <Text style={styles.itemGlyph}>🖥</Text>
+              <Server size={19} color="#8696a0" strokeWidth={2} />
               <View style={styles.itemTextCol}>
                 <Text style={styles.itemTitle}>Connection & server</Text>
                 <Text style={styles.itemDesc} numberOfLines={1}>
@@ -281,7 +295,7 @@ export default function SettingsPage({
               onPress={() => setSection('metrics')}
               activeOpacity={0.75}
             >
-              <Text style={styles.itemGlyph}>📈</Text>
+              <Activity size={19} color="#8696a0" strokeWidth={2} />
               <View style={styles.itemTextCol}>
                 <Text style={styles.itemTitle}>Server health</Text>
                 <Text style={styles.itemDesc} numberOfLines={1}>
@@ -297,7 +311,7 @@ export default function SettingsPage({
               onPress={() => setSection('appearance')}
               activeOpacity={0.75}
             >
-              <Text style={styles.itemGlyph}>🎨</Text>
+              <Palette size={19} color="#8696a0" strokeWidth={2} />
               <View style={styles.itemTextCol}>
                 <Text style={styles.itemTitle}>Appearance</Text>
                 <Text style={styles.itemDesc} numberOfLines={1}>
@@ -313,7 +327,7 @@ export default function SettingsPage({
               onPress={() => setSection('chats')}
               activeOpacity={0.75}
             >
-              <Text style={styles.itemGlyph}>💬</Text>
+              <MessageSquare size={19} color="#8696a0" strokeWidth={2} />
               <View style={styles.itemTextCol}>
                 <Text style={styles.itemTitle}>Chats & media</Text>
                 <Text style={styles.itemDesc} numberOfLines={1}>
@@ -329,7 +343,7 @@ export default function SettingsPage({
               onPress={() => setSection('storage')}
               activeOpacity={0.75}
             >
-              <Text style={styles.itemGlyph}>💾</Text>
+              <HardDrive size={19} color="#8696a0" strokeWidth={2} />
               <View style={styles.itemTextCol}>
                 <Text style={styles.itemTitle}>Storage & cache</Text>
                 <Text style={styles.itemDesc} numberOfLines={1}>
@@ -345,7 +359,7 @@ export default function SettingsPage({
               onPress={handleLogout}
               activeOpacity={0.75}
             >
-              <Text style={[styles.itemGlyph, styles.dangerText]}>⎋</Text>
+              <LogOut size={19} color="#f15c6d" strokeWidth={2} />
               <View style={styles.itemTextCol}>
                 <Text style={[styles.itemTitle, styles.dangerText]}>Disconnect & logout</Text>
                 <Text style={[styles.itemDesc, styles.dangerSubText]} numberOfLines={1}>
@@ -377,9 +391,14 @@ export default function SettingsPage({
               onPress={handleSaveServer}
               activeOpacity={0.8}
             >
-              <Text style={styles.saveBtnText}>
-                {serverSaved ? '✓  Saved' : 'Save'}
-              </Text>
+              {serverSaved ? (
+                <View style={styles.btnInnerRow}>
+                  <Check size={16} color="#0b141a" strokeWidth={2.5} />
+                  <Text style={styles.saveBtnText}>Saved</Text>
+                </View>
+              ) : (
+                <Text style={styles.saveBtnText}>Save</Text>
+              )}
             </TouchableOpacity>
           </View>
 
@@ -447,7 +466,7 @@ export default function SettingsPage({
               <Text style={styles.themeBtnText}>
                 {THEME_OPTIONS.find((item) => item.value === theme)?.label ?? 'Dark'}
               </Text>
-              <Text style={styles.themeChevron}>▾</Text>
+              <ChevronDown size={15} color="#8696a0" strokeWidth={2} />
             </TouchableOpacity>
           </View>
 
@@ -475,7 +494,7 @@ export default function SettingsPage({
                       <Text style={[styles.modalOptionText, selected && styles.modalOptionTextActive]}>
                         {option.label}
                       </Text>
-                      {selected ? <Text style={styles.modalCheck}>✓</Text> : null}
+                      {selected ? <Check size={16} color="#25d366" strokeWidth={2.4} /> : null}
                     </TouchableOpacity>
                   )
                 })}
@@ -538,9 +557,17 @@ export default function SettingsPage({
               onPress={handleClearCache}
               activeOpacity={0.75}
             >
-              <Text style={[styles.clearCacheText, cacheCleared && styles.clearCacheTextActive]}>
-                {cacheCleared ? '✓  Cleared' : '↻  Clear cache'}
-              </Text>
+              {cacheCleared ? (
+                <View style={styles.btnInnerRow}>
+                  <Check size={15} color="#25d366" strokeWidth={2.4} />
+                  <Text style={[styles.clearCacheText, styles.clearCacheTextActive]}>Cleared</Text>
+                </View>
+              ) : (
+                <View style={styles.btnInnerRow}>
+                  <RefreshCw size={14.5} color="#e9edef" strokeWidth={2} />
+                  <Text style={styles.clearCacheText}>Clear cache</Text>
+                </View>
+              )}
             </TouchableOpacity>
           </View>
         </View>
@@ -575,10 +602,6 @@ const styles = StyleSheet.create({
     borderColor: '#222e35',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  topBarGlyph: {
-    fontSize: 18,
-    color: '#e9edef',
   },
   topBarTitle: {
     flex: 1,
@@ -638,10 +661,6 @@ const styles = StyleSheet.create({
     gap: 14,
     paddingHorizontal: 16,
     paddingVertical: 14,
-  },
-  itemGlyph: {
-    fontSize: 19,
-    color: '#8696a0',
   },
   itemTextCol: {
     flex: 1,
@@ -715,6 +734,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  btnInnerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   saveBtnText: {
     fontSize: 15,
     fontWeight: '700',
@@ -764,10 +788,6 @@ const styles = StyleSheet.create({
     color: '#e9edef',
     fontWeight: '500',
   },
-  themeChevron: {
-    fontSize: 14,
-    color: '#8696a0',
-  },
   modalBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(11, 20, 26, 0.78)',
@@ -810,11 +830,6 @@ const styles = StyleSheet.create({
   modalOptionTextActive: {
     color: '#25d366',
     fontWeight: '600',
-  },
-  modalCheck: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#25d366',
   },
   clearCacheBtn: {
     borderRadius: 10,
