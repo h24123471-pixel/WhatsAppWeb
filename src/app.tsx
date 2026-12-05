@@ -138,6 +138,15 @@ export function AppView() {
     setRoute(nextRoute)
   }, [])
 
+  const handleBackToChats = useCallback(() => {
+    setRoute('chats')
+  }, [])
+
+  const handleSelectContact = useCallback((jid: string) => {
+    setSelectedChatJid(jid)
+    setRoute('chats')
+  }, [])
+
   return (
     <View style={styles.container}>
       {route === 'loader' ? (
@@ -157,19 +166,39 @@ export function AppView() {
           onFeedback={handleFeedback}
         />
       ) : route === 'updates' ? (
-        <UpdatesPage />
+        <UpdatesPage onNavigateTab={handleNavigateTab} />
       ) : route === 'communities' ? (
-        <CommunitiesPage />
+        <CommunitiesPage
+          onBack={handleBackToChats}
+          onNavigate={handleNavigate}
+          onNavigateTab={handleNavigateTab}
+        />
       ) : route === 'calls' ? (
-        <CallsPage />
+        <CallsPage onNavigateTab={handleNavigateTab} />
       ) : route === 'contact' ? (
-        <ContactPage />
+        <ContactPage
+          onBack={handleBackToChats}
+          onSelectContact={handleSelectContact}
+          onNavigate={handleNavigate}
+        />
       ) : route === 'account' ? (
-        <AccountPage />
+        <AccountPage
+          onBack={() => setRoute('settings')}
+          onNavigate={handleNavigate}
+        />
       ) : route === 'settings' ? (
-        <SettingsPage />
+        <SettingsPage
+          onBack={handleBackToChats}
+          onOpenAccount={() => setRoute('account')}
+          onOpenDevices={() => setRoute('qr')}
+          onLogout={() => setRoute('loader')}
+          onNavigate={handleNavigate}
+        />
       ) : route === 'scheduled' ? (
-        <ScheduledPage />
+        <ScheduledPage
+          onBack={handleBackToChats}
+          onNavigate={handleNavigate}
+        />
       ) : (
         <ChatsPage
           initialJid={selectedChatJid}
