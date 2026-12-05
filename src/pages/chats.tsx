@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   Alert,
   ScrollView,
@@ -46,7 +46,6 @@ export default function ChatsPage({
   const [archivedCount, setArchivedCount] = useState(0)
   const [isActing, setIsActing] = useState(false)
 
-  const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null)
   const selected = selectedChatForDevice(selection, device)
 
   useEffect(() => {
@@ -89,7 +88,6 @@ export default function ChatsPage({
       if (!device) return
       setSelection({ deviceId: device, chat })
       onSelectChat?.(chat)
-      scrollViewRef.current?.scrollTo({ y: 0, animated: true })
     },
     [device, onSelectChat],
   )
@@ -168,9 +166,9 @@ export default function ChatsPage({
 
   if (!device) {
     return (
-      <ScrollView style={styles.screenRoot} contentContainerStyle={styles.guardContent}>
+      <View style={styles.guardRoot}>
         <DeviceGuard />
-      </ScrollView>
+      </View>
     )
   }
 
@@ -179,12 +177,8 @@ export default function ChatsPage({
 
   return (
     <View style={styles.screenRoot}>
-      <ScrollView
-        ref={scrollViewRef}
-        style={styles.scrollArea}
-        contentContainerStyle={styles.splitRow}
-        keyboardShouldPersistTaps="handled"
-      >
+      <View style={styles.splitRow}>
+        {/* KUSHOTO: Header fixed juu, orodha ya chats inascroll katikati, BottomNav fixed chini */}
         <View style={styles.leftPane}>
           <View style={styles.listCard}>
             {isSelectionMode ? (
@@ -303,23 +297,31 @@ export default function ChatsPage({
             )}
 
             <View style={styles.listBody}>
-              <ConnectedChatList
-                key={`chats:${device}`}
-                deviceId={device}
-                selectedJid={selected?.jid ?? null}
-                onSelect={handleSelect}
-                showSearch={showSearch}
-                selectedJids={selectedJids}
-                onToggleSelect={handleToggleSelect}
-                pinnedMap={pinnedMap}
-                archivedJids={archivedJids}
-                viewingArchived={viewingArchived}
-                onOpenArchived={() => {
-                  clearSelection()
-                  setViewingArchived(true)
-                }}
-                onArchivedCountChange={setArchivedCount}
-              />
+              <ScrollView
+                style={styles.chatListScroll}
+                contentContainerStyle={styles.chatListScrollContent}
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+                nestedScrollEnabled
+              >
+                <ConnectedChatList
+                  key={`chats:${device}`}
+                  deviceId={device}
+                  selectedJid={selected?.jid ?? null}
+                  onSelect={handleSelect}
+                  showSearch={showSearch}
+                  selectedJids={selectedJids}
+                  onToggleSelect={handleToggleSelect}
+                  pinnedMap={pinnedMap}
+                  archivedJids={archivedJids}
+                  viewingArchived={viewingArchived}
+                  onOpenArchived={() => {
+                    clearSelection()
+                    setViewingArchived(true)
+                  }}
+                  onArchivedCountChange={setArchivedCount}
+                />
+              </ScrollView>
 
               <View style={styles.fabRow}>
                 <TouchableOpacity
@@ -352,6 +354,7 @@ export default function ChatsPage({
           </View>
         </View>
 
+        {/* KULIA: Pane ya ujumbe imefungwa ndani ya frame ya skrini; compose inabaki chini */}
         <View style={styles.rightPane}>
           <View style={styles.conversationCard}>
             {selected ? (
@@ -369,7 +372,7 @@ export default function ChatsPage({
             )}
           </View>
         </View>
-      </ScrollView>
+      </View>
     </View>
   )
 }
@@ -379,15 +382,19 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#0b141a',
   },
-  scrollArea: {
+  guardRoot: {
     flex: 1,
+    backgroundColor: '#0b141a',
+    paddingHorizontal: 14,
+    paddingVertical: 24,
   },
   splitRow: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'stretch',
     paddingHorizontal: 8,
     paddingTop: 10,
-    paddingBottom: 20,
+    paddingBottom: 10,
     gap: 10,
   },
   leftPane: {
@@ -395,23 +402,9 @@ const styles = StyleSheet.create({
     minWidth: 165,
     gap: 8,
   },
-  leftBottomNavWrap: {
-    borderRadius: 14,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: '#222e35',
-    backgroundColor: '#111b21',
-  },
-  rightPane: {
-    flex: 1,
-    minWidth: 0,
-  },
-  guardContent: {
-    flexGrow: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 24,
-  },
   listCard: {
+    flex: 1,
+    minHeight: 0,
     backgroundColor: '#111b21',
     borderRadius: 16,
     borderWidth: 1,
@@ -480,16 +473,25 @@ const styles = StyleSheet.create({
     color: '#25d366',
   },
   listBody: {
+    flex: 1,
+    minHeight: 0,
     padding: 8,
-    gap: 10,
+    gap: 8,
     backgroundColor: '#0b141a',
+  },
+  chatListScroll: {
+    flex: 1,
+    minHeight: 0,
+  },
+  chatListScrollContent: {
+    paddingBottom: 6,
   },
   fabRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'flex-end',
     gap: 8,
-    paddingTop: 4,
+    paddingTop: 2,
     flexWrap: 'wrap',
   },
   searchFab: {
@@ -523,9 +525,21 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#0b141a',
   },
+  leftBottomNavWrap: {
+    borderRadius: 14,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#222e35',
+    backgroundColor: '#111b21',
+  },
+  rightPane: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 0,
+  },
   conversationCard: {
     flex: 1,
-    minHeight: 360,
+    minHeight: 0,
     backgroundColor: '#111b21',
     borderRadius: 16,
     borderWidth: 1,
@@ -534,7 +548,6 @@ const styles = StyleSheet.create({
   },
   emptyConversation: {
     flex: 1,
-    minHeight: 360,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 16,
