@@ -1,8 +1,16 @@
 import { Image, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { WhatsAppBottomNav } from '../components/shared/whatsapp-bottom-nav'
+import type { AppRoute } from '../app'
+import { SplitScreenShell } from '../components/shared/split-screen-shell'
+import { WhatsAppBottomNav, type WhatsAppNavTab } from '../components/shared/whatsapp-bottom-nav'
 import { DeviceGuard, useSelectedDevice } from '../hooks/use-device-guard'
 import { useDeviceAvatar } from '../hooks/use-device-avatar'
 import { useDevices } from '../hooks/use-devices'
+
+interface CommunitiesPageProps {
+  onBack?: () => void
+  onNavigate?: (route: AppRoute) => void
+  onNavigateTab?: (tab: WhatsAppNavTab) => void
+}
 
 function ProfileAvatar({ deviceId }: { deviceId: string }) {
   const { data: devices } = useDevices()
@@ -25,7 +33,11 @@ function ProfileAvatar({ deviceId }: { deviceId: string }) {
   )
 }
 
-export default function CommunitiesPage() {
+export default function CommunitiesPage({
+  onBack,
+  onNavigate,
+  onNavigateTab,
+}: CommunitiesPageProps) {
   const device = useSelectedDevice()
 
   if (!device) {
@@ -36,25 +48,60 @@ export default function CommunitiesPage() {
     )
   }
 
-  return (
-    <View style={styles.screenRoot}>
-      <ScrollView
-        style={styles.scrollArea}
-        contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="handled"
-      >
-        <View style={styles.headerCard}>
-          <Text style={styles.brandTitle}>{'Whatsapp\nCommunities'}</Text>
-          <ProfileAvatar deviceId={device} />
-        </View>
+  const handleSelectTab = (tab: WhatsAppNavTab) => {
+    if (onNavigateTab) {
+      onNavigateTab(tab)
+      return
+    }
+    onNavigate?.(tab)
+  }
 
-        <View style={styles.bodyCard}>
-          <Text style={styles.placeholderText}>No communities yet</Text>
-        </View>
-      </ScrollView>
-
-      <WhatsAppBottomNav activeTab="communities" />
+  const leftHeader = (
+    <View style={styles.headerBar}>
+      <Text style={styles.brandTitle} numberOfLines={2}>
+        {'Whatsapp\nCommunities'}
+      </Text>
+      <ProfileAvatar deviceId={device} />
     </View>
+  )
+
+  const leftBody = (
+    <ScrollView
+      style={styles.leftScroll}
+      contentContainerStyle={styles.leftScrollContent}
+      showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+      nestedScrollEnabled
+    >
+      <View style={styles.leftCard}>
+        <Text style={styles.leftCardTitle} numberOfLines={1}>
+          Communities
+        </Text>
+        <Text style={styles.leftCardSub} numberOfLines={2}>
+          No communities synced yet
+        </Text>
+      </View>
+    </ScrollView>
+  )
+
+  const rightContent = (
+    <View style={styles.emptyDetail}>
+      <Text style={styles.placeholderText}>No communities yet</Text>
+    </View>
+  )
+
+  return (
+    <SplitScreenShell
+      leftHeader={leftHeader}
+      leftBody={leftBody}
+      leftBottomNav={
+        <WhatsAppBottomNav
+          activeTab="communities"
+          onSelectTab={handleSelectTab}
+        />
+      }
+      rightContent={rightContent}
+    />
   )
 }
 
@@ -63,42 +110,30 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#0b141a',
   },
-  scrollArea: {
-    flex: 1,
-  },
-  scrollContent: {
-    flexGrow: 1,
-    paddingHorizontal: 14,
-    paddingTop: 14,
-    paddingBottom: 24,
-    gap: 14,
-  },
   guardContent: {
     flexGrow: 1,
     paddingHorizontal: 14,
     paddingVertical: 24,
   },
-  headerCard: {
+  headerBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#111b21',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#222e35',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    gap: 6,
   },
   brandTitle: {
-    fontSize: 20,
+    fontSize: 16,
     fontWeight: '700',
-    lineHeight: 24,
+    lineHeight: 20,
     color: '#e9edef',
+    flexShrink: 1,
   },
   profileAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: '#202c33',
     borderWidth: 1.5,
     borderColor: '#25d366',
@@ -111,17 +146,36 @@ const styles = StyleSheet.create({
     height: '100%',
   },
   profileAvatarText: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
     color: '#25d366',
   },
-  bodyCard: {
+  leftScroll: {
     flex: 1,
-    minHeight: 240,
+    minHeight: 0,
+  },
+  leftScrollContent: {
+    paddingBottom: 6,
+  },
+  leftCard: {
     backgroundColor: '#111b21',
-    borderRadius: 16,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: '#222e35',
+    padding: 12,
+    gap: 4,
+  },
+  leftCardTitle: {
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: '#e9edef',
+  },
+  leftCardSub: {
+    fontSize: 12,
+    color: '#8696a0',
+  },
+  emptyDetail: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 20,
@@ -129,5 +183,6 @@ const styles = StyleSheet.create({
   placeholderText: {
     fontSize: 13.5,
     color: '#8696a0',
+    textAlign: 'center',
   },
 })
