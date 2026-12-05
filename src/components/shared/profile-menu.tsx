@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState, type ComponentRef } from 'react'
 import {
   Image,
   Pressable,
@@ -13,7 +13,6 @@ import {
 import { useDeviceAvatar } from '../../hooks/use-device-avatar'
 import { useDevices } from '../../hooks/use-devices'
 
-// Badilisha namba hii (kwa dp): punguza mfano 124 au ongeza mfano 170
 const MENU_WIDTH = 136
 const MENU_SAFE_MARGIN = 10
 
@@ -67,7 +66,7 @@ export function ProfileMenu({
 }) {
   const { width: winWidth, height: winHeight } = useWindowDimensions()
   const [open, setOpen] = useState(false)
-  const [triggerRef, setTriggerRef] = useState<View | null>(null)
+  const triggerRef = useRef<ComponentRef<typeof View>>(null)
   const [anchor, setAnchor] = useState({ x: 180, y: 52, width: 34, height: 34 })
   const [menuSize, setMenuSize] = useState({ width: MENU_WIDTH, height: 184 })
 
@@ -77,12 +76,18 @@ export function ProfileMenu({
       return
     }
 
-    if (!triggerRef) {
+    const node = triggerRef.current as unknown as {
+      measureInWindow?: (
+        cb: (x: number, y: number, width: number, height: number) => void,
+      ) => void
+    } | null
+
+    if (!node?.measureInWindow) {
       setOpen(true)
       return
     }
 
-    triggerRef.measureInWindow((x, y, width, height) => {
+    node.measureInWindow((x: number, y: number, width: number, height: number) => {
       if (width > 0 || height > 0) {
         setAnchor({ x, y, width, height })
       }
@@ -127,7 +132,7 @@ export function ProfileMenu({
     <View style={[styles.container, style]}>
       <ProfileAvatar deviceId={deviceId} />
 
-      <View ref={setTriggerRef} collapsable={false}>
+      <View ref={triggerRef} collapsable={false}>
         <TouchableOpacity
           style={[styles.iconBtn, open && styles.iconBtnActive]}
           onPress={handleToggle}
@@ -248,7 +253,7 @@ const styles = StyleSheet.create({
     zIndex: 40,
   },
   inlineBackdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(11, 20, 26, 0.35)',
   },
   menuCard: {
