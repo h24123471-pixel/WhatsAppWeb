@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native'
 import { useQueryClient } from '@tanstack/react-query'
+import type { AppRoute } from '../app'
 import { MetricsCard } from '../features/server/metrics-card'
 import { useAppInfo } from '../hooks/use-app-info'
 import { useDeviceAvatar } from '../hooks/use-device-avatar'
@@ -23,12 +24,12 @@ import { useConnection } from '../stores/connection'
 // ============================================================================
 // UKUBWA WA MAANDISHI (FONT SIZE SCALE) — Badilisha namba hizi unavyotaka
 // ============================================================================
-const PROFILE_NAME_TEXT = 24
-const PROFILE_SUBTITLE_TEXT = 14
-const ITEM_TITLE_TEXT = 17
-const ITEM_DESC_TEXT = 13.5
-const DETAIL_LABEL_TEXT = 14
-const DETAIL_VALUE_TEXT = 14
+const PROFILE_NAME_TEXT = 26
+const PROFILE_SUBTITLE_TEXT = 15
+const ITEM_TITLE_TEXT = 18.5
+const ITEM_DESC_TEXT = 14.5
+const DETAIL_LABEL_TEXT = 15
+const DETAIL_VALUE_TEXT = 15
 
 type SettingsSection = 'overview' | 'connection' | 'metrics' | 'appearance' | 'chats' | 'storage'
 type ThemeMode = 'light' | 'dark' | 'system'
@@ -67,6 +68,7 @@ interface SettingsPageProps {
   onOpenAccount?: () => void
   onOpenDevices?: () => void
   onLogout?: () => void
+  onNavigate?: (route: AppRoute) => void
 }
 
 export default function SettingsPage({
@@ -74,6 +76,7 @@ export default function SettingsPage({
   onOpenAccount,
   onOpenDevices,
   onLogout,
+  onNavigate,
 }: SettingsPageProps) {
   const queryClient = useQueryClient()
   const selectedDeviceId = useSelectedDevice()
@@ -118,7 +121,27 @@ export default function SettingsPage({
       setSection('overview')
       return
     }
-    onBack?.()
+    if (onBack) {
+      onBack()
+      return
+    }
+    onNavigate?.('chats')
+  }
+
+  const handleOpenAccount = () => {
+    if (onOpenAccount) {
+      onOpenAccount()
+      return
+    }
+    onNavigate?.('account')
+  }
+
+  const handleOpenDevices = () => {
+    if (onOpenDevices) {
+      onOpenDevices()
+      return
+    }
+    onNavigate?.('qr')
   }
 
   const handleSaveServer = () => {
@@ -143,7 +166,11 @@ export default function SettingsPage({
   const handleLogout = () => {
     queryClient.clear()
     disconnect()
-    onLogout?.()
+    if (onLogout) {
+      onLogout()
+      return
+    }
+    onNavigate?.('loader')
   }
 
   const sectionTitle: Record<SettingsSection, string> = {
@@ -201,7 +228,7 @@ export default function SettingsPage({
           <View style={styles.listCard}>
             <TouchableOpacity
               style={styles.listItem}
-              onPress={() => onOpenAccount?.()}
+              onPress={handleOpenAccount}
               activeOpacity={0.75}
             >
               <Text style={styles.itemGlyph}>👤</Text>
@@ -217,7 +244,7 @@ export default function SettingsPage({
 
             <TouchableOpacity
               style={styles.listItem}
-              onPress={() => onOpenDevices?.()}
+              onPress={handleOpenDevices}
               activeOpacity={0.75}
             >
               <Text style={styles.itemGlyph}>📱</Text>
@@ -613,7 +640,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
   },
   itemGlyph: {
-    fontSize: 18,
+    fontSize: 19,
     color: '#8696a0',
   },
   itemTextCol: {
@@ -671,7 +698,7 @@ const styles = StyleSheet.create({
   },
   urlInput: {
     flex: 1,
-    height: 42,
+    height: 44,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: '#2a3942',
@@ -681,7 +708,7 @@ const styles = StyleSheet.create({
     color: '#e9edef',
   },
   saveBtn: {
-    height: 42,
+    height: 44,
     borderRadius: 10,
     backgroundColor: '#25d366',
     paddingHorizontal: 16,
@@ -689,7 +716,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   saveBtnText: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '700',
     color: '#0b141a',
   },
@@ -738,7 +765,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   themeChevron: {
-    fontSize: 13,
+    fontSize: 14,
     color: '#8696a0',
   },
   modalBackdrop: {
@@ -759,7 +786,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   modalTitle: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '600',
     color: '#25d366',
     paddingHorizontal: 8,
@@ -777,7 +804,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#202c33',
   },
   modalOptionText: {
-    fontSize: 14,
+    fontSize: 15,
     color: '#e9edef',
   },
   modalOptionTextActive: {
@@ -785,7 +812,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   modalCheck: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '700',
     color: '#25d366',
   },
