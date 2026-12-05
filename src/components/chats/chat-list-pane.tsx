@@ -12,6 +12,7 @@ import {
   type ViewStyle,
 } from 'react-native'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Archive, Check, Pin, Search } from 'lucide-react-native'
 import { getChatMessages, listChats, type ChatInfo } from '../../api/chat'
 import { getUserAvatar } from '../../api/user'
 import { chatListQueryKey } from '../../features/chat/device-scope'
@@ -299,7 +300,7 @@ export function ChatAvatar({
       </View>
       {selected ? (
         <View style={styles.selectedBadge}>
-          <Text style={styles.selectedBadgeGlyph}>✓</Text>
+          <Check size={10} color="#0b141a" strokeWidth={2.8} />
         </View>
       ) : null}
     </View>
@@ -403,7 +404,7 @@ function ChatListRow({
             {preview || ' '}
           </Text>
           <View style={styles.chatBadges}>
-            {isPinned ? <Text style={styles.pinGlyph}>📌</Text> : null}
+            {isPinned ? <Pin size={13} color="#8696a0" strokeWidth={2} /> : null}
             {hasUnread ? (
               <View style={styles.unreadBadge}>
                 <Text style={styles.unreadBadgeText}>
@@ -537,7 +538,7 @@ export function ConnectedChatList({
       {showSearch || search.length > 0 || hasMedia ? (
         <View style={styles.filterBox}>
           <View style={styles.searchWrap}>
-            <Text style={styles.searchGlyph}>🔍</Text>
+            <Search size={15} color="#8696a0" strokeWidth={2} />
             <TextInput
               style={styles.searchInput}
               placeholder="Search chats & groups"
@@ -568,7 +569,7 @@ export function ConnectedChatList({
             activeOpacity={0.75}
           >
             <View style={styles.archivedLeft}>
-              <Text style={styles.archivedGlyph}>🗄</Text>
+              <Archive size={16} color="#8696a0" strokeWidth={2} />
               <Text style={styles.archivedLabel}>Archived</Text>
             </View>
             <Text style={styles.archivedCount}>{activeAndArchived.archived.length}</Text>
@@ -625,10 +626,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     gap: 8,
   },
-  searchGlyph: {
-    fontSize: 13,
-    color: '#8696a0',
-  },
   searchInput: {
     flex: 1,
     height: 38,
@@ -660,10 +657,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
-  },
-  archivedGlyph: {
-    fontSize: 15,
-    color: '#8696a0',
   },
   archivedLabel: {
     fontSize: 14,
@@ -737,10 +730,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
   },
-  pinGlyph: {
-    fontSize: 12,
-    color: '#8696a0',
-  },
   unreadBadge: {
     minWidth: 20,
     height: 20,
@@ -782,12 +771,6 @@ const styles = StyleSheet.create({
     borderColor: '#0b141a',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  selectedBadgeGlyph: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#0b141a',
-    lineHeight: 12,
   },
   skeletonList: {
     flexDirection: 'column',
