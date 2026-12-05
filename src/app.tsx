@@ -130,6 +130,10 @@ export function AppView() {
     setRoute('contact')
   }, [])
 
+  const handleNavigateTab = useCallback((tab: 'chats' | 'updates' | 'communities' | 'calls') => {
+    setRoute(tab)
+  }, [])
+
   return (
     <View style={styles.container}>
       {route === 'loader' ? (
@@ -167,6 +171,7 @@ export function AppView() {
           initialJid={selectedChatJid}
           onOpenContact={handleOpenContact}
           onSelectChat={handleSelectChat}
+          onNavigateTab={handleNavigateTab}
         />
       )}
     </View>
