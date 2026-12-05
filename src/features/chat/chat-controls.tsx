@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native'
 import { useQueryClient } from '@tanstack/react-query'
+import { Archive, Clock, MoreVertical, Pin, PinOff } from 'lucide-react-native'
 import { archiveChat, pinChat, setDisappearing, type ChatInfo } from '../../api/chat'
 import { toApiError } from '../../lib/api-error'
 
@@ -36,7 +37,9 @@ export function ChatControls({
 }) {
   const { width: winWidth, height: winHeight } = useWindowDimensions()
   const [open, setOpen] = useState(false)
+  const rootRef = useRef<ComponentRef<typeof View>>(null)
   const triggerRef = useRef<ComponentRef<typeof View>>(null)
+  const [rootOrigin, setRootOrigin] = useState({ x: 0, y: 0 })
   const [anchor, setAnchor] = useState({ x: 320, y: 48, width: 36, height: 36 })
   const [menuSize, setMenuSize] = useState({ width: MENU_WIDTH, height: 340 })
   const queryClient = useQueryClient()
@@ -47,18 +50,30 @@ export function ChatControls({
       return
     }
 
-    const node = triggerRef.current as unknown as {
+    const rootNode = rootRef.current as unknown as {
       measureInWindow?: (
         cb: (x: number, y: number, width: number, height: number) => void,
       ) => void
     } | null
 
-    if (!node?.measureInWindow) {
+    const triggerNode = triggerRef.current as unknown as {
+      measureInWindow?: (
+        cb: (x: number, y: number, width: number, height: number) => void,
+      ) => void
+    } | null
+
+    if (rootNode?.measureInWindow) {
+      rootNode.measureInWindow((rx: number, ry: number) => {
+        setRootOrigin({ x: rx, y: ry })
+      })
+    }
+
+    if (!triggerNode?.measureInWindow) {
       setOpen(true)
       return
     }
 
-    node.measureInWindow((x: number, y: number, width: number, height: number) => {
+    triggerNode.measureInWindow((x: number, y: number, width: number, height: number) => {
       if (width > 0 || height > 0) {
         setAnchor({ x, y, width, height })
       }
@@ -103,7 +118,7 @@ export function ChatControls({
   )
 
   return (
-    <View>
+    <View ref={rootRef} collapsable={false} style={[styles.root, open && styles.rootOpen]}>
       <View ref={triggerRef} collapsable={false}>
         <TouchableOpacity
           style={[styles.trigger, open && styles.triggerActive]}
@@ -111,15 +126,27 @@ export function ChatControls({
           accessibilityLabel="Chat actions"
           activeOpacity={0.75}
         >
-          <Text style={styles.triggerText}>⋮</Text>
+          <MoreVertical size={20} color="#aebac1" strokeWidth={2} />
         </TouchableOpacity>
       </View>
 
       {open ? (
-        <View style={styles.overlayRoot} pointerEvents="box-none">
-          <Pressable style={styles.backdrop} onPress={() => setOpen(false)} />
+        <View
+          style={[
+            styles.overlayCover,
+            {
+              width: winWidth,
+              height: winHeight,
+              left: -rootOrigin.x,
+              top: -rootOrigin.y,
+            },
+          ]}
+          pointerEvents="box-none"
+        >
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} />
 
           <View
+            renderToHardwareTextureAndroid
             onLayout={(e) => {
               const { width, height } = e.nativeEvent.layout
               if (width > 0 && height > 0) {
@@ -149,7 +176,7 @@ export function ChatControls({
                 onPress={() => run('Chat pinned', () => pinChat(chat.jid, true))}
                 activeOpacity={0.7}
               >
-                <Text style={styles.itemIcon}>📌</Text>
+                <Pin size={16} color="#aebac1" strokeWidth={2} />
                 <Text style={styles.itemText}>Pin</Text>
               </TouchableOpacity>
 
@@ -158,7 +185,7 @@ export function ChatControls({
                 onPress={() => run('Chat unpinned', () => pinChat(chat.jid, false))}
                 activeOpacity={0.7}
               >
-                <Text style={styles.itemIcon}>📍</Text>
+                <PinOff size={16} color="#aebac1" strokeWidth={2} />
                 <Text style={styles.itemText}>Unpin</Text>
               </TouchableOpacity>
 
@@ -171,14 +198,14 @@ export function ChatControls({
                 }
                 activeOpacity={0.7}
               >
-                <Text style={styles.itemIcon}>🗄️</Text>
+                <Archive size={16} color="#aebac1" strokeWidth={2} />
                 <Text style={styles.itemText}>{chat.archived ? 'Unarchive' : 'Archive'}</Text>
               </TouchableOpacity>
 
               <View style={styles.separator} />
 
               <View style={styles.sectionHeader}>
-                <Text style={styles.itemIcon}>⏱️</Text>
+                <Clock size={15} color="#8696a0" strokeWidth={2} />
                 <Text style={styles.sectionLabel}>Disappearing</Text>
               </View>
 
@@ -205,6 +232,14 @@ export function ChatControls({
 }
 
 const styles = StyleSheet.create({
+  root: {
+    zIndex: 50,
+    elevation: 16,
+  },
+  rootOpen: {
+    zIndex: 999,
+    elevation: 30,
+  },
   trigger: {
     width: 36,
     height: 36,
@@ -215,22 +250,10 @@ const styles = StyleSheet.create({
   triggerActive: {
     backgroundColor: 'rgba(37, 211, 102, 0.16)',
   },
-  triggerText: {
-    fontSize: 20,
-    lineHeight: 22,
-    color: '#aebac1',
-  },
-  overlayRoot: {
-    position: 'fixed' as never,
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    zIndex: 45,
-  },
-  backdrop: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(11, 20, 26, 0.35)',
+  overlayCover: {
+    position: 'absolute',
+    zIndex: 999,
+    elevation: 28,
   },
   menu: {
     position: 'absolute',
@@ -240,7 +263,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#111b21',
     paddingVertical: 6,
     overflow: 'hidden',
-    elevation: 12,
+    zIndex: 1000,
+    elevation: 32,
   },
   menuItem: {
     flexDirection: 'row',
@@ -248,9 +272,6 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 14,
     paddingVertical: 11,
-  },
-  itemIcon: {
-    fontSize: 15,
   },
   itemText: {
     fontSize: 14,
@@ -276,6 +297,6 @@ const styles = StyleSheet.create({
   optionText: {
     fontSize: 14,
     color: '#25d366',
-    paddingLeft: 24,
+    paddingLeft: 26,
   },
 })
