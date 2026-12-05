@@ -15,7 +15,6 @@ import ChatsPage from './pages/chats'
 import CommunitiesPage from './pages/communities'
 import ContactPage from './pages/contact'
 import LodPage from './pages/loda'
-import MessagingPage from './pages/messaging'
 import ScheduledPage from './pages/scheduled'
 import SettingsPage from './pages/settings'
 import UpdatesPage from './pages/updates'
@@ -29,7 +28,6 @@ export type AppRoute =
   | 'communities'
   | 'calls'
   | 'contact'
-  | 'messaging'
   | 'account'
   | 'settings'
   | 'scheduled'
@@ -158,8 +156,6 @@ export function AppView() {
         <CallsPage />
       ) : route === 'contact' ? (
         <ContactPage />
-      ) : route === 'messaging' ? (
-        <MessagingPage initialJid={selectedChatJid} />
       ) : route === 'account' ? (
         <AccountPage />
       ) : route === 'settings' ? (
