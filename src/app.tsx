@@ -32,8 +32,6 @@ export type AppRoute =
   | 'settings'
   | 'scheduled'
 
-export type NavTabRoute = 'chats' | 'updates' | 'communities' | 'calls'
-
 function useBootstrap() {
   const queryClient = useQueryClient()
 
@@ -116,10 +114,6 @@ export function AppView() {
   const [route, setRoute] = useState<AppRoute>('loader')
   const [selectedChatJid, setSelectedChatJid] = useState<string | undefined>(undefined)
 
-  const handleNavigate = useCallback((nextRoute: AppRoute) => {
-    setRoute(nextRoute)
-  }, [])
-
   const handleLoaderNavigate = useCallback((target: '/chats' | '/login/qr') => {
     setRoute(target === '/chats' ? 'chats' : 'qr')
   }, [])
@@ -136,7 +130,7 @@ export function AppView() {
     setRoute('contact')
   }, [])
 
-  const handleNavigateTab = useCallback((tab: NavTabRoute) => {
+  const handleNavigateTab = useCallback((tab: 'chats' | 'updates' | 'communities' | 'calls') => {
     setRoute(tab)
   }, [])
 
@@ -159,26 +153,25 @@ export function AppView() {
           onFeedback={handleFeedback}
         />
       ) : route === 'updates' ? (
-        <UpdatesPage onNavigate={handleNavigate} onBack={() => setRoute('chats')} />
+        <UpdatesPage />
       ) : route === 'communities' ? (
-        <CommunitiesPage onNavigate={handleNavigate} onBack={() => setRoute('chats')} />
+        <CommunitiesPage />
       ) : route === 'calls' ? (
-        <CallsPage onNavigate={handleNavigate} onBack={() => setRoute('chats')} />
+        <CallsPage />
       ) : route === 'contact' ? (
-        <ContactPage onNavigate={handleNavigate} onBack={() => setRoute('chats')} />
+        <ContactPage />
       ) : route === 'account' ? (
-        <AccountPage onNavigate={handleNavigate} onBack={() => setRoute('settings')} />
+        <AccountPage />
       ) : route === 'settings' ? (
-        <SettingsPage onNavigate={handleNavigate} onBack={() => setRoute('chats')} />
+        <SettingsPage />
       ) : route === 'scheduled' ? (
-        <ScheduledPage onNavigate={handleNavigate} onBack={() => setRoute('chats')} />
+        <ScheduledPage />
       ) : (
         <ChatsPage
           initialJid={selectedChatJid}
           onOpenContact={handleOpenContact}
           onSelectChat={handleSelectChat}
           onNavigateTab={handleNavigateTab}
-          onNavigate={handleNavigate}
         />
       )}
     </View>
