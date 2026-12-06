@@ -1,5 +1,6 @@
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { create } from 'zustand'
-import { createJSONStorage, persist } from 'zustand/middleware'
+import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware'
 import { composeJid, type RecipientType } from '../lib/jid'
 
 export interface Recipient {
@@ -15,19 +16,34 @@ interface RecipientState {
 }
 
 const MAX_RECENTS = 8
+const fallbackMemory = new Map<string, string>()
 
-const memoryStore = new Map<string, string>()
-
-function recipientStorage() {
-  return {
-    getItem: (key: string) => memoryStore.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      memoryStore.set(key, value)
-    },
-    removeItem: (key: string) => {
-      memoryStore.delete(key)
-    },
-  }
+const persistentRecipientStorage: StateStorage = {
+  getItem: async (key: string) => {
+    try {
+      const value = await AsyncStorage.getItem(key)
+      if (value !== null) return value
+      return fallbackMemory.get(key) ?? null
+    } catch {
+      return fallbackMemory.get(key) ?? null
+    }
+  },
+  setItem: async (key: string, value: string) => {
+    fallbackMemory.set(key, value)
+    try {
+      await AsyncStorage.setItem(key, value)
+    } catch {
+      // Ignore storage write error and keep fallback
+    }
+  },
+  removeItem: async (key: string) => {
+    fallbackMemory.delete(key)
+    try {
+      await AsyncStorage.removeItem(key)
+    } catch {
+      // Ignore storage delete error
+    }
+  },
 }
 
 /**
@@ -54,7 +70,7 @@ export const useRecipientStore = create<RecipientState>()(
     }),
     {
       name: 'WhatsAppweb.recipient.v1',
-      storage: createJSONStorage(() => recipientStorage()),
+      storage: createJSONStorage(() => persistentRecipientStorage),
       partialize: (state) => ({ recents: state.recents }),
     },
   ),
