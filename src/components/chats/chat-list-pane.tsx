@@ -11,13 +11,13 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native'
-import NetInfo from '@react-native-community/netinfo'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Archive, Check, Pin, Search } from 'lucide-react-native'
 import { getChatMessages, listChats, type ChatInfo } from '../../api/chat'
 import { getUserAvatar } from '../../api/user'
 import { chatListQueryKey } from '../../features/chat/device-scope'
 import { chatDisplayName, senderDisplayName } from '../../features/chat/display-name'
+import { useNetInfoOnline } from '../../hooks/use-net-info-online'
 import { isMessageOrChatEvent, onWsEvent } from '../../lib/events'
 import { isZeroTime } from '../../lib/format'
 import { trackedQueryFn } from '../../lib/private-query'
@@ -26,39 +26,6 @@ import { useConnection } from '../../stores/connection'
 export const CHAT_PAGE_SIZE = 25
 
 type ChatListQueryData = Awaited<ReturnType<typeof listChats>>
-
-function useNetworkOnline(): boolean {
-  const [online, setOnline] = useState(true)
-  const setNetworkOnline = useConnection(
-    (s) => (s as { setNetworkOnline?: (value: boolean) => void }).setNetworkOnline,
-  )
-
-  useEffect(() => {
-    let active = true
-    const apply = (next: boolean) => {
-      if (!active) return
-      setOnline(next)
-      setNetworkOnline?.(next)
-    }
-
-    void NetInfo.fetch()
-      .then((state) => {
-        apply(Boolean(state.isConnected && (state.isInternetReachable ?? true)))
-      })
-      .catch(() => undefined)
-
-    const unsubscribe = NetInfo.addEventListener((state) => {
-      apply(Boolean(state.isConnected && (state.isInternetReachable ?? true)))
-    })
-
-    return () => {
-      active = false
-      unsubscribe()
-    }
-  }, [setNetworkOnline])
-
-  return online
-}
 
 export const AVATAR_PALETTE = [
   { bg: '#81c784', color: '#0a3312' },
@@ -290,7 +257,7 @@ export function ChatAvatar({
   const title = chatDisplayName(chat)
   const initial = title.slice(0, 1).toUpperCase() || '?'
   const connectionId = useConnection((state) => state.connectionId)
-  const networkOnline = useNetworkOnline()
+  const networkOnline = useNetInfoOnline()
   const palette = avatarStyleFor(chat.jid)
 
   const avatarQuery = useQuery({
@@ -364,7 +331,7 @@ function ChatListRow({
   onToggleSelect: (jid: string) => void
 }) {
   const connectionId = useConnection((state) => state.connectionId)
-  const networkOnline = useNetworkOnline()
+  const networkOnline = useNetInfoOnline()
   const title = chatDisplayName(chat)
   const baseInfo = useMemo(() => extractChatListPreview(chat), [chat])
   const rawUnread = getChatUnreadCount(chat)
@@ -482,7 +449,7 @@ export function ConnectedChatList({
 }) {
   const queryClient = useQueryClient()
   const connectionId = useConnection((state) => state.connectionId)
-  const networkOnline = useNetworkOnline()
+  const networkOnline = useNetInfoOnline()
   const [search, setSearch] = useState('')
   const [hasMedia, setHasMedia] = useState(false)
   const [offset] = useState(0)
