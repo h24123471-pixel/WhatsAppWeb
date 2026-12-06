@@ -13,7 +13,12 @@ import {
 } from 'react-native'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Archive, Check, Pin, Search } from 'lucide-react-native'
-import { getChatMessages, listChats, type ChatInfo } from '../../api/chat'
+import {
+  getChatMessages,
+  listChats,
+  normalizeChatUnreadCount,
+  type ChatInfo,
+} from '../../api/chat'
 import { getUserAvatar } from '../../api/user'
 import { chatListQueryKey } from '../../features/chat/device-scope'
 import { chatDisplayName, senderDisplayName } from '../../features/chat/display-name'
@@ -21,7 +26,6 @@ import { useNetInfoOnline } from '../../hooks/use-net-info-online'
 import {
   classifyWsEvent,
   extractEventFields,
-  isMessageOrChatEvent,
   onWsEvent,
   type WsEvent,
 } from '../../lib/events'
@@ -82,24 +86,23 @@ export function isGroupJid(jid: string): boolean {
 }
 
 export function getChatUnreadCount(chat: ChatInfo): number {
-  const raw = chat as ChatInfo & {
-    unread_count?: number
-    unreadCount?: number
-    unread?: number | boolean
-  }
-  if (typeof raw.unread_count === 'number' && Number.isFinite(raw.unread_count) && raw.unread_count > 0) {
-    return Math.floor(raw.unread_count)
-  }
-  if (typeof raw.unreadCount === 'number' && Number.isFinite(raw.unreadCount) && raw.unreadCount > 0) {
-    return Math.floor(raw.unreadCount)
-  }
-  if (typeof raw.unread === 'number' && Number.isFinite(raw.unread) && raw.unread > 0) {
-    return Math.floor(raw.unread)
-  }
-  if (raw.unread === true) {
-    return 1
-  }
-  return 0
+  return normalizeChatUnreadCount(chat)
+}
+
+export function normalizeComparableJid(jid: string | null | undefined): string {
+  if (!jid) return ''
+  const trimmed = jid.trim().toLowerCase()
+  const atIdx = trimmed.indexOf('@')
+  if (atIdx === -1) return trimmed.split(':')[0] || trimmed
+  const userPart = trimmed.slice(0, atIdx).split(':')[0] || ''
+  const serverPart = trimmed.slice(atIdx + 1)
+  return `${userPart}@${serverPart}`
+}
+
+export function isSameChatJid(a: string | null | undefined, b: string | null | undefined): boolean {
+  const normA = normalizeComparableJid(a)
+  const normB = normalizeComparableJid(b)
+  return Boolean(normA && normB && normA === normB)
 }
 
 export function getTotalUnreadChatsCount(
@@ -115,20 +118,36 @@ export function getTotalUnreadChatsCount(
   }, 0)
 }
 
-function normalizeComparableJid(jid: string | null | undefined): string {
-  if (!jid) return ''
-  const trimmed = jid.trim().toLowerCase()
-  const atIdx = trimmed.indexOf('@')
-  if (atIdx === -1) return trimmed.split(':')[0] || trimmed
-  const userPart = trimmed.slice(0, atIdx).split(':')[0] || ''
-  const serverPart = trimmed.slice(atIdx + 1)
-  return `${userPart}@${serverPart}`
+function asRecord(value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  return value as Record<string, unknown>
 }
 
-function matchesChatJid(entryJid: string, incomingJid: string | null): boolean {
-  const a = normalizeComparableJid(entryJid)
-  const b = normalizeComparableJid(incomingJid)
-  return Boolean(a && b && a === b)
+function pickString(records: Array<Record<string, unknown>>, keys: string[]): string {
+  for (const rec of records) {
+    for (const key of keys) {
+      const val = rec[key]
+      if (typeof val === 'string' && val.trim().length > 0) {
+        return val.trim()
+      }
+    }
+  }
+  return ''
+}
+
+function pickBoolean(records: Array<Record<string, unknown>>, keys: string[]): boolean {
+  for (const rec of records) {
+    for (const key of keys) {
+      const val = rec[key]
+      if (typeof val === 'boolean') return val
+      if (typeof val === 'number') return val === 1
+      if (typeof val === 'string') {
+        const lower = val.trim().toLowerCase()
+        if (lower === 'true' || lower === '1' || lower === 'yes') return true
+      }
+    }
+  }
+  return false
 }
 
 function parseWsIncomingForList(event: WsEvent): {
@@ -141,60 +160,33 @@ function parseWsIncomingForList(event: WsEvent): {
   if (category !== 'message' && category !== 'chat') return null
 
   const parsed = extractEventFields(event.result)
-  const root =
-    event.result && typeof event.result === 'object' && !Array.isArray(event.result)
-      ? (event.result as Record<string, unknown>)
-      : null
-  const nestedMsg =
-    root?.message && typeof root.message === 'object' && !Array.isArray(root.message)
-      ? (root.message as Record<string, unknown>)
-      : null
-  const nestedData =
-    root?.data && typeof root.data === 'object' && !Array.isArray(root.data)
-      ? (root.data as Record<string, unknown>)
-      : null
+  const root = asRecord(event.result)
+  const nestedMsg = root ? asRecord(root.message) : null
+  const nestedData = root ? asRecord(root.data) : null
+  const nestedPayload = root ? asRecord(root.payload) : null
+  const records = [nestedMsg, nestedData, nestedPayload, root].filter(
+    (item): item is Record<string, unknown> => item !== null,
+  )
 
   const chatJid =
     parsed.chatJid ||
-    String(
-      nestedMsg?.chat_jid ??
-        nestedMsg?.remote_jid ??
-        nestedMsg?.from ??
-        nestedData?.chat_jid ??
-        nestedData?.jid ??
-        root?.chat_jid ??
-        root?.jid ??
-        '',
-    ).trim()
+    pickString(records, [
+      'chat_jid',
+      'chatJid',
+      'remote_jid',
+      'remoteJid',
+      'conversation_jid',
+      'jid',
+      'from',
+    ])
 
   if (!chatJid) return null
 
-  const rawFromMe =
-    nestedMsg?.is_from_me ??
-    nestedMsg?.from_me ??
-    nestedData?.is_from_me ??
-    nestedData?.from_me ??
-    root?.is_from_me ??
-    root?.from_me
-
-  const isFromMe =
-    rawFromMe === true ||
-    rawFromMe === 1 ||
-    String(rawFromMe ?? '').toLowerCase() === 'true'
-
-  const rawContent = String(
-    nestedMsg?.content ??
-      nestedMsg?.text ??
-      nestedMsg?.body ??
-      nestedData?.content ??
-      root?.content ??
-      '',
-  ).trim()
-  const rawMedia = String(
-    nestedMsg?.media_type ?? nestedData?.media_type ?? root?.media_type ?? '',
-  ).trim()
-
+  const isFromMe = pickBoolean(records, ['is_from_me', 'isFromMe', 'from_me', 'fromMe'])
+  const rawContent = pickString(records, ['content', 'text', 'body', 'caption', 'conversation'])
+  const rawMedia = pickString(records, ['media_type', 'mediaType', 'type', 'message_type'])
   const previewText = formatPreviewKind(rawContent, rawMedia)
+
   const tsNum = parsed.timestamp
   const timestampIso =
     tsNum && Number.isFinite(tsNum)
@@ -239,7 +231,6 @@ function extractChatListPreview(chat: ChatInfo): {
 } {
   const isGroup = isGroupJid(chat.jid)
   const raw = chat as ChatInfo & {
-    last_message_text?: string
     last_message?: {
       content?: string
       text?: string
@@ -290,11 +281,10 @@ function isDirectOrGroupChat(chat: ChatInfo): boolean {
 function hasChattedActivity(chat: ChatInfo): boolean {
   const raw = chat as ChatInfo & {
     last_message?: unknown
-    last_message_text?: string
   }
   const hasTime = Boolean(chat.last_message_time) && !isZeroTime(chat.last_message_time)
   const hasUnread = getChatUnreadCount(chat) > 0
-  const hasLastMsg = Boolean(raw.last_message) || Boolean(raw.last_message_text?.trim())
+  const hasLastMsg = Boolean(raw.last_message) || Boolean(chat.last_message_text?.trim())
   return hasTime || hasUnread || hasLastMsg
 }
 
@@ -573,6 +563,9 @@ export function ConnectedChatList({
   const queryClient = useQueryClient()
   const connectionId = useConnection((state) => state.connectionId)
   const networkOnline = useNetInfoOnline()
+  const selectedJidRef = useRef<string | null>(selectedJid)
+  selectedJidRef.current = selectedJid
+
   const [search, setSearch] = useState('')
   const [hasMedia, setHasMedia] = useState(false)
   const [offset] = useState(0)
@@ -608,65 +601,47 @@ export function ConnectedChatList({
     gcTime: 24 * 60 * 60_000,
   })
 
-  const { refetch } = query
-
   useEffect(() => {
     return onWsEvent((event) => {
       const incoming = parseWsIncomingForList(event)
-      if (incoming) {
-        const isCurrentlyOpen =
-          Boolean(selectedJid) && matchesChatJid(incoming.chatJid, selectedJid)
+      if (!incoming) return
 
-        if (!incoming.isFromMe && !isCurrentlyOpen) {
-          setReadJids((prev) => {
-            if (!prev[incoming.chatJid]) return prev
-            const next = { ...prev }
-            delete next[incoming.chatJid]
-            return next
-          })
+      const currentSelectedJid = selectedJidRef.current
+      const isCurrentlyOpen =
+        Boolean(currentSelectedJid) && isSameChatJid(incoming.chatJid, currentSelectedJid)
 
-          queryClient.setQueryData<ChatListQueryData | undefined>(queryKey, (old) => {
-            if (!old?.data) return old
+      if (!incoming.isFromMe && !isCurrentlyOpen) {
+        setReadJids((prev) => {
+          if (!prev[incoming.chatJid]) return prev
+          const next = { ...prev }
+          delete next[incoming.chatJid]
+          return next
+        })
+      }
+
+      queryClient.setQueryData<ChatListQueryData | undefined>(queryKey, (old) => {
+        if (!old?.data) return old
+        return {
+          ...old,
+          data: old.data.map((item) => {
+            if (!isSameChatJid(item.jid, incoming.chatJid)) return item
+            const nextUnread =
+              !incoming.isFromMe && !isCurrentlyOpen
+                ? getChatUnreadCount(item) + 1
+                : 0
             return {
-              ...old,
-              data: old.data.map((item) => {
-                if (!matchesChatJid(item.jid, incoming.chatJid)) return item
-                const currentUnread = getChatUnreadCount(item)
-                const nextUnread = currentUnread + 1
-                return {
-                  ...item,
-                  unread_count: nextUnread,
-                  unreadCount: nextUnread,
-                  unread: nextUnread,
-                  last_message_time: incoming.timestampIso || item.last_message_time,
-                  ...(incoming.previewText ? { last_message_text: incoming.previewText } : {}),
-                } as ChatInfo
-              }),
+              ...item,
+              unread_count: nextUnread,
+              unreadCount: nextUnread,
+              unread: nextUnread,
+              last_message_time: incoming.timestampIso || item.last_message_time,
+              ...(incoming.previewText ? { last_message_text: incoming.previewText } : {}),
             }
-          })
-        } else {
-          queryClient.setQueryData<ChatListQueryData | undefined>(queryKey, (old) => {
-            if (!old?.data) return old
-            return {
-              ...old,
-              data: old.data.map((item) => {
-                if (!matchesChatJid(item.jid, incoming.chatJid)) return item
-                return {
-                  ...item,
-                  last_message_time: incoming.timestampIso || item.last_message_time,
-                  ...(incoming.previewText ? { last_message_text: incoming.previewText } : {}),
-                } as ChatInfo
-              }),
-            }
-          })
+          }),
         }
-      }
-
-      if (networkOnline && isMessageOrChatEvent(String(event.code || ''))) {
-        void refetch()
-      }
+      })
     })
-  }, [networkOnline, queryClient, queryKey, refetch, selectedJid])
+  }, [queryClient, queryKey])
 
   useEffect(() => {
     if (!selectedJid) return
@@ -676,8 +651,8 @@ export function ConnectedChatList({
       return {
         ...old,
         data: old.data.map((item) =>
-          matchesChatJid(item.jid, selectedJid)
-            ? ({ ...item, unread_count: 0, unreadCount: 0, unread: 0 } as ChatInfo)
+          isSameChatJid(item.jid, selectedJid)
+            ? { ...item, unread_count: 0, unreadCount: 0, unread: 0 }
             : item,
         ),
       }
@@ -691,15 +666,15 @@ export function ConnectedChatList({
       if (!old?.data) return old
       return {
         ...old,
-        data: old.data.map((item: ChatInfo) =>
+        data: old.data.map((item) =>
           item.jid === chat.jid
-            ? ({ ...item, unread_count: 0, unreadCount: 0, unread: 0 } as ChatInfo)
+            ? { ...item, unread_count: 0, unreadCount: 0, unread: 0 }
             : item,
         ),
       }
     })
 
-    onSelect({ ...chat, unread_count: 0, unreadCount: 0, unread: 0 } as ChatInfo)
+    onSelect({ ...chat, unread_count: 0, unreadCount: 0, unread: 0 })
   }
 
   const activeAndArchived = useMemo(() => {
