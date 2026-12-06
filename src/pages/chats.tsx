@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native'
+import NetInfo from '@react-native-community/netinfo'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   Archive,
@@ -46,6 +47,39 @@ function notifyUser(message: string) {
   Alert.alert('Chats', message)
 }
 
+function useNetworkOnline(): boolean {
+  const [online, setOnline] = useState(true)
+  const setNetworkOnline = useConnection(
+    (s) => (s as { setNetworkOnline?: (value: boolean) => void }).setNetworkOnline,
+  )
+
+  useEffect(() => {
+    let active = true
+    const apply = (next: boolean) => {
+      if (!active) return
+      setOnline(next)
+      setNetworkOnline?.(next)
+    }
+
+    void NetInfo.fetch()
+      .then((state) => {
+        apply(Boolean(state.isConnected && (state.isInternetReachable ?? true)))
+      })
+      .catch(() => undefined)
+
+    const unsubscribe = NetInfo.addEventListener((state) => {
+      apply(Boolean(state.isConnected && (state.isInternetReachable ?? true)))
+    })
+
+    return () => {
+      active = false
+      unsubscribe()
+    }
+  }, [setNetworkOnline])
+
+  return online
+}
+
 export default function ChatsPage({
   initialJid,
   onNavigate,
@@ -55,7 +89,7 @@ export default function ChatsPage({
 }: ChatsPageProps) {
   const queryClient = useQueryClient()
   const device = useSelectedDevice()
-  const networkOnline = useConnection((s) => s.networkOnline)
+  const networkOnline = useNetworkOnline()
   const [selection, setSelection] = useState<ChatSelection | null>(null)
   const [showSearch, setShowSearch] = useState(false)
   const [selectedJids, setSelectedJids] = useState<string[]>([])
