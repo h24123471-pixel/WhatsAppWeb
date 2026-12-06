@@ -7,7 +7,6 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native'
-import NetInfo from '@react-native-community/netinfo'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   Archive,
@@ -33,7 +32,7 @@ import { ConnectedChatList } from '../components/chats/chat-list-pane'
 import { ConnectedMessageView } from '../components/chats/message-pane'
 import { selectedChatForDevice, type ChatSelection } from '../features/chat/device-scope'
 import { DeviceGuard, useSelectedDevice } from '../hooks/use-device-guard'
-import { useConnection } from '../stores/connection'
+import { useNetInfoOnline } from '../hooks/use-net-info-online'
 
 interface ChatsPageProps {
   initialJid?: string
@@ -47,39 +46,6 @@ function notifyUser(message: string) {
   Alert.alert('Chats', message)
 }
 
-function useNetworkOnline(): boolean {
-  const [online, setOnline] = useState(true)
-  const setNetworkOnline = useConnection(
-    (s) => (s as { setNetworkOnline?: (value: boolean) => void }).setNetworkOnline,
-  )
-
-  useEffect(() => {
-    let active = true
-    const apply = (next: boolean) => {
-      if (!active) return
-      setOnline(next)
-      setNetworkOnline?.(next)
-    }
-
-    void NetInfo.fetch()
-      .then((state) => {
-        apply(Boolean(state.isConnected && (state.isInternetReachable ?? true)))
-      })
-      .catch(() => undefined)
-
-    const unsubscribe = NetInfo.addEventListener((state) => {
-      apply(Boolean(state.isConnected && (state.isInternetReachable ?? true)))
-    })
-
-    return () => {
-      active = false
-      unsubscribe()
-    }
-  }, [setNetworkOnline])
-
-  return online
-}
-
 export default function ChatsPage({
   initialJid,
   onNavigate,
@@ -89,7 +55,7 @@ export default function ChatsPage({
 }: ChatsPageProps) {
   const queryClient = useQueryClient()
   const device = useSelectedDevice()
-  const networkOnline = useNetworkOnline()
+  const networkOnline = useNetInfoOnline()
   const [selection, setSelection] = useState<ChatSelection | null>(null)
   const [showSearch, setShowSearch] = useState(false)
   const [selectedJids, setSelectedJids] = useState<string[]>([])
