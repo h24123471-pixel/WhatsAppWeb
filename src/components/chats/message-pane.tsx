@@ -43,12 +43,20 @@ import { MessageMedia } from '../../features/chat/message-media'
 import { ChatControls } from '../../features/chat/chat-controls'
 import { useScheduleDraft } from '../../features/send/use-schedule-draft'
 import { useActionMutation } from '../../hooks/use-action-mutation'
-import { isMessageOrChatEvent, onWsEvent } from '../../lib/events'
+import {
+  classifyWsEvent,
+  extractEventFields,
+  isMessageOrChatEvent,
+  onWsEvent,
+  type WsEvent,
+} from '../../lib/events'
 import { isZeroTime } from '../../lib/format'
 import { connectionPlaceholder, trackedQueryFn } from '../../lib/private-query'
 import { useConnection } from '../../stores/connection'
 
 const MESSAGE_PAGE_SIZE = 30
+
+type ChatMessagesQueryData = Awaited<ReturnType<typeof getChatMessages>>
 
 const AVATAR_PALETTE = [
   { bg: '#81c784', color: '#0a3312' },
@@ -76,6 +84,206 @@ function senderAvatarPaletteFor(seed: string) {
 
 function senderColorFor(seed: string): string {
   return SENDER_NAME_COLORS[hashSeed(seed) % SENDER_NAME_COLORS.length]
+}
+
+function normalizeComparableJid(jid: string | null | undefined): string {
+  if (!jid) return ''
+  const trimmed = jid.trim().toLowerCase()
+  const atIdx = trimmed.indexOf('@')
+  if (atIdx === -1) return trimmed.split(':')[0] || trimmed
+  const userPart = trimmed.slice(0, atIdx).split(':')[0] || ''
+  const serverPart = trimmed.slice(atIdx + 1)
+  return `${userPart}@${serverPart}`
+}
+
+function isSameChatJid(a: string | null | undefined, b: string | null | undefined): boolean {
+  const normA = normalizeComparableJid(a)
+  const normB = normalizeComparableJid(b)
+  if (!normA || !normB) return false
+  return normA === normB
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  return value as Record<string, unknown>
+}
+
+function pickFirstString(records: Array<Record<string, unknown>>, keys: string[]): string {
+  for (const rec of records) {
+    for (const key of keys) {
+      const val = rec[key]
+      if (typeof val === 'string' && val.trim().length > 0) {
+        return val.trim()
+      }
+    }
+  }
+  return ''
+}
+
+function pickFirstBoolean(records: Array<Record<string, unknown>>, keys: string[]): boolean {
+  for (const rec of records) {
+    for (const key of keys) {
+      const val = rec[key]
+      if (typeof val === 'boolean') return val
+      if (typeof val === 'string') {
+        const lower = val.trim().toLowerCase()
+        if (lower === 'true' || lower === '1' || lower === 'yes') return true
+        if (lower === 'false' || lower === '0' || lower === 'no') return false
+      }
+    }
+  }
+  return false
+}
+
+function normalizeWsTimestamp(rawTs: number | null): string {
+  if (!rawTs || !Number.isFinite(rawTs)) return new Date().toISOString()
+  const ms = rawTs < 1_000_000_000_000 ? rawTs * 1000 : rawTs
+  const date = new Date(ms)
+  return Number.isNaN(date.getTime()) ? new Date().toISOString() : date.toISOString()
+}
+
+function extractIncomingMessageFromEvent(
+  event: WsEvent,
+  activeChatJid: string,
+): MessageInfo | null {
+  const category = classifyWsEvent(String(event.code || ''))
+  if (category !== 'message' && category !== 'chat' && category !== 'edit') {
+    return null
+  }
+
+  const parsed = extractEventFields(event.result)
+  const root = asRecord(event.result)
+  const nestedData = root ? asRecord(root.data) : null
+  const nestedPayload = root ? asRecord(root.payload) : null
+  const nestedMsg = root ? asRecord(root.message) : null
+  const records = [nestedMsg, nestedData, nestedPayload, root].filter(
+    (item): item is Record<string, unknown> => item !== null,
+  )
+
+  const isFromMe = pickFirstBoolean(records, [
+    'is_from_me',
+    'isFromMe',
+    'from_me',
+    'fromMe',
+  ])
+
+  const candidateChatJid =
+    parsed.chatJid ||
+    pickFirstString(records, [
+      'chat_jid',
+      'chatJid',
+      'remote_jid',
+      'remoteJid',
+      'conversation_jid',
+      'jid',
+      'from',
+      'to',
+    ])
+
+  const senderJid =
+    parsed.senderJid ||
+    pickFirstString(records, ['sender_jid', 'senderJid', 'participant', 'sender', 'from'])
+
+  const matchesChat =
+    isSameChatJid(candidateChatJid, activeChatJid) ||
+    (!isGroupJid(activeChatJid) && isSameChatJid(senderJid, activeChatJid))
+
+  if (!matchesChat) return null
+
+  const content = pickFirstString(records, [
+    'content',
+    'text',
+    'body',
+    'caption',
+    'conversation',
+    'extended_text',
+  ])
+  const mediaType = pickFirstString(records, [
+    'media_type',
+    'mediaType',
+    'type',
+    'message_type',
+    'messageType',
+  ])
+
+  const hasMeaningfulMedia =
+    Boolean(mediaType) &&
+    !['text', 'chat', 'conversation', 'extendedtextmessage', 'reaction', 'protocol'].includes(
+      mediaType.toLowerCase(),
+    )
+
+  if (!content && !hasMeaningfulMedia) {
+    return null
+  }
+
+  const msgId =
+    parsed.messageId ||
+    pickFirstString(records, ['id', 'message_id', 'messageId', 'stanza_id', 'stanzaId'])
+
+  const senderDisplay =
+    parsed.displayName ||
+    pickFirstString(records, [
+      'sender_display_name',
+      'senderDisplayName',
+      'push_name',
+      'pushName',
+      'display_name',
+      'displayName',
+      'name',
+    ])
+
+  const resolvedSenderJid = senderJid || (isFromMe ? 'me' : activeChatJid)
+  const timestamp = normalizeWsTimestamp(parsed.timestamp)
+
+  return {
+    id: msgId || `ws-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    chat_jid: activeChatJid,
+    sender_jid: resolvedSenderJid,
+    sender_display_name: senderDisplay || undefined,
+    content: content || undefined,
+    media_type: hasMeaningfulMedia ? mediaType : undefined,
+    timestamp,
+    is_from_me: isFromMe,
+  } as MessageInfo
+}
+
+function upsertMessageIntoCache(
+  old: ChatMessagesQueryData | undefined,
+  incoming: MessageInfo,
+): ChatMessagesQueryData | undefined {
+  if (!old) {
+    return {
+      data: [incoming],
+    } as ChatMessagesQueryData
+  }
+
+  const currentList = Array.isArray(old.data) ? old.data : []
+  const existingIndex = incoming.id
+    ? currentList.findIndex((item) => item.id === incoming.id)
+    : -1
+
+  let nextList: MessageInfo[]
+  if (existingIndex >= 0) {
+    nextList = currentList.map((item, index) =>
+      index === existingIndex
+        ? {
+            ...item,
+            ...incoming,
+            content: incoming.content ?? item.content,
+            media_type: incoming.media_type ?? item.media_type,
+            sender_display_name: incoming.sender_display_name ?? item.sender_display_name,
+            timestamp: incoming.timestamp || item.timestamp,
+          }
+        : item,
+    )
+  } else {
+    nextList = [...currentList, incoming]
+  }
+
+  return {
+    ...old,
+    data: sortMessagesChronologically(nextList),
+  }
 }
 
 function formatSenderLabel(message: MessageInfo): string {
@@ -121,7 +329,9 @@ function formatBubbleTime(timestamp: string): string {
 
 function sortMessagesChronologically(messages: MessageInfo[]): MessageInfo[] {
   return [...messages].sort((left, right) => {
-    return new Date(left.timestamp).getTime() - new Date(right.timestamp).getTime()
+    const timeDiff = new Date(left.timestamp).getTime() - new Date(right.timestamp).getTime()
+    if (!Number.isNaN(timeDiff) && timeDiff !== 0) return timeDiff
+    return String(left.id || '').localeCompare(String(right.id || ''))
   })
 }
 
@@ -159,8 +369,10 @@ function SenderAvatar({
       getUserAvatar({ phone: senderJid }, deviceId),
     ),
     enabled: connectionId !== null && Boolean(senderJid),
+    networkMode: 'offlineFirst',
     retry: false,
     staleTime: 5 * 60_000,
+    gcTime: 24 * 60 * 60_000,
     placeholderData:
       connectionPlaceholder<Awaited<ReturnType<typeof getUserAvatar>>>(connectionId),
   })
@@ -357,9 +569,14 @@ export function ConnectedMessageView({ chat, deviceId }: { chat: ChatInfo; devic
       setEditingMessageId,
     })
 
-  const filters = { search, mediaOnly, offset: 0 }
+  const filters = useMemo(() => ({ search, mediaOnly, offset: 0 }), [search, mediaOnly])
+  const queryKey = useMemo(
+    () => chatMessagesQueryKey(deviceId, chat.jid, filters, connectionId),
+    [deviceId, chat.jid, filters, connectionId],
+  )
+
   const query = useQuery({
-    queryKey: chatMessagesQueryKey(deviceId, chat.jid, filters, connectionId),
+    queryKey,
     queryFn: trackedQueryFn(connectionId, () =>
       getChatMessages(
         chat.jid,
@@ -373,10 +590,13 @@ export function ConnectedMessageView({ chat, deviceId }: { chat: ChatInfo; devic
       ),
     ),
     enabled: connectionId !== null,
+    networkMode: 'offlineFirst',
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
+    staleTime: 30_000,
+    gcTime: 24 * 60 * 60_000,
     placeholderData:
-      connectionPlaceholder<Awaited<ReturnType<typeof getChatMessages>>>(connectionId),
+      connectionPlaceholder<ChatMessagesQueryData>(connectionId),
   })
 
   const { refetch } = query
@@ -394,11 +614,18 @@ export function ConnectedMessageView({ chat, deviceId }: { chat: ChatInfo; devic
         })
       }
 
+      const incomingMessage = extractIncomingMessageFromEvent(event, chat.jid)
+      if (incomingMessage) {
+        queryClient.setQueryData<ChatMessagesQueryData | undefined>(queryKey, (old) =>
+          upsertMessageIntoCache(old, incomingMessage),
+        )
+      }
+
       if (isMessageOrChatEvent(String(event.code || ''))) {
         void refetch()
       }
     })
-  }, [refetch])
+  }, [chat.jid, queryClient, queryKey, refetch])
 
   useEffect(() => {
     setActivePopup(null)
@@ -429,7 +656,24 @@ export function ConnectedMessageView({ chat, deviceId }: { chat: ChatInfo; devic
     (message: string) => sendText({ phone: chat.jid, message, ...scheduleDraft }),
     {
       successMessage: (r) => (r.schedule_id ? r.status : 'Message sent'),
-      onSuccess: () => {
+      onSuccess: (response, sentMessage) => {
+        if (!response?.schedule_id) {
+          const optimisticMsg: MessageInfo = {
+            id:
+              (response as { message_id?: string; id?: string } | undefined)?.message_id ||
+              (response as { id?: string } | undefined)?.id ||
+              `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            chat_jid: chat.jid,
+            sender_jid: 'me',
+            content: sentMessage,
+            timestamp: new Date().toISOString(),
+            is_from_me: true,
+          } as MessageInfo
+
+          queryClient.setQueryData<ChatMessagesQueryData | undefined>(queryKey, (old) =>
+            upsertMessageIntoCache(old, optimisticMsg),
+          )
+        }
         setDraft('')
         resetSchedule()
         void queryClient.invalidateQueries({
@@ -474,7 +718,7 @@ export function ConnectedMessageView({ chat, deviceId }: { chat: ChatInfo; devic
         }}
         style={styles.bodyCard}
       >
-        {query.isLoading ? (
+        {query.isLoading && !query.data ? (
           <View style={styles.centerLoading}>
             <ActivityIndicator size="small" color="#25d366" />
           </View>
