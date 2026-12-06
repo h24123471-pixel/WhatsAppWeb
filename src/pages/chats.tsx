@@ -111,6 +111,13 @@ export default function ChatsPage({
     [device, onSelectChat],
   )
 
+  const handleOpenActiveChats = useCallback(() => {
+    setSelectedJids([])
+    setViewingArchived(false)
+    setShowSearch(false)
+    onNavigateTab?.('chats')
+  }, [onNavigateTab])
+
   const handleToggleSelect = useCallback((jid: string) => {
     setSelectedJids((prev) =>
       prev.includes(jid) ? prev.filter((item) => item !== jid) : [...prev, jid],
@@ -444,6 +451,7 @@ export default function ChatsPage({
       key={`${device}:${selected.jid}`}
       chat={selected}
       deviceId={device}
+      onOpenActiveChats={handleOpenActiveChats}
     />
   ) : (
     <View style={styles.emptyConversation}>
