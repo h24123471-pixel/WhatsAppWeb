@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
 import {
   ActivityIndicator,
+  Animated,
   FlatList,
   Image,
   StyleSheet,
   Text,
   TextInput,
+  TouchableOpacity,
   View,
 } from 'react-native'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -22,6 +24,7 @@ import {
   cleanJidOrPhone,
   hashSeed,
   isGroupJid,
+  isSameChatJid,
 } from './chat-list-pane'
 import {
   BubbleEditForm,
@@ -43,10 +46,10 @@ import { MessageMedia } from '../../features/chat/message-media'
 import { ChatControls } from '../../features/chat/chat-controls'
 import { useScheduleDraft } from '../../features/send/use-schedule-draft'
 import { useActionMutation } from '../../hooks/use-action-mutation'
+import { useNetInfoOnline } from '../../hooks/use-net-info-online'
 import {
   classifyWsEvent,
   extractEventFields,
-  isMessageOrChatEvent,
   onWsEvent,
   type WsEvent,
 } from '../../lib/events'
@@ -86,23 +89,6 @@ function senderColorFor(seed: string): string {
   return SENDER_NAME_COLORS[hashSeed(seed) % SENDER_NAME_COLORS.length]
 }
 
-function normalizeComparableJid(jid: string | null | undefined): string {
-  if (!jid) return ''
-  const trimmed = jid.trim().toLowerCase()
-  const atIdx = trimmed.indexOf('@')
-  if (atIdx === -1) return trimmed.split(':')[0] || trimmed
-  const userPart = trimmed.slice(0, atIdx).split(':')[0] || ''
-  const serverPart = trimmed.slice(atIdx + 1)
-  return `${userPart}@${serverPart}`
-}
-
-function isSameChatJid(a: string | null | undefined, b: string | null | undefined): boolean {
-  const normA = normalizeComparableJid(a)
-  const normB = normalizeComparableJid(b)
-  if (!normA || !normB) return false
-  return normA === normB
-}
-
 function asRecord(value: unknown): Record<string, unknown> | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   return value as Record<string, unknown>
@@ -125,6 +111,7 @@ function pickFirstBoolean(records: Array<Record<string, unknown>>, keys: string[
     for (const key of keys) {
       const val = rec[key]
       if (typeof val === 'boolean') return val
+      if (typeof val === 'number') return val === 1
       if (typeof val === 'string') {
         const lower = val.trim().toLowerCase()
         if (lower === 'true' || lower === '1' || lower === 'yes') return true
@@ -240,11 +227,14 @@ function extractIncomingMessageFromEvent(
     chat_jid: activeChatJid,
     sender_jid: resolvedSenderJid,
     sender_display_name: senderDisplay || undefined,
-    content: content || undefined,
-    media_type: hasMeaningfulMedia ? mediaType : undefined,
+    content: content || '',
+    media_type: hasMeaningfulMedia ? mediaType : '',
     timestamp,
     is_from_me: isFromMe,
-  } as MessageInfo
+    filename: '',
+    url: '',
+    file_length: 0,
+  }
 }
 
 function upsertMessageIntoCache(
@@ -269,9 +259,9 @@ function upsertMessageIntoCache(
         ? {
             ...item,
             ...incoming,
-            content: incoming.content ?? item.content,
-            media_type: incoming.media_type ?? item.media_type,
-            sender_display_name: incoming.sender_display_name ?? item.sender_display_name,
+            content: incoming.content || item.content,
+            media_type: incoming.media_type || item.media_type,
+            sender_display_name: incoming.sender_display_name || item.sender_display_name,
             timestamp: incoming.timestamp || item.timestamp,
           }
         : item,
@@ -350,6 +340,45 @@ function repliedToId(message: MessageInfo): string | undefined {
   }
 }
 
+function AnimatedBubbleEntrance({
+  animateKey,
+  children,
+}: {
+  animateKey: string
+  children: React.ReactNode
+}) {
+  const translateY = useRef(new Animated.Value(18)).current
+  const opacity = useRef(new Animated.Value(0)).current
+
+  useEffect(() => {
+    translateY.setValue(18)
+    opacity.setValue(0)
+    Animated.parallel([
+      Animated.timing(translateY, {
+        toValue: 0,
+        duration: 210,
+        useNativeDriver: true,
+      }),
+      Animated.timing(opacity, {
+        toValue: 1,
+        duration: 180,
+        useNativeDriver: true,
+      }),
+    ]).start()
+  }, [animateKey, opacity, translateY])
+
+  return (
+    <Animated.View
+      style={{
+        opacity,
+        transform: [{ translateY }],
+      }}
+    >
+      {children}
+    </Animated.View>
+  )
+}
+
 function SenderAvatar({
   senderJid,
   label,
@@ -360,6 +389,7 @@ function SenderAvatar({
   deviceId: string
 }) {
   const connectionId = useConnection((state) => state.connectionId)
+  const networkOnline = useNetInfoOnline()
   const seed = senderJid || label
   const initial = label.trim().slice(0, 1).toUpperCase()
 
@@ -368,7 +398,7 @@ function SenderAvatar({
     queryFn: trackedQueryFn(connectionId, () =>
       getUserAvatar({ phone: senderJid }, deviceId),
     ),
-    enabled: connectionId !== null && Boolean(senderJid),
+    enabled: connectionId !== null && Boolean(senderJid) && networkOnline,
     networkMode: 'offlineFirst',
     retry: false,
     staleTime: 5 * 60_000,
@@ -540,12 +570,23 @@ function MessageBubble({
   )
 }
 
-export function ConnectedMessageView({ chat, deviceId }: { chat: ChatInfo; deviceId: string }) {
+export function ConnectedMessageView({
+  chat,
+  deviceId,
+  onOpenActiveChats,
+}: {
+  chat: ChatInfo
+  deviceId: string
+  onOpenActiveChats?: () => void
+}) {
   const queryClient = useQueryClient()
   const connectionId = useConnection((state) => state.connectionId)
+  const networkOnline = useNetInfoOnline()
   const listRef = useRef<FlatList<MessageInfo>>(null)
   const messageInputRef = useRef<ComponentRef<typeof TextInput>>(null)
   const paneBodyRef = useRef<ComponentRef<typeof View>>(null)
+  const seenMessageIdsRef = useRef<Set<string>>(new Set())
+  const [newlyArrivedIds, setNewlyArrivedIds] = useState<Set<string>>(() => new Set())
 
   const [search] = useState('')
   const [mediaOnly] = useState(false)
@@ -591,7 +632,7 @@ export function ConnectedMessageView({ chat, deviceId }: { chat: ChatInfo; devic
     ),
     enabled: connectionId !== null,
     networkMode: 'offlineFirst',
-    refetchOnWindowFocus: true,
+    refetchOnWindowFocus: networkOnline,
     refetchOnReconnect: true,
     staleTime: 30_000,
     gcTime: 24 * 60 * 60_000,
@@ -599,7 +640,11 @@ export function ConnectedMessageView({ chat, deviceId }: { chat: ChatInfo; devic
       connectionPlaceholder<ChatMessagesQueryData>(connectionId),
   })
 
-  const { refetch } = query
+  useEffect(() => {
+    seenMessageIdsRef.current = new Set()
+    setNewlyArrivedIds(new Set())
+    setActivePopup(null)
+  }, [chat.jid])
 
   useEffect(() => {
     return onWsEvent((event) => {
@@ -616,20 +661,19 @@ export function ConnectedMessageView({ chat, deviceId }: { chat: ChatInfo; devic
 
       const incomingMessage = extractIncomingMessageFromEvent(event, chat.jid)
       if (incomingMessage) {
+        if (incomingMessage.id) {
+          setNewlyArrivedIds((prev) => {
+            const next = new Set(prev)
+            next.add(incomingMessage.id)
+            return next
+          })
+        }
         queryClient.setQueryData<ChatMessagesQueryData | undefined>(queryKey, (old) =>
           upsertMessageIntoCache(old, incomingMessage),
         )
       }
-
-      if (isMessageOrChatEvent(String(event.code || ''))) {
-        void refetch()
-      }
     })
-  }, [chat.jid, queryClient, queryKey, refetch])
-
-  useEffect(() => {
-    setActivePopup(null)
-  }, [chat.jid])
+  }, [chat.jid, queryClient, queryKey])
 
   const messages = useMemo(
     () => sortMessagesChronologically(query.data?.data ?? []),
@@ -646,11 +690,19 @@ export function ConnectedMessageView({ chat, deviceId }: { chat: ChatInfo; devic
 
   useEffect(() => {
     if (messages.length === 0) return
+    const lastMsg = messages[messages.length - 1]
+    const isInitialLoad = seenMessageIdsRef.current.size === 0
+    const isNewTailMessage = lastMsg?.id ? !seenMessageIdsRef.current.has(lastMsg.id) : true
+
+    for (const msg of messages) {
+      if (msg.id) seenMessageIdsRef.current.add(msg.id)
+    }
+
     const timer = setTimeout(() => {
-      listRef.current?.scrollToEnd({ animated: false })
-    }, 50)
+      listRef.current?.scrollToEnd({ animated: !isInitialLoad && isNewTailMessage })
+    }, 45)
     return () => clearTimeout(timer)
-  }, [chat.jid, messages.length])
+  }, [chat.jid, messages])
 
   const sendMutation = useActionMutation(
     (message: string) => sendText({ phone: chat.jid, message, ...scheduleDraft }),
@@ -658,18 +710,30 @@ export function ConnectedMessageView({ chat, deviceId }: { chat: ChatInfo; devic
       successMessage: (r) => (r.schedule_id ? r.status : 'Message sent'),
       onSuccess: (response, sentMessage) => {
         if (!response?.schedule_id) {
+          const optimisticId =
+            (response as { message_id?: string; id?: string } | undefined)?.message_id ||
+            (response as { id?: string } | undefined)?.id ||
+            `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+
           const optimisticMsg: MessageInfo = {
-            id:
-              (response as { message_id?: string; id?: string } | undefined)?.message_id ||
-              (response as { id?: string } | undefined)?.id ||
-              `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            id: optimisticId,
             chat_jid: chat.jid,
             sender_jid: 'me',
             content: sentMessage,
             timestamp: new Date().toISOString(),
             is_from_me: true,
-          } as MessageInfo
+            media_type: '',
+            filename: '',
+            url: '',
+            file_length: 0,
+          }
 
+          seenMessageIdsRef.current.add(optimisticId)
+          setNewlyArrivedIds((prev) => {
+            const next = new Set(prev)
+            next.add(optimisticId)
+            return next
+          })
           queryClient.setQueryData<ChatMessagesQueryData | undefined>(queryKey, (old) =>
             upsertMessageIntoCache(old, optimisticMsg),
           )
@@ -691,12 +755,18 @@ export function ConnectedMessageView({ chat, deviceId }: { chat: ChatInfo; devic
   return (
     <View style={styles.screenRoot}>
       <View style={styles.headerBar}>
-        <View style={styles.headerUser}>
+        <TouchableOpacity
+          style={styles.headerUser}
+          onPress={() => onOpenActiveChats?.()}
+          activeOpacity={0.75}
+          accessibilityRole="button"
+          accessibilityLabel="Go to active chats"
+        >
           <ChatAvatar chat={resolvedChat} deviceId={deviceId} size={34} />
           <Text style={styles.headerTitle} numberOfLines={1}>
             {displayTitle}
           </Text>
-        </View>
+        </TouchableOpacity>
 
         <View style={styles.headerActions}>
           <ChatControls chat={resolvedChat} />
@@ -738,6 +808,24 @@ export function ConnectedMessageView({ chat, deviceId }: { chat: ChatInfo; devic
               const showDateSeparator =
                 index === 0 || dayKey(message.timestamp) !== dayKey(messages[index - 1].timestamp)
               const dateLabel = formatWhatsAppDateDivider(message.timestamp)
+              const isTailMessage = index === messages.length - 1
+              const shouldAnimate =
+                isTailMessage && Boolean(message.id) && newlyArrivedIds.has(message.id)
+
+              const bubbleNode = (
+                <MessageBubble
+                  message={message}
+                  quoted={replyTarget(message)}
+                  deviceId={deviceId}
+                  isGroup={isGroup}
+                  patch={patches[message.id]}
+                  isEditing={editingMessageId === message.id}
+                  paneRef={paneBodyRef}
+                  onSaveEdit={handleSaveEdit}
+                  onCancelEdit={() => setEditingMessageId(null)}
+                  onOpenPopup={setActivePopup}
+                />
+              )
 
               return (
                 <View style={styles.itemGroup}>
@@ -747,18 +835,13 @@ export function ConnectedMessageView({ chat, deviceId }: { chat: ChatInfo; devic
                     </View>
                   ) : null}
 
-                  <MessageBubble
-                    message={message}
-                    quoted={replyTarget(message)}
-                    deviceId={deviceId}
-                    isGroup={isGroup}
-                    patch={patches[message.id]}
-                    isEditing={editingMessageId === message.id}
-                    paneRef={paneBodyRef}
-                    onSaveEdit={handleSaveEdit}
-                    onCancelEdit={() => setEditingMessageId(null)}
-                    onOpenPopup={setActivePopup}
-                  />
+                  {shouldAnimate ? (
+                    <AnimatedBubbleEntrance animateKey={`${message.id}-${message.timestamp}`}>
+                      {bubbleNode}
+                    </AnimatedBubbleEntrance>
+                  ) : (
+                    bubbleNode
+                  )}
                 </View>
               )
             }}
