@@ -3,26 +3,36 @@ import { onlineManager } from '@tanstack/react-query'
 import { useConnection } from '../stores/connection'
 
 export function useNetInfoOnline(): boolean {
-  const [isOnline, setIsOnline] = useState<boolean>(() => onlineManager.isOnline())
-  const setNetworkOnline = useConnection(
-    (s) => (s as { setNetworkOnline?: (online: boolean) => void }).setNetworkOnline,
-  )
+  const storeOnline = useConnection((state) => state.isOnline)
+  const setNetworkOnline = useConnection((state) => state.setNetworkOnline)
+  const [online, setOnline] = useState<boolean>(() => {
+    const managerOnline = onlineManager.isOnline()
+    return typeof managerOnline === 'boolean' ? managerOnline : storeOnline
+  })
 
   useEffect(() => {
-    const apply = (next: boolean) => {
-      setIsOnline(next)
-      setNetworkOnline?.(next)
+    let active = true
+
+    const syncState = (nextOnline: boolean) => {
+      if (!active) return
+      setOnline(nextOnline)
+      setNetworkOnline(nextOnline)
     }
 
-    apply(onlineManager.isOnline())
-    const unsubscribe = onlineManager.subscribe((next) => {
-      apply(Boolean(next))
+    const current = onlineManager.isOnline()
+    if (typeof current === 'boolean') {
+      syncState(current)
+    }
+
+    const unsubscribe = onlineManager.subscribe((isOnline) => {
+      syncState(Boolean(isOnline))
     })
 
     return () => {
+      active = false
       unsubscribe()
     }
   }, [setNetworkOnline])
 
-  return isOnline
+  return online
 }
