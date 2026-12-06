@@ -1,4 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native'
+import { Smartphone } from 'lucide-react-native'
 import { useDeviceStore } from '../stores/device'
 
 /** Renders a banner when no device is selected; feature screens gate on this. */
@@ -6,16 +7,18 @@ export function DeviceGuard() {
   return (
     <View style={styles.card}>
       <View style={styles.iconBadge}>
-        <Text style={styles.iconGlyph}>📱</Text>
+        <Smartphone size={20} color="#25d366" strokeWidth={2} />
       </View>
       <Text style={styles.title}>No device selected</Text>
-      <Text style={styles.hint}>Select a device from the top bar to use device-scoped actions.</Text>
+      <Text style={styles.hint}>
+        Select a device from the top bar or pair a device to use device-scoped actions.
+      </Text>
     </View>
   )
 }
 
 export function useSelectedDevice(): string | null {
-  return useDeviceStore((state: { selectedDeviceId: any }) => state.selectedDeviceId)
+  return useDeviceStore((state) => state.selectedDeviceId)
 }
 
 const styles = StyleSheet.create({
@@ -40,10 +43,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 4,
-  },
-  iconGlyph: {
-    fontSize: 20,
-    color: '#25d366',
   },
   title: {
     fontSize: 15,
