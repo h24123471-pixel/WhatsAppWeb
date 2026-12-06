@@ -11,9 +11,14 @@ function generateAutoDeviceId(): string {
   return `dev-${randomPart.slice(0, 12)}`
 }
 
+function asRecord(value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  return value as Record<string, unknown>
+}
+
 function isDeviceLinked(dev: unknown): boolean {
-  if (!dev || typeof dev !== 'object') return false
-  const record = dev as Record<string, unknown>
+  const record = asRecord(dev)
+  if (!record) return false
   return Boolean(
     record.logged_in === true ||
       record.is_logged_in === true ||
@@ -24,18 +29,18 @@ function isDeviceLinked(dev: unknown): boolean {
 }
 
 function extractDeviceMeta(dev: RegistryDevice) {
-  const record = dev as unknown as Record<string, unknown>
-  const id = String(record.id ?? record.device_id ?? '').trim()
-  const jid = typeof record.jid === 'string' ? record.jid : undefined
+  const record = asRecord(dev)
+  const id = String(record?.id ?? record?.device_id ?? '').trim()
+  const jid = typeof record?.jid === 'string' ? record.jid : undefined
   const displayName =
-    typeof record.name === 'string'
+    typeof record?.name === 'string'
       ? record.name
-      : typeof record.display_name === 'string'
+      : typeof record?.display_name === 'string'
         ? record.display_name
-        : typeof record.push_name === 'string'
+        : typeof record?.push_name === 'string'
           ? record.push_name
           : undefined
-  const phone = typeof record.phone === 'string' ? record.phone : undefined
+  const phone = typeof record?.phone === 'string' ? record.phone : undefined
   return { id, jid, displayName, phone }
 }
 
@@ -77,18 +82,14 @@ async function waitForStoreHydration(): Promise<void> {
 
 function WhatsAppSplashMark() {
   return (
-    <Svg width={68} height={68} viewBox="0 0 68 68" fill="none">
-      <Path
-        d="M34 8C19.6406 8 8 19.6406 8 34C8 38.7959 9.29837 43.2909 11.5637 47.1445L8.35 59.65L21.225 56.5125C24.9594 58.4594 29.3344 59.5625 34 59.5625C48.3594 59.5625 60 47.9219 60 33.5625C60 19.2031 48.3594 8 34 8Z"
-        stroke="#e9edef"
-        strokeWidth={4.2}
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M24.2 22.8C23.5 21.2 22.7 21.1 21.9 21.1C21.3 21.1 20.6 21.1 20 21.1C19.3 21.1 18.2 21.4 17.3 22.4C16.4 23.4 13.9 25.8 13.9 30.7C13.9 35.6 17.5 40.3 18 41C18.5 41.7 24.9 51.8 35 55.6C43.4 58.7 45.1 58.1 47 57.9C48.9 57.7 53.1 55.4 54 53C54.9 50.6 54.9 48.5 54.6 48.1C54.3 47.7 53.6 47.4 52.5 46.9C51.4 46.4 46.1 43.8 45.1 43.4C44.1 43 43.4 42.8 42.7 43.9C42 45 39.9 47.5 39.3 48.2C38.7 48.9 38.1 49 37 48.5C35.9 48 32.3 46.8 28.1 43C24.8 40.1 22.6 36.5 22 35.4C21.4 34.3 21.9 33.7 22.5 33.1C23 32.6 23.6 31.8 24.1 31.2C24.6 30.6 24.8 30.2 25.1 29.5C25.4 28.8 25.3 28.1 25 27.6C24.7 27.1 22.6 21.9 21.7 19.8"
-        fill="#e9edef"
-      />
-    </Svg>
+    <View style={styles.markBadge}>
+      <Svg width={44} height={44} viewBox="0 0 48 48" fill="none">
+        <Path
+          d="M15.6 14.2C16.4 13.4 17.6 13.4 18.4 14.3L21.5 18.2C22.1 19 22.1 20.1 21.5 20.9L19.8 22.9C21.5 26.1 24.1 28.7 27.3 30.4L29.3 28.7C30.1 28.1 31.2 28.1 32 28.7L35.9 31.8C36.8 32.6 36.8 33.8 36 34.6L34.3 36.3C33.1 37.5 31.3 38 29.6 37.6C24.8 36.4 20.5 33.6 17.4 29.8C14.3 26 12.6 21.4 12.4 16.5C12.3 15.6 12.7 14.8 13.4 14.3L15.6 14.2Z"
+          fill="#0b141a"
+        />
+      </Svg>
+    </View>
   )
 }
 
@@ -287,6 +288,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
   },
   centerWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  markBadge: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: '#25d366',
     alignItems: 'center',
     justifyContent: 'center',
   },
