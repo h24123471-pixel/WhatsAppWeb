@@ -32,6 +32,7 @@ import { ConnectedChatList } from '../components/chats/chat-list-pane'
 import { ConnectedMessageView } from '../components/chats/message-pane'
 import { selectedChatForDevice, type ChatSelection } from '../features/chat/device-scope'
 import { DeviceGuard, useSelectedDevice } from '../hooks/use-device-guard'
+import { useConnection } from '../stores/connection'
 
 interface ChatsPageProps {
   initialJid?: string
@@ -54,6 +55,7 @@ export default function ChatsPage({
 }: ChatsPageProps) {
   const queryClient = useQueryClient()
   const device = useSelectedDevice()
+  const networkOnline = useConnection((s) => s.networkOnline)
   const [selection, setSelection] = useState<ChatSelection | null>(null)
   const [showSearch, setShowSearch] = useState(false)
   const [selectedJids, setSelectedJids] = useState<string[]>([])
@@ -119,15 +121,57 @@ export default function ChatsPage({
     setSelectedJids([])
   }, [])
 
+  const patchCachedChats = useCallback(
+    (targetDeviceId: string, jids: string[], patch: Record<string, unknown>) => {
+      const queries = queryClient.getQueriesData<unknown>({
+        predicate: (q) => {
+          const root = String(q.queryKey[0] ?? '')
+          return (root === 'chats' || root === 'chat-list') && q.queryKey.includes(targetDeviceId)
+        },
+      })
+
+      for (const [queryKey, data] of queries) {
+        const applyPatch = (arr: unknown[]) =>
+          arr.map((entry) => {
+            if (!entry || typeof entry !== 'object') return entry
+            const item = entry as Record<string, unknown>
+            const jid = String(item.jid ?? item.chat_jid ?? item.id ?? '')
+            if (!jids.includes(jid)) return entry
+            return { ...item, ...patch }
+          })
+
+        if (Array.isArray(data)) {
+          queryClient.setQueryData(queryKey, applyPatch(data))
+        } else if (data && typeof data === 'object') {
+          const record = data as Record<string, unknown>
+          if (Array.isArray(record.chats)) {
+            queryClient.setQueryData(queryKey, { ...record, chats: applyPatch(record.chats) })
+          } else if (Array.isArray(record.items)) {
+            queryClient.setQueryData(queryKey, { ...record, items: applyPatch(record.items) })
+          }
+        }
+      }
+    },
+    [queryClient],
+  )
+
   const refreshChatsQueries = useCallback(() => {
-    void queryClient.invalidateQueries({ queryKey: ['chats'] })
-  }, [queryClient])
+    if (!networkOnline) return
+    void queryClient.invalidateQueries({
+      predicate: (q) => {
+        const root = String(q.queryKey[0] ?? '')
+        return root === 'chats' || root === 'chat-list'
+      },
+    })
+  }, [networkOnline, queryClient])
 
   const handlePinSelected = async (pinned: boolean) => {
-    if (selectedJids.length === 0 || isActing) return
+    if (!device || selectedJids.length === 0 || isActing) return
     setIsActing(true)
     try {
-      await Promise.all(selectedJids.map((jid) => pinChat(jid, pinned)))
+      if (networkOnline) {
+        await Promise.all(selectedJids.map((jid) => pinChat(jid, pinned)))
+      }
       setPinnedMap((prev) => {
         const next = { ...prev }
         for (const jid of selectedJids) {
@@ -139,6 +183,7 @@ export default function ChatsPage({
         }
         return next
       })
+      patchCachedChats(device, selectedJids, { pinned, is_pinned: pinned })
       notifyUser(pinned ? 'Chat pinned' : 'Chat unpinned')
       refreshChatsQueries()
       clearSelection()
@@ -150,17 +195,23 @@ export default function ChatsPage({
   }
 
   const handleArchiveToggleSelected = async () => {
-    if (selectedJids.length === 0 || isActing) return
+    if (!device || selectedJids.length === 0 || isActing) return
     const nextArchived = !viewingArchived
     setIsActing(true)
     try {
-      await Promise.all(selectedJids.map((jid) => archiveChat(jid, nextArchived)))
+      if (networkOnline) {
+        await Promise.all(selectedJids.map((jid) => archiveChat(jid, nextArchived)))
+      }
       setArchivedJids((prev) => {
         const next = { ...prev }
         for (const jid of selectedJids) {
           next[jid] = nextArchived
         }
         return next
+      })
+      patchCachedChats(device, selectedJids, {
+        archived: nextArchived,
+        is_archived: nextArchived,
       })
       if (selected && selectedJids.includes(selected.jid)) {
         setSelection(null)
