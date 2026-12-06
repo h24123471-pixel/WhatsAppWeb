@@ -16,6 +16,7 @@ import { toApiError } from '../../lib/api-error'
 import { onWsEvent } from '../../lib/events'
 import { rerootServerUrl } from '../../lib/url'
 import { useConnection } from '../../stores/connection'
+import { useDeviceStore } from '../../stores/device'
 
 const STATUS_POLL_MS = 3_000
 
@@ -36,6 +37,8 @@ export function LoginQrDialog({
 }) {
   const queryClient = useQueryClient()
   const baseUrl = useConnection((state: { baseUrl: any }) => state.baseUrl)
+  const selectDevice = useDeviceStore((s) => s.selectDevice)
+  const markDevicePaired = useDeviceStore((s) => s.markDevicePaired)
   const { data: info } = useAppInfo()
   const [qr, setQr] = useState<LoginQr | null>(null)
   const [secondsLeft, setSecondsLeft] = useState(0)
@@ -44,19 +47,32 @@ export function LoginQrDialog({
   const succeededRef = useRef(false)
 
   const openPhonePairing = useCallback(() => {
-    onNavigatePhonePairing?.()
-  }, [onNavigatePhonePairing])
-
-  const succeed = useCallback(() => {
-    if (succeededRef.current) return
-    succeededRef.current = true
-    onFeedback?.('Device paired successfully', 'success')
-    void queryClient.invalidateQueries({ queryKey: ['devices'] })
-    onLoginSuccess?.()
-    if (onOpenChange) {
-      onOpenChange(false)
+    if (deviceId) {
+      selectDevice(deviceId)
     }
-  }, [queryClient, onFeedback, onLoginSuccess, onOpenChange])
+    onNavigatePhonePairing?.()
+  }, [deviceId, onNavigatePhonePairing, selectDevice])
+
+  const succeed = useCallback(
+    (statusMeta?: { jid?: string; displayName?: string }) => {
+      if (succeededRef.current || !deviceId) return
+      succeededRef.current = true
+      markDevicePaired(deviceId, {
+        jid: statusMeta?.jid ?? device?.jid ?? undefined,
+        displayName: statusMeta?.displayName ?? device?.display_name ?? undefined,
+      })
+      onFeedback?.('Device paired successfully', 'success')
+      void queryClient.invalidateQueries({ queryKey: ['devices'] })
+      void queryClient.invalidateQueries({
+        predicate: (q) => q.queryKey.includes(deviceId),
+      })
+      onLoginSuccess?.()
+      if (onOpenChange) {
+        onOpenChange(false)
+      }
+    },
+    [device, deviceId, markDevicePaired, onFeedback, onLoginSuccess, onOpenChange, queryClient],
+  )
 
   const requestQr = useCallback(async (id: string) => {
     setError(null)
@@ -77,13 +93,20 @@ export function LoginQrDialog({
   useEffect(() => {
     if (!deviceId) return
     succeededRef.current = false
+    selectDevice(deviceId)
     setQr(null)
     void requestQr(deviceId)
 
     const poll = setInterval(() => {
       void deviceStatus(deviceId)
-        .then((status) => {
-          if (status.is_logged_in) succeed()
+        .then((status: { is_logged_in?: boolean; jid?: string; display_name?: string }) => {
+          if (status.is_logged_in) {
+            succeed({
+              jid: typeof status.jid === 'string' ? status.jid : undefined,
+              displayName:
+                typeof status.display_name === 'string' ? status.display_name : undefined,
+            })
+          }
         })
         .catch(() => undefined)
     }, STATUS_POLL_MS)
@@ -91,8 +114,14 @@ export function LoginQrDialog({
     const offLogin = onWsEvent((event) => {
       if (event.code !== 'LOGIN_SUCCESS') return
       void deviceStatus(deviceId)
-        .then((status) => {
-          if (status.is_logged_in) succeed()
+        .then((status: { is_logged_in?: boolean; jid?: string; display_name?: string }) => {
+          if (status.is_logged_in) {
+            succeed({
+              jid: typeof status.jid === 'string' ? status.jid : undefined,
+              displayName:
+                typeof status.display_name === 'string' ? status.display_name : undefined,
+            })
+          }
         })
         .catch(() => undefined)
     })
@@ -101,7 +130,7 @@ export function LoginQrDialog({
       clearInterval(poll)
       offLogin()
     }
-  }, [deviceId, requestQr, succeed])
+  }, [deviceId, requestQr, selectDevice, succeed])
 
   useEffect(() => {
     if (!deviceId || !qr) return
