@@ -3,13 +3,26 @@ import { backoffDelay } from '../lib/backoff'
 import { emitWsEvent, type WsEvent } from '../lib/events'
 import { b64encode, refusesInsecureCredentials, toWebSocketUrl } from '../lib/url'
 import { hasBasicCredentials, useConnection } from '../stores/connection'
+import { useDeviceStore } from '../stores/device'
 
 export type WsStatus = 'disconnected' | 'connecting' | 'connected'
 
-type WsState = { status: WsStatus }
+export type WsState = {
+  status: WsStatus
+  activeDeviceId: string | null
+  lastConnectedAt: number | null
+  reconnectCount: number
+}
+
 type WsListener = () => void
 
-let wsState: WsState = { status: 'disconnected' }
+let wsState: WsState = {
+  status: 'disconnected',
+  activeDeviceId: null,
+  lastConnectedAt: null,
+  reconnectCount: 0,
+}
+
 const wsListeners = new Set<WsListener>()
 
 function subscribeWs(listener: WsListener): () => void {
@@ -41,12 +54,16 @@ class WsClient {
   private socket: WebSocket | null = null
   private reconnectTimer: TimeoutHandle | null = null
   private attempt = 0
+  private hasConnectedOnce = false
   private desired = false
   private url = ''
+  private boundDeviceId: string | null = null
 
-  /** Reconcile the socket with the current connection + device selection. */
+  /** Reconcile the socket with the current connection + selected device. */
   sync(): void {
-    const { status, baseUrl, username, password, allowInsecureHttp } = useConnection.getState()
+    const { status, baseUrl, username, password, allowInsecureHttp, setNetworkOnline } =
+      useConnection.getState()
+    const selectedDeviceId = useDeviceStore.getState().selectedDeviceId?.trim() || ''
 
     if (status !== 'connected' || !baseUrl) {
       this.stop()
@@ -64,29 +81,94 @@ class WsClient {
     }
 
     const url = toWebSocketUrl(baseUrl, {
-      device_id: '',
+      device_id: selectedDeviceId,
       authorization: username && password ? b64encode(`${username}:${password}`) : '',
     })
-    if (url === this.url && this.desired) return
+
+    if (url === this.url && this.desired) {
+      if (this.boundDeviceId !== (selectedDeviceId || null)) {
+        this.boundDeviceId = selectedDeviceId || null
+        setWsState({ activeDeviceId: this.boundDeviceId })
+        this.subscribeToDevice(this.boundDeviceId)
+      }
+      return
+    }
 
     this.url = url
+    this.boundDeviceId = selectedDeviceId || null
     this.desired = true
     this.attempt = 0
+    setNetworkOnline(true)
+    setWsState({ activeDeviceId: this.boundDeviceId })
     this.reopen()
   }
 
   stop(): void {
     this.desired = false
     this.url = ''
+    this.boundDeviceId = null
     this.clearTimer()
     this.closeSocket()
-    useWsStore.setState({ status: 'disconnected' })
+    setWsState({
+      status: 'disconnected',
+      activeDeviceId: null,
+    })
+  }
+
+  sendJson(payload: Record<string, unknown>): boolean {
+    if (this.socket?.readyState !== WebSocket.OPEN) return false
+    try {
+      this.socket.send(JSON.stringify(payload))
+      return true
+    } catch {
+      return false
+    }
   }
 
   fetchDevices(): void {
-    if (this.socket?.readyState === WebSocket.OPEN) {
-      this.socket.send(JSON.stringify({ code: 'FETCH_DEVICES' }))
+    this.sendJson({
+      code: 'FETCH_DEVICES',
+      device_id: this.boundDeviceId ?? '',
+    })
+  }
+
+  subscribeToDevice(deviceId: string | null): void {
+    if (!deviceId) return
+    this.sendJson({
+      code: 'SUBSCRIBE_DEVICE',
+      device_id: deviceId,
+    })
+  }
+
+  /** Request catch-up sync for the active device after connect or reconnect. */
+  syncActiveDevice(isReconnect = false): void {
+    const deviceId =
+      useDeviceStore.getState().selectedDeviceId?.trim() || this.boundDeviceId || ''
+
+    this.fetchDevices()
+
+    if (deviceId) {
+      this.sendJson({
+        code: 'SYNC_DEVICE_STATE',
+        device_id: deviceId,
+        is_reconnect: isReconnect,
+      })
+      this.sendJson({
+        code: 'SYNC_CHATS',
+        device_id: deviceId,
+        is_reconnect: isReconnect,
+      })
     }
+
+    emitWsEvent({
+      code: isReconnect ? 'WS_RECONNECTED' : 'WS_CONNECTED',
+      message: isReconnect ? 'WebSocket reconnected' : 'WebSocket connected',
+      result: {
+        device_id: deviceId || null,
+        is_reconnect: isReconnect,
+        synced_at: Date.now(),
+      },
+    })
   }
 
   private reopen(): void {
@@ -94,22 +176,41 @@ class WsClient {
     this.closeSocket()
     if (!this.desired) return
 
-    useWsStore.setState({ status: 'connecting' })
+    setWsState({
+      status: 'connecting',
+      activeDeviceId: this.boundDeviceId,
+    })
+
     const socket = new WebSocket(this.url)
     this.socket = socket
 
     socket.onopen = () => {
       if (socket !== this.socket) return
+      const isReconnect = this.hasConnectedOnce
+      this.hasConnectedOnce = true
       this.attempt = 0
-      useWsStore.setState({ status: 'connected' })
-      this.fetchDevices()
+
+      useConnection.getState().setNetworkOnline(true)
+      setWsState({
+        status: 'connected',
+        activeDeviceId: this.boundDeviceId,
+        lastConnectedAt: Date.now(),
+        reconnectCount: isReconnect ? wsState.reconnectCount + 1 : wsState.reconnectCount,
+      })
+
+      this.syncActiveDevice(isReconnect)
     }
 
     socket.onmessage = (message) => {
       try {
         if (typeof message.data !== 'string') return
         const event = JSON.parse(message.data) as WsEvent
-        if (event && typeof event.code === 'string') emitWsEvent(event)
+        if (event && typeof event.code === 'string') {
+          emitWsEvent({
+            ...event,
+            code: event.code.toUpperCase(),
+          })
+        }
       } catch {
         // non-JSON frames are ignored
       }
@@ -119,8 +220,14 @@ class WsClient {
       if (socket !== this.socket) return
       this.socket = null
       if (!this.desired) return
-      useWsStore.setState({ status: 'connecting' })
+      useConnection.getState().setNetworkOnline(false)
+      setWsState({ status: 'connecting' })
       this.scheduleReconnect()
+    }
+
+    socket.onerror = () => {
+      if (socket !== this.socket) return
+      useConnection.getState().setNetworkOnline(false)
     }
   }
 
@@ -143,7 +250,7 @@ class WsClient {
     if (this.socket) {
       const socket = this.socket
       this.socket = null
-      socket.onopen = socket.onmessage = socket.onclose = null
+      socket.onopen = socket.onmessage = socket.onclose = socket.onerror = null
       socket.close()
     }
   }
