@@ -19,7 +19,7 @@ import { chatListQueryKey } from '../../features/chat/device-scope'
 import { chatDisplayName, senderDisplayName } from '../../features/chat/display-name'
 import { isMessageOrChatEvent, onWsEvent } from '../../lib/events'
 import { isZeroTime } from '../../lib/format'
-import { connectionPlaceholder, trackedQueryFn } from '../../lib/private-query'
+import { trackedQueryFn } from '../../lib/private-query'
 import { useConnection } from '../../stores/connection'
 
 export const CHAT_PAGE_SIZE = 25
@@ -256,6 +256,7 @@ export function ChatAvatar({
   const title = chatDisplayName(chat)
   const initial = title.slice(0, 1).toUpperCase() || '?'
   const connectionId = useConnection((state) => state.connectionId)
+  const networkOnline = useConnection((state) => state.networkOnline)
   const palette = avatarStyleFor(chat.jid)
 
   const avatarQuery = useQuery({
@@ -263,11 +264,11 @@ export function ChatAvatar({
     queryFn: trackedQueryFn(connectionId, () =>
       getUserAvatar({ phone: chat.jid }, deviceId),
     ),
-    enabled: connectionId !== null && Boolean(chat.jid),
+    enabled: connectionId !== null && Boolean(chat.jid) && networkOnline,
+    networkMode: 'offlineFirst',
     retry: false,
     staleTime: 5 * 60_000,
-    placeholderData:
-      connectionPlaceholder<Awaited<ReturnType<typeof getUserAvatar>>>(connectionId),
+    gcTime: 24 * 60 * 60_000,
   })
 
   const avatarUrl = avatarQuery.data?.url
@@ -329,6 +330,7 @@ function ChatListRow({
   onToggleSelect: (jid: string) => void
 }) {
   const connectionId = useConnection((state) => state.connectionId)
+  const networkOnline = useConnection((state) => state.networkOnline)
   const title = chatDisplayName(chat)
   const baseInfo = useMemo(() => extractChatListPreview(chat), [chat])
   const rawUnread = getChatUnreadCount(chat)
@@ -341,11 +343,11 @@ function ChatListRow({
     queryFn: trackedQueryFn(connectionId, () =>
       getChatMessages(chat.jid, { limit: 1 }, deviceId),
     ),
-    enabled: connectionId !== null && baseInfo.needsMessageLookup,
+    enabled: connectionId !== null && baseInfo.needsMessageLookup && networkOnline,
+    networkMode: 'offlineFirst',
     retry: false,
     staleTime: 60_000,
-    placeholderData:
-      connectionPlaceholder<Awaited<ReturnType<typeof getChatMessages>>>(connectionId),
+    gcTime: 24 * 60 * 60_000,
   })
 
   const latestMsg = latestMsgQuery.data?.data?.[0]
@@ -446,6 +448,7 @@ export function ConnectedChatList({
 }) {
   const queryClient = useQueryClient()
   const connectionId = useConnection((state) => state.connectionId)
+  const networkOnline = useConnection((state) => state.networkOnline)
   const [search, setSearch] = useState('')
   const [hasMedia, setHasMedia] = useState(false)
   const [offset] = useState(0)
@@ -474,20 +477,23 @@ export function ConnectedChatList({
       ),
     ),
     enabled: connectionId !== null,
-    refetchOnWindowFocus: true,
+    networkMode: 'offlineFirst',
+    refetchOnWindowFocus: networkOnline,
     refetchOnReconnect: true,
-    placeholderData: connectionPlaceholder<ChatListQueryData>(connectionId),
+    staleTime: 5 * 60_000,
+    gcTime: 24 * 60 * 60_000,
   })
 
   const { refetch } = query
 
   useEffect(() => {
+    if (!networkOnline) return
     return onWsEvent((event) => {
       if (isMessageOrChatEvent(String(event.code || ''))) {
         void refetch()
       }
     })
-  }, [refetch])
+  }, [networkOnline, refetch])
 
   useEffect(() => {
     if (!selectedJid) return
@@ -576,7 +582,7 @@ export function ConnectedChatList({
           </TouchableOpacity>
         ) : null}
 
-        {query.isLoading ? (
+        {query.isLoading && !query.data ? (
           <ChatListSkeleton count={12} />
         ) : visibleChats.length === 0 ? (
           <Text style={styles.emptyText}>
