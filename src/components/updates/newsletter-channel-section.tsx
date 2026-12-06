@@ -413,6 +413,10 @@ export function NewsletterChannelSection({
           jid: meta.id,
           name: channelName(meta),
           last_message_time: '',
+          ephemeral_expiration: 0,
+          created_at: '',
+          updated_at: '',
+          archived: false,
         })
       }
     }
