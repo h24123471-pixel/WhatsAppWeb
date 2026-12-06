@@ -10,6 +10,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native'
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { Check, ChevronDown, ChevronUp } from 'lucide-react-native'
 
 export interface CountryOption {
@@ -258,8 +259,172 @@ export const WORLD_COUNTRIES: CountryOption[] = [
   { code: 'zw', name: 'Zimbabwe', local: 'Zimbabwe', dial: '+263' },
 ]
 
+const FLAG_STORAGE_KEY = 'WhatsAppweb.countryFlags.v1'
+
 export function getCountryFlagUrl(code: string): string {
-  return `https://flagcdn.com/w40/${code}.png`
+  return `https://flagcdn.com/w40/${code.toLowerCase()}.png`
+}
+
+let flagCache: Record<string, string> = {}
+let storageLoaded = false
+let storageLoadPromise: Promise<Record<string, string>> | null = null
+const inflightDownloads = new Map<string, Promise<string | null>>()
+const flagListeners = new Set<() => void>()
+
+function notifyFlagListeners(): void {
+  flagListeners.forEach((listener) => listener())
+}
+
+function subscribeFlags(listener: () => void): () => void {
+  flagListeners.add(listener)
+  return () => flagListeners.delete(listener)
+}
+
+async function loadFlagsFromStorage(): Promise<Record<string, string>> {
+  if (storageLoaded) return flagCache
+  if (storageLoadPromise) return storageLoadPromise
+
+  storageLoadPromise = (async () => {
+    try {
+      const raw = await AsyncStorage.getItem(FLAG_STORAGE_KEY)
+      if (raw) {
+        const parsed = JSON.parse(raw) as Record<string, string>
+        if (parsed && typeof parsed === 'object') {
+          flagCache = { ...parsed, ...flagCache }
+        }
+      }
+    } catch {
+      // Ignore storage read failure
+    } finally {
+      storageLoaded = true
+      storageLoadPromise = null
+      notifyFlagListeners()
+    }
+    return flagCache
+  })()
+
+  return storageLoadPromise
+}
+
+async function persistFlagsToStorage(): Promise<void> {
+  try {
+    await AsyncStorage.setItem(FLAG_STORAGE_KEY, JSON.stringify(flagCache))
+  } catch {
+    // Ignore storage write failure
+  }
+}
+
+function blobToDataUrl(blob: Blob): Promise<string | null> {
+  return new Promise((resolve) => {
+    try {
+      const FileReaderCtor = (globalThis as unknown as {
+        FileReader?: new () => {
+          result: string | ArrayBuffer | null
+          onloadend: (() => void) | null
+          onerror: (() => void) | null
+          readAsDataURL: (b: Blob) => void
+        }
+      }).FileReader
+      if (!FileReaderCtor) {
+        resolve(null)
+        return
+      }
+      const reader = new FileReaderCtor()
+      reader.onloadend = () => {
+        resolve(typeof reader.result === 'string' ? reader.result : null)
+      }
+      reader.onerror = () => resolve(null)
+      reader.readAsDataURL(blob)
+    } catch {
+      resolve(null)
+    }
+  })
+}
+
+export async function cacheCountryFlag(code: string): Promise<string | null> {
+  const cleanCode = code.trim().toLowerCase()
+  if (!cleanCode) return null
+
+  await loadFlagsFromStorage()
+  if (flagCache[cleanCode]) {
+    return flagCache[cleanCode]
+  }
+
+  const existingTask = inflightDownloads.get(cleanCode)
+  if (existingTask) return existingTask
+
+  const task = (async () => {
+    try {
+      const response = await fetch(getCountryFlagUrl(cleanCode))
+      if (!response.ok) return null
+      const blob = await response.blob()
+      const dataUrl = await blobToDataUrl(blob)
+      if (!dataUrl || !dataUrl.startsWith('data:image/')) return null
+
+      flagCache = {
+        ...flagCache,
+        [cleanCode]: dataUrl,
+      }
+      await persistFlagsToStorage()
+      notifyFlagListeners()
+      return dataUrl
+    } catch {
+      return null
+    } finally {
+      inflightDownloads.delete(cleanCode)
+    }
+  })()
+
+  inflightDownloads.set(cleanCode, task)
+  return task
+}
+
+export function prefetchCountryFlags(countries: CountryOption[]): void {
+  void loadFlagsFromStorage().then(() => {
+    for (const country of countries) {
+      const cleanCode = country.code.trim().toLowerCase()
+      if (cleanCode && !flagCache[cleanCode]) {
+        void cacheCountryFlag(cleanCode)
+      }
+    }
+  })
+}
+
+function CountryFlagImage({
+  code,
+  style,
+}: {
+  code: string
+  style: object
+}) {
+  const cleanCode = code.trim().toLowerCase()
+  const [, forceTick] = useState(0)
+
+  useEffect(() => {
+    const unsub = subscribeFlags(() => forceTick((n) => n + 1))
+    void loadFlagsFromStorage().then(() => {
+      if (!flagCache[cleanCode]) {
+        void cacheCountryFlag(cleanCode)
+      }
+    })
+    return unsub
+  }, [cleanCode])
+
+  const storedUri = flagCache[cleanCode]
+  const uri = storedUri || getCountryFlagUrl(cleanCode)
+
+  return (
+    <Image
+      source={{ uri }}
+      style={style}
+      resizeMode="cover"
+      onLoadEnd={() => {
+        if (!flagCache[cleanCode]) {
+          void cacheCountryFlag(cleanCode)
+        }
+      }}
+    />
+  )
 }
 
 interface CountrySelectProps {
@@ -280,10 +445,16 @@ export function CountrySelect({
   const [search, setSearch] = useState('')
 
   useEffect(() => {
-    if (!open) {
+    void loadFlagsFromStorage()
+  }, [])
+
+  useEffect(() => {
+    if (open) {
+      prefetchCountryFlags(countries)
+    } else {
       setSearch('')
     }
-  }, [open])
+  }, [countries, open])
 
   const filteredCountries = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -305,11 +476,7 @@ export function CountrySelect({
         activeOpacity={0.8}
       >
         <View style={styles.triggerLeft}>
-          <Image
-            source={{ uri: getCountryFlagUrl(value.code) }}
-            style={styles.flagSmall}
-            resizeMode="cover"
-          />
+          <CountryFlagImage code={value.code} style={styles.flagSmall} />
           <Text style={styles.triggerText} numberOfLines={1} ellipsizeMode="tail">
             {value.name}
           </Text>
@@ -359,11 +526,7 @@ export function CountrySelect({
                       activeOpacity={0.75}
                     >
                       <View style={styles.rowLeft}>
-                        <Image
-                          source={{ uri: getCountryFlagUrl(country.code) }}
-                          style={styles.flagRow}
-                          resizeMode="cover"
-                        />
+                        <CountryFlagImage code={country.code} style={styles.flagRow} />
                         <View style={styles.nameCol}>
                           <Text
                             style={[styles.countryName, isSelected && styles.countryNameSelected]}
