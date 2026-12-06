@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useRef } from 'react'
-import { Alert, StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, Text, View } from 'react-native'
 import Svg, { Path } from 'react-native-svg'
 import * as devicesApi from '../api/devices'
 import type { RegistryDevice } from '../api/types'
-import { toApiError } from '../lib/api-error'
 import { useConnection } from '../stores/connection'
-import { useDeviceStore } from '../stores/device'
+import { hasStoredPairedSession, useDeviceStore } from '../stores/device'
 
 function generateAutoDeviceId(): string {
   const randomPart = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`
@@ -24,6 +23,22 @@ function isDeviceLinked(dev: unknown): boolean {
   )
 }
 
+function extractDeviceMeta(dev: RegistryDevice) {
+  const record = dev as unknown as Record<string, unknown>
+  const id = String(record.id ?? record.device_id ?? '').trim()
+  const jid = typeof record.jid === 'string' ? record.jid : undefined
+  const displayName =
+    typeof record.name === 'string'
+      ? record.name
+      : typeof record.display_name === 'string'
+        ? record.display_name
+        : typeof record.push_name === 'string'
+          ? record.push_name
+          : undefined
+  const phone = typeof record.phone === 'string' ? record.phone : undefined
+  return { id, jid, displayName, phone }
+}
+
 async function fetchAllDevices(): Promise<RegistryDevice[]> {
   try {
     const raw = await devicesApi.listDevices()
@@ -33,12 +48,13 @@ async function fetchAllDevices(): Promise<RegistryDevice[]> {
   }
 }
 
-async function checkDeviceIsLoggedIn(deviceId: string): Promise<boolean> {
+async function checkDeviceIsLoggedIn(deviceId: string): Promise<boolean | null> {
   try {
     const status = await devicesApi.deviceStatus(deviceId)
     return isDeviceLinked(status)
   } catch {
-    return false
+    // null means network/request failed, not necessarily logged out
+    return null
   }
 }
 
@@ -46,6 +62,17 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => {
     setTimeout(resolve, ms)
   })
+}
+
+async function waitForStoreHydration(): Promise<void> {
+  const maxWaitMs = 1500
+  const start = Date.now()
+  while (Date.now() - start < maxWaitMs) {
+    const connReady = useConnection.getState().hasHydrated
+    const devReady = useDeviceStore.getState().hasHydrated
+    if (connReady && devReady) return
+    await delay(40)
+  }
 }
 
 function WhatsAppSplashMark() {
@@ -71,7 +98,11 @@ interface LodaProps {
 
 export default function Loda({ onNavigate }: LodaProps) {
   const selectDevice = useDeviceStore((s) => s.selectDevice)
+  const markDevicePaired = useDeviceStore((s) => s.markDevicePaired)
+  const markDeviceUnpaired = useDeviceStore((s) => s.markDeviceUnpaired)
+  const upsertDeviceMeta = useDeviceStore((s) => s.upsertDeviceMeta)
   const bootConnection = useConnection((s) => s.boot)
+  const setNetworkOnline = useConnection((s) => s.setNetworkOnline)
   const startedRef = useRef(false)
   const mountedRef = useRef(true)
 
@@ -87,42 +118,122 @@ export default function Loda({ onNavigate }: LodaProps) {
     startedRef.current = true
 
     try {
+      await waitForStoreHydration()
+      if (!mountedRef.current) return
+
       await bootConnection()
       if (!mountedRef.current) return
 
+      const deviceState = useDeviceStore.getState()
+      const storedPaired = hasStoredPairedSession(
+        deviceState.pairedDevices,
+        deviceState.selectedDeviceId,
+      )
+
+      // 1. Offline-first priority: if a paired session is already persisted locally,
+      // enter /chats immediately even without mobile data/bando.
+      if (storedPaired?.id) {
+        selectDevice(storedPaired.id)
+
+        // Verify in background without kicking offline users to QR
+        void (async () => {
+          const allDevices = await fetchAllDevices()
+          if (!mountedRef.current) return
+          if (allDevices.length > 0) {
+            setNetworkOnline(true)
+            const matched = allDevices.find(
+              (d) => extractDeviceMeta(d).id === storedPaired.id,
+            )
+            if (matched) {
+              const meta = extractDeviceMeta(matched)
+              if (isDeviceLinked(matched)) {
+                markDevicePaired(meta.id, {
+                  jid: meta.jid,
+                  displayName: meta.displayName,
+                  phone: meta.phone,
+                })
+              } else {
+                const statusResult = await checkDeviceIsLoggedIn(meta.id)
+                if (statusResult === false) {
+                  markDeviceUnpaired(meta.id)
+                }
+              }
+            }
+          } else {
+            setNetworkOnline(false)
+          }
+        })()
+
+        await delay(250)
+        if (!mountedRef.current) return
+        onNavigate?.('/chats')
+        return
+      }
+
+      // 2. No local paired session yet: check remote devices when reachable
       const allDevices = await fetchAllDevices()
       if (!mountedRef.current) return
 
-      // 1. Angalia kama kuna device yoyote iliyounganishwa (logged in)
-      const linkedDevice = allDevices.find((d) => isDeviceLinked(d))
-      if (linkedDevice?.id) {
-        const confirmed = await checkDeviceIsLoggedIn(linkedDevice.id)
-        if (!mountedRef.current) return
-        if (confirmed || isDeviceLinked(linkedDevice)) {
-          selectDevice(linkedDevice.id)
-          await delay(300)
-          if (!mountedRef.current) return
-          onNavigate?.('/chats')
-          return
+      if (allDevices.length > 0) {
+        setNetworkOnline(true)
+        for (const dev of allDevices) {
+          const meta = extractDeviceMeta(dev)
+          if (!meta.id) continue
+          upsertDeviceMeta({
+            id: meta.id,
+            jid: meta.jid,
+            displayName: meta.displayName,
+            phone: meta.phone,
+            isPaired: isDeviceLinked(dev),
+            lastKnownLoggedIn: isDeviceLinked(dev),
+          })
         }
+
+        const linkedDevice = allDevices.find((d) => isDeviceLinked(d))
+        if (linkedDevice) {
+          const meta = extractDeviceMeta(linkedDevice)
+          if (meta.id) {
+            const confirmed = await checkDeviceIsLoggedIn(meta.id)
+            if (!mountedRef.current) return
+            if (confirmed !== false) {
+              markDevicePaired(meta.id, {
+                jid: meta.jid,
+                displayName: meta.displayName,
+                phone: meta.phone,
+              })
+              await delay(250)
+              if (!mountedRef.current) return
+              onNavigate?.('/chats')
+              return
+            }
+          }
+        }
+      } else {
+        setNetworkOnline(false)
       }
 
-      // 2. Hakuna device iliyo-link: tumia device iliyopo au iliyochaguliwa kwanza kabla ya kuunda mpya
+      // 3. No linked session found: reuse existing or create a fresh device id for pairing
       const currentSelectedId = useDeviceStore.getState().selectedDeviceId
       const existingCandidateId =
-        (currentSelectedId && allDevices.some((d) => d.id === currentSelectedId)
+        (currentSelectedId &&
+        allDevices.some((d) => extractDeviceMeta(d).id === currentSelectedId)
           ? currentSelectedId
           : null) ||
-        allDevices[0]?.id ||
+        (currentSelectedId ? currentSelectedId : null) ||
+        (allDevices[0] ? extractDeviceMeta(allDevices[0]).id : null) ||
         null
 
       let targetDeviceId = existingCandidateId
 
       if (!targetDeviceId) {
         const generatedId = generateAutoDeviceId()
-        const created = await devicesApi.addDevice({ device_id: generatedId })
-        if (!mountedRef.current) return
-        targetDeviceId = created?.id || generatedId
+        try {
+          const created = await devicesApi.addDevice({ device_id: generatedId })
+          if (!mountedRef.current) return
+          targetDeviceId = created?.id || generatedId
+        } catch {
+          targetDeviceId = generatedId
+        }
       }
 
       selectDevice(targetDeviceId)
@@ -130,17 +241,24 @@ export default function Loda({ onNavigate }: LodaProps) {
       await delay(250)
       if (!mountedRef.current) return
       onNavigate?.('/login/qr')
-    } catch (err) {
+    } catch {
       if (!mountedRef.current) return
-      const msg = toApiError(err).message
-      if (!msg.toLowerCase().includes('connection changed')) {
-        Alert.alert('Connection', msg)
-      }
-      await delay(300)
+      const fallbackDeviceId =
+        useDeviceStore.getState().selectedDeviceId || generateAutoDeviceId()
+      selectDevice(fallbackDeviceId)
+      await delay(250)
       if (!mountedRef.current) return
       onNavigate?.('/login/qr')
     }
-  }, [bootConnection, onNavigate, selectDevice])
+  }, [
+    bootConnection,
+    markDevicePaired,
+    markDeviceUnpaired,
+    onNavigate,
+    selectDevice,
+    setNetworkOnline,
+    upsertDeviceMeta,
+  ])
 
   useEffect(() => {
     void runLoader()
