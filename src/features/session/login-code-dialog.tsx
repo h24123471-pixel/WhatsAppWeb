@@ -16,6 +16,7 @@ import {
   WORLD_COUNTRIES,
   type CountryOption,
 } from '../../components/country-select'
+import { useDeviceStore } from '../../stores/device'
 
 const STATUS_POLL_MS = 3_000
 
@@ -52,6 +53,7 @@ export function LoginCodeDialog({
   onCopyCode?: (code: string) => void | Promise<void>
 }) {
   const queryClient = useQueryClient()
+  const markDevicePaired = useDeviceStore((s) => s.markDevicePaired)
   const [selectedCountry, setSelectedCountry] = useState<CountryOption>(
     () => WORLD_COUNTRIES.find((c) => c.code === 'tz') ?? WORLD_COUNTRIES[0],
   )
@@ -84,11 +86,22 @@ export function LoginCodeDialog({
     if (!deviceId || !pairCode) return
     const poll = setInterval(() => {
       void deviceStatus(deviceId)
-        .then((status: { is_logged_in: any }) => {
+        .then((status: { is_logged_in: any; jid?: string; display_name?: string }) => {
           if (status.is_logged_in && !succeededRef.current) {
             succeededRef.current = true
+            markDevicePaired(deviceId, {
+              jid: typeof status.jid === 'string' ? status.jid : undefined,
+              displayName:
+                typeof status.display_name === 'string'
+                  ? status.display_name
+                  : submittedPhoneLabel || undefined,
+              phone: submittedPhoneLabel || undefined,
+            })
             onFeedback?.('Device paired successfully', 'success')
             void queryClient.invalidateQueries({ queryKey: ['devices'] })
+            void queryClient.invalidateQueries({
+              predicate: (q) => q.queryKey.includes(deviceId),
+            })
             onLoginSuccess?.()
             if (onOpenChange) {
               onOpenChange(false)
@@ -98,7 +111,16 @@ export function LoginCodeDialog({
         .catch(() => undefined)
     }, STATUS_POLL_MS)
     return () => clearInterval(poll)
-  }, [deviceId, pairCode, queryClient, onFeedback, onLoginSuccess, onOpenChange])
+  }, [
+    deviceId,
+    markDevicePaired,
+    onFeedback,
+    onLoginSuccess,
+    onOpenChange,
+    pairCode,
+    queryClient,
+    submittedPhoneLabel,
+  ])
 
   const onSubmit = useCallback(async () => {
     if (!deviceId || submitting) return
