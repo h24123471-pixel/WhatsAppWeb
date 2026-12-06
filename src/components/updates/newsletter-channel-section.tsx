@@ -12,6 +12,7 @@ import {
   type ViewStyle,
 } from 'react-native'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Megaphone } from 'lucide-react-native'
 import { getChatMessages, listChats, type ChatInfo, type MessageInfo } from '../../api/chat'
 import type { NewsletterMetadata } from '../../api/newsletter'
 import { sendText } from '../../api/send'
@@ -23,6 +24,8 @@ import { FormattedText } from '../../features/chat/formatted-text'
 import { MessageMedia } from '../../features/chat/message-media'
 import { channelName, useFollowedNewsletters } from '../../features/newsletter/channel'
 import { useActionMutation } from '../../hooks/use-action-mutation'
+import { useNetInfoOnline } from '../../hooks/use-net-info-online'
+import { isUpdatesEvent, onWsEvent } from '../../lib/events'
 import { isZeroTime } from '../../lib/format'
 import { connectionPlaceholder, trackedQueryFn } from '../../lib/private-query'
 import { useConnection } from '../../stores/connection'
@@ -125,21 +128,25 @@ export function NewsletterAvatar({
   style?: StyleProp<ViewStyle>
 }) {
   const connectionId = useConnection((state) => state.connectionId)
-  const title = resolveNewsletterTitle(chat, meta)
+  const networkOnline = useNetInfoOnline()
+  void resolveNewsletterTitle(chat, meta)
 
   const avatarQuery = useQuery({
     queryKey: ['newsletter-avatar', deviceId, chat.jid, connectionId],
     queryFn: trackedQueryFn(connectionId, () =>
       getUserAvatar({ phone: chat.jid }, deviceId),
     ),
-    enabled: connectionId !== null && Boolean(chat.jid),
+    enabled: connectionId !== null && Boolean(chat.jid) && networkOnline,
+    networkMode: 'offlineFirst',
     retry: false,
     staleTime: 5 * 60_000,
+    gcTime: 24 * 60 * 60_000,
     placeholderData:
       connectionPlaceholder<Awaited<ReturnType<typeof getUserAvatar>>>(connectionId),
   })
 
   const avatarUrl = avatarQuery.data?.url
+  const iconSize = Math.max(14, Math.round(size * 0.44))
 
   return (
     <View
@@ -152,7 +159,7 @@ export function NewsletterAvatar({
       {avatarUrl ? (
         <Image source={{ uri: avatarUrl }} style={styles.avatarImage} resizeMode="cover" />
       ) : (
-        <Text style={[styles.avatarGlyph, { fontSize: Math.max(12, size * 0.42) }]}>📡</Text>
+        <Megaphone size={iconSize} color="#25d366" strokeWidth={2.1} />
       )}
     </View>
   )
@@ -169,6 +176,7 @@ export function ChannelDetailPane({
 }) {
   const queryClient = useQueryClient()
   const connectionId = useConnection((state) => state.connectionId)
+  const networkOnline = useNetInfoOnline()
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null)
   const [draft, setDraft] = useState('')
 
@@ -178,8 +186,24 @@ export function ChannelDetailPane({
       getChatMessages(chat.jid, { limit: MESSAGE_PAGE_SIZE, offset: 0 }, deviceId),
     ),
     enabled: connectionId !== null,
+    networkMode: 'offlineFirst',
+    refetchOnWindowFocus: networkOnline,
+    refetchOnReconnect: true,
+    staleTime: 30_000,
+    gcTime: 24 * 60 * 60_000,
     placeholderData: connectionPlaceholder<Awaited<ReturnType<typeof getChatMessages>>>(connectionId),
   })
+
+  const { refetch } = query
+
+  useEffect(() => {
+    if (!networkOnline) return
+    return onWsEvent((event) => {
+      if (isUpdatesEvent(String(event.code || ''))) {
+        void refetch()
+      }
+    })
+  }, [networkOnline, refetch])
 
   const messages = useMemo(
     () => sortMessagesChronologically(query.data?.data ?? []),
@@ -331,15 +355,31 @@ export function NewsletterChannelSection({
   onSelectChannel: (chat: ChatInfo, meta?: NewsletterMetadata) => void
 }) {
   const connectionId = useConnection((state) => state.connectionId)
+  const networkOnline = useNetInfoOnline()
 
   const query = useQuery({
     queryKey: chatListQueryKey(deviceId, FULL_LIST_FILTERS, connectionId),
     queryFn: trackedQueryFn(connectionId, () => listChats({ limit: 150, offset: 0 }, deviceId)),
     enabled: Boolean(deviceId) && connectionId !== null,
+    networkMode: 'offlineFirst',
+    refetchOnWindowFocus: networkOnline,
+    refetchOnReconnect: true,
+    staleTime: 5 * 60_000,
+    gcTime: 24 * 60 * 60_000,
     placeholderData: connectionPlaceholder<Awaited<ReturnType<typeof listChats>>>(connectionId),
   })
 
   const newslettersQuery = useFollowedNewsletters()
+  const { refetch } = query
+
+  useEffect(() => {
+    if (!networkOnline) return
+    return onWsEvent((event) => {
+      if (isUpdatesEvent(String(event.code || ''))) {
+        void refetch()
+      }
+    })
+  }, [networkOnline, refetch])
 
   const newsletterMetaByJid = useMemo(() => {
     const map = new Map<string, NewsletterMetadata>()
@@ -373,7 +413,7 @@ export function NewsletterChannelSection({
           jid: meta.id,
           name: channelName(meta),
           last_message_time: '',
-        } as ChatInfo)
+        })
       }
     }
 
@@ -516,9 +556,6 @@ const styles = StyleSheet.create({
   avatarImage: {
     width: '100%',
     height: '100%',
-  },
-  avatarGlyph: {
-    color: '#25d366',
   },
   detailRoot: {
     flex: 1,
