@@ -91,6 +91,10 @@ type Handler = (event: WsEvent) => void
 
 const handlers = new Set<Handler>()
 
+function normalizeEventCode(code: string): string {
+  return code.replace(/[._-]+/g, '_').toUpperCase()
+}
+
 function asRecord(value: unknown): Record<string, unknown> | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   return value as Record<string, unknown>
@@ -232,7 +236,7 @@ export function extractEventFields(result: unknown): ParsedWsPayload {
 }
 
 export function classifyWsEvent(code: string): WsEventCategory {
-  const n = code.toUpperCase()
+  const n = normalizeEventCode(code)
 
   if (n === 'WS_CONNECTED' || n === 'WS_RECONNECTED') return 'sync'
   if (
