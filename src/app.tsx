@@ -1,11 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Alert, StyleSheet, View } from 'react-native'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { ChatInfo } from './api/chat'
 import type { RegistryDevice } from './api/types'
 import { LoginCodeDialog } from './features/session/login-code-dialog'
 import { LoginQrDialog } from './features/session/login-qr-dialog'
-import { isMessageOrChatEvent, onWsEvent } from './lib/events'
+import {
+  classifyWsEvent,
+  extractEventFields,
+  onWsEvent,
+  type WsEvent,
+} from './lib/events'
+import { initOfflineCachePersistence } from './lib/query-client'
 import { wsClient } from './lib/ws'
 import { useConnection } from './stores/connection'
 import { useDeviceStore } from './stores/device'
@@ -32,10 +38,395 @@ export type AppRoute =
   | 'settings'
   | 'scheduled'
 
+function patchMessageCollections(
+  queryClient: QueryClient,
+  deviceId: string,
+  chatJid: string,
+  updater: (items: unknown[]) => unknown[],
+): void {
+  const queries = queryClient.getQueriesData<unknown>({
+    predicate: (q) => {
+      const key = q.queryKey
+      if (!Array.isArray(key) || key.length < 3) return false
+      const root = String(key[0] ?? '')
+      if (root !== 'chat-messages' && root !== 'messages') return false
+      const keyDevice = String(key[1] ?? '')
+      const keyJid = String(key[2] ?? '')
+      return keyDevice === deviceId && (!chatJid || keyJid === chatJid)
+    },
+  })
+
+  for (const [queryKey, data] of queries) {
+    if (Array.isArray(data)) {
+      queryClient.setQueryData(queryKey, updater(data))
+    } else if (data && typeof data === 'object') {
+      const record = data as Record<string, unknown>
+      if (Array.isArray(record.messages)) {
+        queryClient.setQueryData(queryKey, {
+          ...record,
+          messages: updater(record.messages),
+        })
+      } else if (Array.isArray(record.items)) {
+        queryClient.setQueryData(queryKey, {
+          ...record,
+          items: updater(record.items),
+        })
+      }
+    }
+  }
+}
+
+function patchChatListCollections(
+  queryClient: QueryClient,
+  deviceId: string,
+  chatJid: string,
+  patch: Record<string, unknown>,
+): void {
+  if (!chatJid) return
+  const queries = queryClient.getQueriesData<unknown>({
+    predicate: (q) => {
+      const key = q.queryKey
+      if (!Array.isArray(key) || key.length < 2) return false
+      const root = String(key[0] ?? '')
+      if (root !== 'chats' && root !== 'chat-list') return false
+      return String(key[1] ?? '') === deviceId
+    },
+  })
+
+  for (const [queryKey, data] of queries) {
+    const patchArray = (arr: unknown[]) =>
+      arr.map((entry) => {
+        if (!entry || typeof entry !== 'object') return entry
+        const item = entry as Record<string, unknown>
+        const jid = String(item.jid ?? item.chat_jid ?? item.id ?? '')
+        if (jid !== chatJid) return entry
+        return { ...item, ...patch }
+      })
+
+    if (Array.isArray(data)) {
+      queryClient.setQueryData(queryKey, patchArray(data))
+    } else if (data && typeof data === 'object') {
+      const record = data as Record<string, unknown>
+      if (Array.isArray(record.chats)) {
+        queryClient.setQueryData(queryKey, { ...record, chats: patchArray(record.chats) })
+      } else if (Array.isArray(record.items)) {
+        queryClient.setQueryData(queryKey, { ...record, items: patchArray(record.items) })
+      }
+    }
+  }
+}
+
+function routeRealtimeEvent(queryClient: QueryClient, event: WsEvent): void {
+  const parsed = extractEventFields(event.result)
+  const activeDeviceId = useDeviceStore.getState().selectedDeviceId?.trim() || null
+  const targetDeviceId = parsed.deviceId || activeDeviceId
+
+  if (activeDeviceId && parsed.deviceId && parsed.deviceId !== activeDeviceId) {
+    // Event belongs to a different device; only refresh device registry if needed
+    if (classifyWsEvent(String(event.code)) === 'device') {
+      void queryClient.invalidateQueries({ queryKey: ['devices'] })
+    }
+    return
+  }
+
+  const category = classifyWsEvent(String(event.code))
+
+  switch (event.code) {
+    case 'LOGIN_SUCCESS':
+    case 'LIST_DEVICES': {
+      void queryClient.invalidateQueries({ queryKey: ['devices'] })
+      if (targetDeviceId && event.code === 'LOGIN_SUCCESS') {
+        useDeviceStore.getState().markDevicePaired(targetDeviceId, {
+          jid: parsed.chatJid ?? undefined,
+          displayName: parsed.displayName ?? undefined,
+        })
+      }
+      if (targetDeviceId) {
+        void queryClient.invalidateQueries({
+          predicate: (q) => q.queryKey.includes(targetDeviceId),
+        })
+      }
+      return
+    }
+    case 'DEVICE_LOGGED_OUT': {
+      void queryClient.invalidateQueries({ queryKey: ['devices'] })
+      if (targetDeviceId) {
+        useDeviceStore.getState().markDeviceUnpaired(targetDeviceId)
+      }
+      return
+    }
+    case 'DEVICE_REMOVED': {
+      void queryClient.invalidateQueries({ queryKey: ['devices'] })
+      if (targetDeviceId) {
+        useDeviceStore.getState().removeDeviceMeta(targetDeviceId)
+      }
+      return
+    }
+    case 'DEVICE_STREAM_REPLACED':
+    case 'DEVICE_TEMPORARY_BAN':
+    case 'DEVICE_REACHOUT_TIMELOCK': {
+      void queryClient.invalidateQueries({ queryKey: ['devices'] })
+      const label = targetDeviceId ? `${targetDeviceId}: ${event.message}` : event.message
+      Alert.alert('Device Notice', label)
+      return
+    }
+    default:
+      break
+  }
+
+  if (!targetDeviceId) return
+
+  switch (category) {
+    case 'sync': {
+      void queryClient.invalidateQueries({
+        predicate: (q) => {
+          const root = String(q.queryKey[0] ?? '')
+          return (
+            ['chats', 'chat-list', 'chat-messages', 'updates', 'contacts', 'devices'].includes(
+              root,
+            ) && q.queryKey.includes(targetDeviceId)
+          )
+        },
+      })
+      break
+    }
+    case 'message': {
+      if (parsed.chatJid && parsed.raw) {
+        patchMessageCollections(queryClient, targetDeviceId, parsed.chatJid, (items) => {
+          const id = parsed.messageId
+          const exists = id
+            ? items.some((m) => {
+                if (!m || typeof m !== 'object') return false
+                const rec = m as Record<string, unknown>
+                return String(rec.id ?? rec.message_id ?? '') === id
+              })
+            : false
+          if (exists) {
+            return items.map((m) => {
+              if (!m || typeof m !== 'object') return m
+              const rec = m as Record<string, unknown>
+              return String(rec.id ?? rec.message_id ?? '') === id
+                ? { ...rec, ...parsed.raw }
+                : m
+            })
+          }
+          return [...items, parsed.raw]
+        })
+
+        patchChatListCollections(queryClient, targetDeviceId, parsed.chatJid, {
+          last_message: parsed.raw,
+          updated_at: parsed.timestamp ?? Date.now(),
+          ...(typeof parsed.unreadCount === 'number'
+            ? { unread_count: parsed.unreadCount }
+            : {}),
+        })
+      }
+
+      void queryClient.invalidateQueries({
+        predicate: (q) => {
+          const root = String(q.queryKey[0] ?? '')
+          if (!['chats', 'chat-list', 'chat-messages', 'chat-last-sender-preview'].includes(root)) {
+            return false
+          }
+          if (!q.queryKey.includes(targetDeviceId)) return false
+          if (parsed.chatJid && (root === 'chat-messages' || root === 'chat-last-sender-preview')) {
+            return q.queryKey.includes(parsed.chatJid)
+          }
+          return true
+        },
+      })
+      break
+    }
+    case 'edit': {
+      if (parsed.chatJid && parsed.messageId) {
+        patchMessageCollections(queryClient, targetDeviceId, parsed.chatJid, (items) =>
+          items.map((m) => {
+            if (!m || typeof m !== 'object') return m
+            const rec = m as Record<string, unknown>
+            const mid = String(rec.id ?? rec.message_id ?? '')
+            if (mid !== parsed.messageId) return m
+            return {
+              ...rec,
+              ...(parsed.raw ?? {}),
+              edited: true,
+              edited_at: parsed.timestamp ?? Date.now(),
+            }
+          }),
+        )
+      }
+      void queryClient.invalidateQueries({
+        predicate: (q) =>
+          ['chat-messages', 'chats', 'chat-list'].includes(String(q.queryKey[0] ?? '')) &&
+          q.queryKey.includes(targetDeviceId),
+      })
+      break
+    }
+    case 'delete': {
+      if (parsed.chatJid && parsed.messageId) {
+        patchMessageCollections(queryClient, targetDeviceId, parsed.chatJid, (items) =>
+          items.map((m) => {
+            if (!m || typeof m !== 'object') return m
+            const rec = m as Record<string, unknown>
+            const mid = String(rec.id ?? rec.message_id ?? '')
+            if (mid !== parsed.messageId) return m
+            return {
+              ...rec,
+              deleted: true,
+              revoked: true,
+              body: '',
+              text: '',
+            }
+          }),
+        )
+      }
+      void queryClient.invalidateQueries({
+        predicate: (q) =>
+          ['chat-messages', 'chats', 'chat-list', 'chat-last-sender-preview'].includes(
+            String(q.queryKey[0] ?? ''),
+          ) && q.queryKey.includes(targetDeviceId),
+      })
+      break
+    }
+    case 'reaction': {
+      if (parsed.chatJid && parsed.messageId) {
+        patchMessageCollections(queryClient, targetDeviceId, parsed.chatJid, (items) =>
+          items.map((m) => {
+            if (!m || typeof m !== 'object') return m
+            const rec = m as Record<string, unknown>
+            const mid = String(rec.id ?? rec.message_id ?? '')
+            if (mid !== parsed.messageId) return m
+            return {
+              ...rec,
+              reaction: parsed.reaction,
+              reactions: parsed.reaction
+                ? [...(Array.isArray(rec.reactions) ? rec.reactions : []), parsed.reaction]
+                : rec.reactions,
+            }
+          }),
+        )
+      }
+      void queryClient.invalidateQueries({
+        predicate: (q) =>
+          String(q.queryKey[0] ?? '') === 'chat-messages' && q.queryKey.includes(targetDeviceId),
+      })
+      break
+    }
+    case 'receipt': {
+      if (parsed.chatJid && parsed.receiptState) {
+        patchMessageCollections(queryClient, targetDeviceId, parsed.chatJid, (items) =>
+          items.map((m) => {
+            if (!m || typeof m !== 'object') return m
+            const rec = m as Record<string, unknown>
+            const mid = String(rec.id ?? rec.message_id ?? '')
+            if (parsed.messageId && mid !== parsed.messageId) return m
+            return {
+              ...rec,
+              receipt: parsed.receiptState,
+              status: parsed.receiptState,
+            }
+          }),
+        )
+      }
+      void queryClient.invalidateQueries({
+        predicate: (q) =>
+          ['chat-messages', 'chats', 'chat-list'].includes(String(q.queryKey[0] ?? '')) &&
+          q.queryKey.includes(targetDeviceId),
+      })
+      break
+    }
+    case 'presence': {
+      if (parsed.chatJid && parsed.presenceState) {
+        const presenceQueries = queryClient.getQueriesData<unknown>({
+          predicate: (q) =>
+            String(q.queryKey[0] ?? '') === 'chat-presence' &&
+            q.queryKey.includes(targetDeviceId) &&
+            q.queryKey.includes(parsed.chatJid),
+        })
+        for (const [qk] of presenceQueries) {
+          queryClient.setQueryData(qk, {
+            jid: parsed.chatJid,
+            state: parsed.presenceState,
+            updatedAt: parsed.timestamp ?? Date.now(),
+          })
+        }
+        patchChatListCollections(queryClient, targetDeviceId, parsed.chatJid, {
+          presence: parsed.presenceState,
+          is_typing:
+            parsed.presenceState === 'typing' || parsed.presenceState === 'recording',
+        })
+      }
+      break
+    }
+    case 'avatar': {
+      if (parsed.chatJid) {
+        if (parsed.avatarUrl) {
+          const avatarQueries = queryClient.getQueriesData<unknown>({
+            predicate: (q) =>
+              String(q.queryKey[0] ?? '') === 'chat-avatar' &&
+              q.queryKey.includes(targetDeviceId) &&
+              q.queryKey.includes(parsed.chatJid),
+          })
+          for (const [qk] of avatarQueries) {
+            queryClient.setQueryData(qk, parsed.avatarUrl)
+          }
+          patchChatListCollections(queryClient, targetDeviceId, parsed.chatJid, {
+            avatar_url: parsed.avatarUrl,
+            profile_picture: parsed.avatarUrl,
+          })
+        }
+        void queryClient.invalidateQueries({
+          predicate: (q) =>
+            String(q.queryKey[0] ?? '') === 'chat-avatar' &&
+            q.queryKey.includes(targetDeviceId) &&
+            q.queryKey.includes(parsed.chatJid),
+        })
+      }
+      break
+    }
+    case 'profile': {
+      if (parsed.chatJid && parsed.displayName) {
+        patchChatListCollections(queryClient, targetDeviceId, parsed.chatJid, {
+          name: parsed.displayName,
+          display_name: parsed.displayName,
+          ...(parsed.avatarUrl ? { avatar_url: parsed.avatarUrl } : {}),
+        })
+      }
+      void queryClient.invalidateQueries({
+        predicate: (q) =>
+          ['contacts', 'chats', 'chat-list', 'chat-avatar'].includes(
+            String(q.queryKey[0] ?? ''),
+          ) && q.queryKey.includes(targetDeviceId),
+      })
+      break
+    }
+    case 'updates': {
+      void queryClient.invalidateQueries({
+        predicate: (q) =>
+          String(q.queryKey[0] ?? '') === 'updates' && q.queryKey.includes(targetDeviceId),
+      })
+      break
+    }
+    case 'chat': {
+      if (parsed.chatJid && parsed.raw) {
+        patchChatListCollections(queryClient, targetDeviceId, parsed.chatJid, parsed.raw)
+      }
+      void queryClient.invalidateQueries({
+        predicate: (q) =>
+          ['chats', 'chat-list'].includes(String(q.queryKey[0] ?? '')) &&
+          q.queryKey.includes(targetDeviceId),
+      })
+      break
+    }
+    default:
+      break
+  }
+}
+
 function useBootstrap() {
   const queryClient = useQueryClient()
 
   useEffect(() => {
+    initOfflineCachePersistence()
     void useConnection.getState().boot()
   }, [])
 
@@ -53,36 +444,7 @@ function useBootstrap() {
   useEffect(
     () =>
       onWsEvent((event) => {
-        switch (event.code) {
-          case 'LOGIN_SUCCESS':
-          case 'LIST_DEVICES':
-          case 'DEVICE_LOGGED_OUT':
-            void queryClient.invalidateQueries({ queryKey: ['devices'] })
-            break
-          case 'DEVICE_STREAM_REPLACED':
-          case 'DEVICE_TEMPORARY_BAN':
-          case 'DEVICE_REACHOUT_TIMELOCK': {
-            void queryClient.invalidateQueries({ queryKey: ['devices'] })
-            const deviceId = (event.result as { device_id?: string } | null)?.device_id
-            const message = deviceId ? `${deviceId}: ${event.message}` : event.message
-            Alert.alert('Device Notice', message)
-            break
-          }
-          case 'DEVICE_REMOVED': {
-            void queryClient.invalidateQueries({ queryKey: ['devices'] })
-            const removed = (event.result as { device_id?: string } | null)?.device_id
-            const { selectedDeviceId, selectDevice } = useDeviceStore.getState()
-            if (removed && removed === selectedDeviceId) selectDevice(null)
-            break
-          }
-          default:
-            if (isMessageOrChatEvent(String(event.code || ''))) {
-              void queryClient.invalidateQueries({ queryKey: ['chat-list'] })
-              void queryClient.invalidateQueries({ queryKey: ['chat-messages'] })
-              void queryClient.invalidateQueries({ queryKey: ['chat-last-sender-preview'] })
-            }
-            break
-        }
+        routeRealtimeEvent(queryClient, event)
       }),
     [queryClient],
   )
@@ -92,19 +454,23 @@ export function useActiveRouteDevice(): RegistryDevice | null {
   const selectedDeviceId = useDeviceStore(
     (state: { selectedDeviceId: string | null }) => state.selectedDeviceId,
   )
+  const pairedMeta = useDeviceStore((state) =>
+    selectedDeviceId ? state.pairedDevices[selectedDeviceId] : undefined,
+  )
 
   return useMemo(() => {
     if (!selectedDeviceId) return null
+    const isLinked = Boolean(pairedMeta?.isPaired || pairedMeta?.lastKnownLoggedIn)
     return {
       id: selectedDeviceId,
-      display_name: selectedDeviceId,
-      jid: '',
-      connected: false,
-      logged_in: false,
-      state: 'disconnected',
+      display_name: pairedMeta?.displayName || selectedDeviceId,
+      jid: pairedMeta?.jid || '',
+      connected: isLinked,
+      logged_in: isLinked,
+      state: isLinked ? 'logged_in' : 'disconnected',
       created_at: '',
     } as unknown as RegistryDevice
-  }, [selectedDeviceId])
+  }, [pairedMeta, selectedDeviceId])
 }
 
 export function AppView() {
