@@ -1,33 +1,25 @@
 import { useEffect, useState } from 'react'
-import NetInfo from '@react-native-community/netinfo'
+import { onlineManager } from '@tanstack/react-query'
 import { useConnection } from '../stores/connection'
 
 export function useNetInfoOnline(): boolean {
-  const [isOnline, setIsOnline] = useState<boolean>(true)
+  const [isOnline, setIsOnline] = useState<boolean>(() => onlineManager.isOnline())
   const setNetworkOnline = useConnection(
     (s) => (s as { setNetworkOnline?: (online: boolean) => void }).setNetworkOnline,
   )
 
   useEffect(() => {
-    let mounted = true
-    const applyState = (next: boolean) => {
-      if (!mounted) return
+    const apply = (next: boolean) => {
       setIsOnline(next)
       setNetworkOnline?.(next)
     }
 
-    void NetInfo.fetch()
-      .then((state) => {
-        applyState(Boolean(state.isConnected && (state.isInternetReachable ?? true)))
-      })
-      .catch(() => undefined)
-
-    const unsubscribe = NetInfo.addEventListener((state) => {
-      applyState(Boolean(state.isConnected && (state.isInternetReachable ?? true)))
+    apply(onlineManager.isOnline())
+    const unsubscribe = onlineManager.subscribe((next) => {
+      apply(Boolean(next))
     })
 
     return () => {
-      mounted = false
       unsubscribe()
     }
   }, [setNetworkOnline])
