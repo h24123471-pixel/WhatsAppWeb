@@ -270,6 +270,9 @@ export default function ChatsPage({
 
   const isSelectionMode = selectedJids.length > 0
   const anySelectedPinned = selectedJids.some((jid) => Boolean(pinnedMap[jid]))
+  const chatsUnreadCount = Object.entries(localUnread).filter(
+    ([jid, count]) => (count ?? 0) > 0 && jid !== selected?.jid,
+  ).length
 
   const leftHeader = isSelectionMode ? (
     <View style={styles.headerBar}>
@@ -476,6 +479,7 @@ export default function ChatsPage({
       leftBottomNav={
         <WhatsAppBottomNav
           activeTab="chats"
+          chatsUnreadCount={chatsUnreadCount}
           onSelectTab={(tab) => onNavigateTab?.(tab)}
         />
       }
