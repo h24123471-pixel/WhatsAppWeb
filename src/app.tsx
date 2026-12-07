@@ -41,12 +41,12 @@ export type AppRoute =
 function useLightForegroundSync(intervalMs = 1500): void {
   const queryClient = useQueryClient()
   const [appState, setAppState] = useState<AppStateStatus>(
-    () => AppState.currentState || 'active',
+    () => (AppState.currentState || 'active') as AppStateStatus,
   )
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextState) => {
-      setAppState(nextState || 'active')
+      setAppState((nextState || 'active') as AppStateStatus)
     })
     return () => subscription.remove()
   }, [])
