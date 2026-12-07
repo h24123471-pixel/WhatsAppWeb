@@ -771,7 +771,7 @@ export function ConnectedChatList({
               key={chat.jid}
               chat={chat}
               deviceId={deviceId}
-              isActive={selectedJid === chat.jid}
+              isActive={isSameChatJid(selectedJid, chat.jid)}
               isMarkedRead={Boolean(readJids[chat.jid])}
               localUnreadCount={localUnread[chat.jid] ?? 0}
               isSelected={selectedSet.has(chat.jid)}
