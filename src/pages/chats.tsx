@@ -36,6 +36,8 @@ import { useNetInfoOnline } from '../hooks/use-net-info-online'
 
 interface ChatsPageProps {
   initialJid?: string
+  localUnread?: Record<string, number>
+  onClearUnread?: (jid: string) => void
   onNavigate?: (route: AppRoute) => void
   onOpenContact?: () => void
   onSelectChat?: (chat: ChatInfo) => void
@@ -48,6 +50,8 @@ function notifyUser(message: string) {
 
 export default function ChatsPage({
   initialJid,
+  localUnread = {},
+  onClearUnread,
   onNavigate,
   onOpenContact,
   onSelectChat,
@@ -89,6 +93,7 @@ export default function ChatsPage({
   useEffect(() => {
     const jidFromProp = initialJid?.trim()
     if (!device || !jidFromProp) return
+    onClearUnread?.(jidFromProp)
     setSelection((prev) => {
       if (prev?.deviceId === device && prev.chat.jid === jidFromProp) return prev
       return {
@@ -100,15 +105,16 @@ export default function ChatsPage({
         } as ChatInfo,
       }
     })
-  }, [device, initialJid])
+  }, [device, initialJid, onClearUnread])
 
   const handleSelect = useCallback(
     (chat: ChatInfo) => {
       if (!device) return
+      onClearUnread?.(chat.jid)
       setSelection({ deviceId: device, chat })
       onSelectChat?.(chat)
     },
-    [device, onSelectChat],
+    [device, onClearUnread, onSelectChat],
   )
 
   const handleOpenActiveChats = useCallback(() => {
@@ -411,6 +417,8 @@ export default function ChatsPage({
           onToggleSelect={handleToggleSelect}
           pinnedMap={pinnedMap}
           archivedJids={archivedJids}
+          localUnread={localUnread}
+          onClearUnread={onClearUnread}
           viewingArchived={viewingArchived}
           onOpenArchived={() => {
             clearSelection()
