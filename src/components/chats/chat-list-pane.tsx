@@ -116,8 +116,7 @@ export function getTotalUnreadChatsCount(
     if (isChatArchived(chat, archivedJids)) return sum
     if (readJids[chat.jid]) return sum
     const localCount = localUnread[chat.jid] ?? 0
-    const count = Math.max(getChatUnreadCount(chat), localCount)
-    return sum + (count > 0 ? 1 : 0)
+    return sum + (localCount > 0 ? 1 : 0)
   }, 0)
 }
 
@@ -315,12 +314,27 @@ function sortChatsNewestFirst(chats: ChatInfo[], pinnedMap: Record<string, boole
   })
 }
 
-function formatWhatsAppListTime(timestamp: string | undefined): string {
+function formatWhatsAppListTime(
+  timestamp: string | undefined,
+  freshIncomingAt: number | undefined,
+  nowMs: number,
+): string {
+  if (typeof freshIncomingAt === 'number' && freshIncomingAt > 0) {
+    const elapsedSec = Math.max(0, Math.floor((nowMs - freshIncomingAt) / 1000))
+    if (elapsedSec < 60) {
+      return 'now'
+    }
+    const elapsedMin = Math.floor(elapsedSec / 60)
+    if (elapsedMin < 60) {
+      return `${elapsedMin} min`
+    }
+  }
+
   if (!timestamp || isZeroTime(timestamp)) return ''
   const date = new Date(timestamp)
   if (Number.isNaN(date.getTime())) return ''
 
-  const now = new Date()
+  const now = new Date(nowMs)
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
   const startOfMsgDay = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
   const diffDays = Math.round((startOfToday - startOfMsgDay) / 86_400_000)
@@ -431,6 +445,8 @@ function ChatListRow({
   isActive,
   isMarkedRead,
   localUnreadCount,
+  freshIncomingAt,
+  nowMs,
   isSelected,
   isPinned,
   selectionMode,
@@ -442,6 +458,8 @@ function ChatListRow({
   isActive: boolean
   isMarkedRead: boolean
   localUnreadCount: number
+  freshIncomingAt?: number
+  nowMs: number
   isSelected: boolean
   isPinned: boolean
   selectionMode: boolean
@@ -452,8 +470,7 @@ function ChatListRow({
   const networkOnline = useNetInfoOnline()
   const title = chatDisplayName(chat)
   const baseInfo = useMemo(() => extractChatListPreview(chat), [chat])
-  const rawUnread = Math.max(getChatUnreadCount(chat), localUnreadCount)
-  const unreadCount = isActive || isMarkedRead ? 0 : rawUnread
+  const unreadCount = isActive || isMarkedRead ? 0 : Math.max(0, localUnreadCount)
   const hasUnread = unreadCount > 0
   const longPressLockUntilRef = useRef<number>(0)
 
@@ -516,7 +533,7 @@ function ChatListRow({
             {title}
           </Text>
           <Text style={[styles.chatTime, hasUnread && styles.chatTimeUnread]} numberOfLines={1}>
-            {formatWhatsAppListTime(chat.last_message_time)}
+            {formatWhatsAppListTime(chat.last_message_time, freshIncomingAt, nowMs)}
           </Text>
         </View>
 
@@ -579,6 +596,8 @@ export function ConnectedChatList({
   const [hasMedia, setHasMedia] = useState(false)
   const [offset] = useState(0)
   const [readJids, setReadJids] = useState<Record<string, boolean>>({})
+  const [freshIncomingMap, setFreshIncomingMap] = useState<Record<string, number>>({})
+  const [nowMs, setNowMs] = useState<number>(() => Date.now())
 
   const selectedSet = useMemo(() => new Set(selectedJids), [selectedJids])
   const selectionMode = selectedSet.size > 0
@@ -611,6 +630,21 @@ export function ConnectedChatList({
   })
 
   useEffect(() => {
+    const timer = setInterval(() => {
+      setNowMs(Date.now())
+    }, 15_000)
+    return () => clearInterval(timer)
+  }, [])
+
+  useEffect(() => {
+    for (const [jid, count] of Object.entries(localUnread)) {
+      if ((count ?? 0) > 0) {
+        setFreshIncomingMap((prev) => (prev[jid] ? prev : { ...prev, [jid]: Date.now() }))
+      }
+    }
+  }, [localUnread])
+
+  useEffect(() => {
     return onWsEvent((event) => {
       const category = classifyWsEvent(String(event.code || ''))
       if (category !== 'message' && category !== 'chat') return
@@ -622,6 +656,9 @@ export function ConnectedChatList({
           Boolean(currentSelectedJid) && isSameChatJid(incoming.chatJid, currentSelectedJid)
 
         if (!incoming.isFromMe && !isCurrentlyOpen) {
+          const receivedAt = Date.now()
+          setNowMs(receivedAt)
+          setFreshIncomingMap((prev) => ({ ...prev, [incoming.chatJid]: receivedAt }))
           setReadJids((prev) => {
             if (!prev[incoming.chatJid]) return prev
             const next = { ...prev }
@@ -636,15 +673,8 @@ export function ConnectedChatList({
             ...old,
             data: old.data.map((item) => {
               if (!isSameChatJid(item.jid, incoming.chatJid)) return item
-              const nextUnread =
-                !incoming.isFromMe && !isCurrentlyOpen
-                  ? getChatUnreadCount(item) + 1
-                  : 0
               return {
                 ...item,
-                unread_count: nextUnread,
-                unreadCount: nextUnread,
-                unread: nextUnread,
                 last_message_time: incoming.timestampIso || item.last_message_time,
                 ...(incoming.previewText ? { last_message_text: incoming.previewText } : {}),
               }
@@ -663,35 +693,23 @@ export function ConnectedChatList({
     if (!selectedJid) return
     onClearUnread?.(selectedJid)
     setReadJids((prev) => (prev[selectedJid] ? prev : { ...prev, [selectedJid]: true }))
-    queryClient.setQueryData<ChatListQueryData | undefined>(queryKey, (old) => {
-      if (!old?.data) return old
-      return {
-        ...old,
-        data: old.data.map((item) =>
-          isSameChatJid(item.jid, selectedJid)
-            ? { ...item, unread_count: 0, unreadCount: 0, unread: 0 }
-            : item,
-        ),
-      }
+    setFreshIncomingMap((prev) => {
+      if (!prev[selectedJid]) return prev
+      const next = { ...prev }
+      delete next[selectedJid]
+      return next
     })
-  }, [onClearUnread, queryClient, queryKey, selectedJid])
+  }, [onClearUnread, selectedJid])
 
   const handleSelectChat = (chat: ChatInfo) => {
     onClearUnread?.(chat.jid)
     setReadJids((prev) => ({ ...prev, [chat.jid]: true }))
-
-    queryClient.setQueryData<ChatListQueryData | undefined>(queryKey, (old) => {
-      if (!old?.data) return old
-      return {
-        ...old,
-        data: old.data.map((item) =>
-          isSameChatJid(item.jid, chat.jid)
-            ? { ...item, unread_count: 0, unreadCount: 0, unread: 0 }
-            : item,
-        ),
-      }
+    setFreshIncomingMap((prev) => {
+      if (!prev[chat.jid]) return prev
+      const next = { ...prev }
+      delete next[chat.jid]
+      return next
     })
-
     onSelect({ ...chat, unread_count: 0, unreadCount: 0, unread: 0 })
   }
 
@@ -774,6 +792,8 @@ export function ConnectedChatList({
               isActive={isSameChatJid(selectedJid, chat.jid)}
               isMarkedRead={Boolean(readJids[chat.jid])}
               localUnreadCount={localUnread[chat.jid] ?? 0}
+              freshIncomingAt={freshIncomingMap[chat.jid]}
+              nowMs={nowMs}
               isSelected={selectedSet.has(chat.jid)}
               isPinned={Boolean(pinnedMap[chat.jid])}
               selectionMode={selectionMode}
