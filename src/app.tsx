@@ -40,11 +40,13 @@ export type AppRoute =
 
 function useLightForegroundSync(intervalMs = 1500): void {
   const queryClient = useQueryClient()
-  const [appState, setAppState] = useState<AppStateStatus>(AppState.currentState)
+  const [appState, setAppState] = useState<AppStateStatus>(
+    () => AppState.currentState || 'active',
+  )
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextState) => {
-      setAppState(nextState)
+      setAppState(nextState || 'active')
     })
     return () => subscription.remove()
   }, [])
@@ -53,18 +55,18 @@ function useLightForegroundSync(intervalMs = 1500): void {
     if (appState !== 'active') return
 
     const timer = setInterval(() => {
-      const { status, isNetworkOnline } = useConnection.getState()
+      const { status } = useConnection.getState()
       const selectedDeviceId = useDeviceStore.getState().selectedDeviceId?.trim()
-      if (status !== 'connected' || !isNetworkOnline || !selectedDeviceId) return
+      if (status !== 'connected' || !selectedDeviceId) return
 
-      const targets: Array<['chat-list' | 'chats' | 'chat-messages' | 'updates']> = [
-        ['chat-list'],
-        ['chats'],
-        ['chat-messages'],
-        ['updates'],
+      const targets: Array<'chat-list' | 'chats' | 'chat-messages' | 'updates'> = [
+        'chat-list',
+        'chats',
+        'chat-messages',
+        'updates',
       ]
 
-      for (const [rootKey] of targets) {
+      for (const rootKey of targets) {
         const isInFlight =
           queryClient.isFetching({
             predicate: (q) =>
