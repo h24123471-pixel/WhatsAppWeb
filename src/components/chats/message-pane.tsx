@@ -143,7 +143,8 @@ function extractIncomingMessageFromEvent(
   const nestedData = root ? asRecord(root.data) : null
   const nestedPayload = root ? asRecord(root.payload) : null
   const nestedMsg = root ? asRecord(root.message) : null
-  const records = [nestedMsg, nestedData, nestedPayload, root].filter(
+  const nestedExt = nestedMsg ? asRecord(nestedMsg.extendedTextMessage) : null
+  const records = [nestedExt, nestedMsg, nestedData, nestedPayload, root].filter(
     (item): item is Record<string, unknown> => item !== null,
   )
 
@@ -634,7 +635,7 @@ export function ConnectedMessageView({
     networkMode: 'offlineFirst',
     refetchOnWindowFocus: networkOnline,
     refetchOnReconnect: true,
-    staleTime: 30_000,
+    staleTime: 5_000,
     gcTime: 24 * 60 * 60_000,
     placeholderData:
       connectionPlaceholder<ChatMessagesQueryData>(connectionId),
@@ -672,8 +673,23 @@ export function ConnectedMessageView({
           upsertMessageIntoCache(old, incomingMessage),
         )
       }
+
+      const category = classifyWsEvent(String(event.code || ''))
+      if (
+        category === 'message' ||
+        category === 'chat' ||
+        category === 'edit' ||
+        category === 'delete'
+      ) {
+        void queryClient.invalidateQueries({
+          queryKey: ['chat-messages', deviceId, chat.jid],
+        })
+        void queryClient.invalidateQueries({
+          queryKey: ['chat-list', deviceId],
+        })
+      }
     })
-  }, [chat.jid, queryClient, queryKey])
+  }, [chat.jid, deviceId, queryClient, queryKey])
 
   const messages = useMemo(
     () => sortMessagesChronologically(query.data?.data ?? []),
