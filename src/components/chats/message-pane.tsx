@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
 import {
   ActivityIndicator,
   Animated,
@@ -9,6 +9,8 @@ import {
   TextInput,
   TouchableOpacity,
   View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
 } from 'react-native'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Star, User } from 'lucide-react-native'
@@ -587,6 +589,8 @@ export function ConnectedMessageView({
   const messageInputRef = useRef<ComponentRef<typeof TextInput>>(null)
   const paneBodyRef = useRef<ComponentRef<typeof View>>(null)
   const seenMessageIdsRef = useRef<Set<string>>(new Set())
+  const needsInitialBottomSnapRef = useRef<boolean>(true)
+  const isNearBottomRef = useRef<boolean>(true)
   const [newlyArrivedIds, setNewlyArrivedIds] = useState<Set<string>>(() => new Set())
 
   const [search] = useState('')
@@ -641,8 +645,38 @@ export function ConnectedMessageView({
       connectionPlaceholder<ChatMessagesQueryData>(connectionId),
   })
 
+  const scrollToLatestBottom = useCallback((animated: boolean) => {
+    const runScroll = () => {
+      listRef.current?.scrollToEnd({ animated })
+    }
+    requestAnimationFrame(() => {
+      runScroll()
+      setTimeout(runScroll, 50)
+      setTimeout(runScroll, 180)
+    })
+  }, [])
+
+  const handleListScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent
+    const distanceFromBottom =
+      contentSize.height - (contentOffset.y + layoutMeasurement.height)
+    isNearBottomRef.current = distanceFromBottom <= 140
+  }, [])
+
+  const handleListContentSizeChange = useCallback(() => {
+    if (needsInitialBottomSnapRef.current) {
+      scrollToLatestBottom(false)
+      return
+    }
+    if (isNearBottomRef.current) {
+      listRef.current?.scrollToEnd({ animated: true })
+    }
+  }, [scrollToLatestBottom])
+
   useEffect(() => {
     seenMessageIdsRef.current = new Set()
+    needsInitialBottomSnapRef.current = true
+    isNearBottomRef.current = true
     setNewlyArrivedIds(new Set())
     setActivePopup(null)
   }, [chat.jid])
@@ -706,19 +740,27 @@ export function ConnectedMessageView({
 
   useEffect(() => {
     if (messages.length === 0) return
+
     const lastMsg = messages[messages.length - 1]
-    const isInitialLoad = seenMessageIdsRef.current.size === 0
+    const hadNoSeenBefore = seenMessageIdsRef.current.size === 0
     const isNewTailMessage = lastMsg?.id ? !seenMessageIdsRef.current.has(lastMsg.id) : true
 
     for (const msg of messages) {
       if (msg.id) seenMessageIdsRef.current.add(msg.id)
     }
 
-    const timer = setTimeout(() => {
-      listRef.current?.scrollToEnd({ animated: !isInitialLoad && isNewTailMessage })
-    }, 45)
-    return () => clearTimeout(timer)
-  }, [chat.jid, messages])
+    if (needsInitialBottomSnapRef.current || hadNoSeenBefore) {
+      needsInitialBottomSnapRef.current = false
+      isNearBottomRef.current = true
+      scrollToLatestBottom(false)
+      return
+    }
+
+    if (isNewTailMessage && (isNearBottomRef.current || lastMsg?.is_from_me)) {
+      isNearBottomRef.current = true
+      scrollToLatestBottom(true)
+    }
+  }, [chat.jid, messages, scrollToLatestBottom])
 
   const sendMutation = useActionMutation(
     (message: string) => sendText({ phone: chat.jid, message, ...scheduleDraft }),
@@ -754,6 +796,9 @@ export function ConnectedMessageView({
             upsertMessageIntoCache(old, optimisticMsg),
           )
         }
+        needsInitialBottomSnapRef.current = false
+        isNearBottomRef.current = true
+        scrollToLatestBottom(true)
         setDraft('')
         resetSchedule()
         void queryClient.invalidateQueries({
@@ -820,6 +865,14 @@ export function ConnectedMessageView({
             style={styles.listView}
             contentContainerStyle={styles.listContent}
             keyboardShouldPersistTaps="handled"
+            onScroll={handleListScroll}
+            scrollEventThrottle={16}
+            onContentSizeChange={handleListContentSizeChange}
+            onLayout={() => {
+              if (needsInitialBottomSnapRef.current && messages.length > 0) {
+                scrollToLatestBottom(false)
+              }
+            }}
             renderItem={({ item: message, index }) => {
               const showDateSeparator =
                 index === 0 || dayKey(message.timestamp) !== dayKey(messages[index - 1].timestamp)
