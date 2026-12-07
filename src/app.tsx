@@ -69,16 +69,22 @@ function extractMessageArray(data: unknown): Array<Record<string, unknown>> {
   return candidate.map(asRecord).filter((item): item is Record<string, unknown> => item !== null)
 }
 
-function isIncomingMessageRecord(msg: Record<string, unknown>): boolean {
-  const rawFromMe = msg.is_from_me ?? msg.isFromMe ?? msg.from_me ?? msg.fromMe
-  if (typeof rawFromMe === 'boolean') return !rawFromMe
-  if (typeof rawFromMe === 'number') return rawFromMe === 0
-  if (typeof rawFromMe === 'string') {
-    const lower = rawFromMe.trim().toLowerCase()
-    if (lower === 'true' || lower === '1' || lower === 'yes') return false
-    if (lower === 'false' || lower === '0' || lower === 'no') return true
+function parseBooleanFlag(value: unknown): boolean | null {
+  if (typeof value === 'boolean') return value
+  if (typeof value === 'number') return value === 1
+  if (typeof value === 'string') {
+    const lower = value.trim().toLowerCase()
+    if (lower === 'true' || lower === '1' || lower === 'yes') return true
+    if (lower === 'false' || lower === '0' || lower === 'no') return false
   }
-  return true
+  return null
+}
+
+function isIncomingMessageRecord(msg: Record<string, unknown>): boolean {
+  const flag = parseBooleanFlag(
+    msg.is_from_me ?? msg.isFromMe ?? msg.from_me ?? msg.fromMe,
+  )
+  return flag === null ? true : !flag
 }
 
 function extractMessageId(msg: Record<string, unknown>, fallbackSeed: string): string {
@@ -112,10 +118,64 @@ function extractMessagePreviewText(msg: Record<string, unknown>): string {
   ).trim()
   if (text) return text
   const media = String(msg.media_type ?? msg.mediaType ?? msg.type ?? '').trim()
-  if (media && !['text', 'chat', 'conversation', 'reaction', 'protocol'].includes(media.toLowerCase())) {
+  if (
+    media &&
+    !['text', 'chat', 'conversation', 'reaction', 'protocol'].includes(media.toLowerCase())
+  ) {
     return `[${media}]`
   }
   return 'New message'
+}
+
+function extractChatPreviewInfo(chat: Record<string, unknown>): {
+  jid: string
+  previewText: string
+  timeKey: string
+  isFromMe: boolean
+  senderTitle: string
+} | null {
+  const jid = String(chat.jid ?? chat.chat_jid ?? chat.id ?? '').trim()
+  if (!jid) return null
+
+  const lastMsg = asRecord(chat.last_message)
+  const previewText = String(
+    chat.last_message_text ??
+      lastMsg?.content ??
+      lastMsg?.text ??
+      lastMsg?.body ??
+      '',
+  ).trim()
+  const timeKey = String(
+    chat.last_message_time ??
+      chat.updated_at ??
+      lastMsg?.timestamp ??
+      '',
+  ).trim()
+
+  if (!previewText && !timeKey) return null
+
+  const rawFromMe = lastMsg
+    ? (lastMsg.is_from_me ?? lastMsg.isFromMe ?? lastMsg.from_me)
+    : (chat.last_message_is_from_me ?? chat.lastMessageIsFromMe)
+  const flag = parseBooleanFlag(rawFromMe)
+  const isFromMe = flag === true
+
+  const senderTitle = lastMsg
+    ? extractSenderTitle(lastMsg, jid)
+    : String(
+        chat.name ??
+          chat.display_name ??
+          jid.split('@')[0]?.split(':')[0] ??
+          'New Message',
+      ).trim()
+
+  return {
+    jid,
+    previewText: previewText || 'New message',
+    timeKey,
+    isFromMe,
+    senderTitle,
+  }
 }
 
 function useLightForegroundSync(intervalMs = 1500): void {
@@ -588,7 +648,7 @@ function useLocalBadgeAndToast(
   const queryClient = useQueryClient()
   const [localUnread, setLocalUnread] = useState<Record<string, number>>({})
   const [toast, setToast] = useState<LocalToastBanner | null>(null)
-  const seenMsgIdsRef = useRef<Set<string>>(new Set())
+  const seenSignaturesRef = useRef<Set<string>>(new Set())
   const seededOnceRef = useRef<boolean>(false)
 
   const clearBadge = useCallback((jid: string) => {
@@ -620,17 +680,17 @@ function useLocalBadgeAndToast(
 
   useEffect(() => {
     const scanMessageQueries = () => {
-      const queries = queryClient.getQueriesData<unknown>({
+      const increments: Record<string, number> = {}
+      let latestToast: LocalToastBanner | null = null
+
+      const msgQueries = queryClient.getQueriesData<unknown>({
         predicate: (q) => {
           const root = String(q.queryKey[0] ?? '')
           return (root === 'chat-messages' || root === 'messages') && q.queryKey.length >= 3
         },
       })
 
-      const increments: Record<string, number> = {}
-      let latestToast: LocalToastBanner | null = null
-
-      for (const [key, data] of queries) {
+      for (const [key, data] of msgQueries) {
         const qKey = key as unknown[]
         const chatJid = String(qKey[2] ?? '').trim()
         if (!chatJid) continue
@@ -640,9 +700,9 @@ function useLocalBadgeAndToast(
 
         for (let i = 0; i < msgs.length; i++) {
           const msg = msgs[i]
-          const msgId = extractMessageId(msg, `${chatJid}:${i}`)
-          if (seenMsgIdsRef.current.has(msgId)) continue
-          seenMsgIdsRef.current.add(msgId)
+          const msgId = `msg:${extractMessageId(msg, `${chatJid}:${i}`)}`
+          if (seenSignaturesRef.current.has(msgId)) continue
+          seenSignaturesRef.current.add(msgId)
 
           if (!seededOnceRef.current) continue
           if (!isIncomingMessageRecord(msg)) continue
@@ -653,6 +713,45 @@ function useLocalBadgeAndToast(
             jid: chatJid,
             title: extractSenderTitle(msg, chatJid),
             body: extractMessagePreviewText(msg),
+          }
+        }
+      }
+
+      const chatListQueries = queryClient.getQueriesData<unknown>({
+        predicate: (q) => {
+          const root = String(q.queryKey[0] ?? '')
+          return root === 'chat-list' || root === 'chats'
+        },
+      })
+
+      for (const [, data] of chatListQueries) {
+        const rec = asRecord(data)
+        const list = Array.isArray(data)
+          ? data
+          : Array.isArray(rec?.data)
+            ? (rec.data as unknown[])
+            : []
+
+        for (const entry of list) {
+          const item = asRecord(entry)
+          if (!item) continue
+          const info = extractChatPreviewInfo(item)
+          if (!info) continue
+
+          const sig = `chat:${info.jid}:${info.timeKey}:${info.previewText}`
+          if (seenSignaturesRef.current.has(sig)) continue
+          seenSignaturesRef.current.add(sig)
+
+          if (!seededOnceRef.current) continue
+          if (info.isFromMe) continue
+          if (route === 'chats' && selectedChatJid === info.jid) continue
+          if (increments[info.jid]) continue
+
+          increments[info.jid] = 1
+          latestToast = {
+            jid: info.jid,
+            title: info.senderTitle,
+            body: info.previewText,
           }
         }
       }
@@ -849,6 +948,7 @@ export function AppView() {
         <ChatsPage
           initialJid={selectedChatJid}
           localUnread={localUnread}
+          onClearUnread={clearBadge}
           onNavigate={handleNavigate}
           onOpenContact={handleOpenContact}
           onSelectChat={handleSelectChat}
