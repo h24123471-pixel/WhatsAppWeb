@@ -1,5 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Alert, AppState, StyleSheet, View, type AppStateStatus } from 'react-native'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Alert,
+  AppState,
+  StyleSheet,
+  Text,
+  ToastAndroid,
+  TouchableOpacity,
+  View,
+  type AppStateStatus,
+} from 'react-native'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { ChatInfo } from './api/chat'
 import type { RegistryDevice } from './api/types'
@@ -37,6 +46,77 @@ export type AppRoute =
   | 'account'
   | 'settings'
   | 'scheduled'
+
+export type LocalToastBanner = {
+  title: string
+  body: string
+  jid: string
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  return value as Record<string, unknown>
+}
+
+function extractMessageArray(data: unknown): Array<Record<string, unknown>> {
+  if (Array.isArray(data)) {
+    return data.map(asRecord).filter((item): item is Record<string, unknown> => item !== null)
+  }
+  const rec = asRecord(data)
+  if (!rec) return []
+  const candidate = rec.data ?? rec.messages ?? rec.items
+  if (!Array.isArray(candidate)) return []
+  return candidate.map(asRecord).filter((item): item is Record<string, unknown> => item !== null)
+}
+
+function isIncomingMessageRecord(msg: Record<string, unknown>): boolean {
+  const rawFromMe = msg.is_from_me ?? msg.isFromMe ?? msg.from_me ?? msg.fromMe
+  if (typeof rawFromMe === 'boolean') return !rawFromMe
+  if (typeof rawFromMe === 'number') return rawFromMe === 0
+  if (typeof rawFromMe === 'string') {
+    const lower = rawFromMe.trim().toLowerCase()
+    if (lower === 'true' || lower === '1' || lower === 'yes') return false
+    if (lower === 'false' || lower === '0' || lower === 'no') return true
+  }
+  return true
+}
+
+function extractMessageId(msg: Record<string, unknown>, fallbackSeed: string): string {
+  const id = String(
+    msg.id ?? msg.message_id ?? msg.messageId ?? msg.stanza_id ?? msg.stanzaId ?? '',
+  ).trim()
+  if (id) return id
+  const ts = String(msg.timestamp ?? msg.created_at ?? '')
+  const text = String(msg.content ?? msg.text ?? msg.body ?? '')
+  return `${fallbackSeed}:${ts}:${text.slice(0, 24)}`
+}
+
+function extractSenderTitle(msg: Record<string, unknown>, chatJid: string): string {
+  const name = String(
+    msg.sender_display_name ??
+      msg.senderDisplayName ??
+      msg.push_name ??
+      msg.pushName ??
+      msg.display_name ??
+      msg.name ??
+      '',
+  ).trim()
+  if (name && !name.includes('@')) return name
+  const jid = String(msg.sender_jid ?? msg.senderJid ?? chatJid).trim()
+  return jid.split('@')[0]?.split(':')[0] || 'New Message'
+}
+
+function extractMessagePreviewText(msg: Record<string, unknown>): string {
+  const text = String(
+    msg.content ?? msg.text ?? msg.body ?? msg.caption ?? msg.conversation ?? '',
+  ).trim()
+  if (text) return text
+  const media = String(msg.media_type ?? msg.mediaType ?? msg.type ?? '').trim()
+  if (media && !['text', 'chat', 'conversation', 'reaction', 'protocol'].includes(media.toLowerCase())) {
+    return `[${media}]`
+  }
+  return 'New message'
+}
 
 function useLightForegroundSync(intervalMs = 1500): void {
   const queryClient = useQueryClient()
@@ -500,6 +580,137 @@ function useBootstrap() {
   )
 }
 
+function useLocalBadgeAndToast(
+  route: AppRoute,
+  selectedChatJid: string | undefined,
+  onOpenChatFromToast: (jid: string) => void,
+) {
+  const queryClient = useQueryClient()
+  const [localUnread, setLocalUnread] = useState<Record<string, number>>({})
+  const [toast, setToast] = useState<LocalToastBanner | null>(null)
+  const seenMsgIdsRef = useRef<Set<string>>(new Set())
+  const seededOnceRef = useRef<boolean>(false)
+
+  const clearBadge = useCallback((jid: string) => {
+    if (!jid) return
+    setLocalUnread((prev) => {
+      if (!prev[jid]) return prev
+      return { ...prev, [jid]: 0 }
+    })
+  }, [])
+
+  const triggerToast = useCallback((title: string, body: string, jid: string) => {
+    setToast({ title, body, jid })
+    if (ToastAndroid) {
+      ToastAndroid.show(`${title}: ${body}`, ToastAndroid.SHORT)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!toast) return
+    const timer = setTimeout(() => setToast(null), 3200)
+    return () => clearTimeout(timer)
+  }, [toast])
+
+  useEffect(() => {
+    if (route === 'chats' && selectedChatJid) {
+      clearBadge(selectedChatJid)
+    }
+  }, [clearBadge, route, selectedChatJid])
+
+  useEffect(() => {
+    const scanMessageQueries = () => {
+      const queries = queryClient.getQueriesData<unknown>({
+        predicate: (q) => {
+          const root = String(q.queryKey[0] ?? '')
+          return (root === 'chat-messages' || root === 'messages') && q.queryKey.length >= 3
+        },
+      })
+
+      const increments: Record<string, number> = {}
+      let latestToast: LocalToastBanner | null = null
+
+      for (const [key, data] of queries) {
+        const qKey = key as unknown[]
+        const chatJid = String(qKey[2] ?? '').trim()
+        if (!chatJid) continue
+
+        const msgs = extractMessageArray(data)
+        const isViewingThisChat = route === 'chats' && selectedChatJid === chatJid
+
+        for (let i = 0; i < msgs.length; i++) {
+          const msg = msgs[i]
+          const msgId = extractMessageId(msg, `${chatJid}:${i}`)
+          if (seenMsgIdsRef.current.has(msgId)) continue
+          seenMsgIdsRef.current.add(msgId)
+
+          if (!seededOnceRef.current) continue
+          if (!isIncomingMessageRecord(msg)) continue
+          if (isViewingThisChat) continue
+
+          increments[chatJid] = (increments[chatJid] ?? 0) + 1
+          latestToast = {
+            jid: chatJid,
+            title: extractSenderTitle(msg, chatJid),
+            body: extractMessagePreviewText(msg),
+          }
+        }
+      }
+
+      if (!seededOnceRef.current) {
+        seededOnceRef.current = true
+        return
+      }
+
+      const addedJids = Object.keys(increments)
+      if (addedJids.length > 0) {
+        setLocalUnread((prev) => {
+          const next = { ...prev }
+          for (const jid of addedJids) {
+            next[jid] = (next[jid] ?? 0) + increments[jid]
+          }
+          return next
+        })
+      }
+
+      if (latestToast) {
+        triggerToast(latestToast.title, latestToast.body, latestToast.jid)
+      }
+    }
+
+    scanMessageQueries()
+    const unsubscribeCache = queryClient.getQueryCache().subscribe(() => {
+      scanMessageQueries()
+    })
+    return () => unsubscribeCache()
+  }, [queryClient, route, selectedChatJid, triggerToast])
+
+  const toastNode = toast ? (
+    <TouchableOpacity
+      activeOpacity={0.9}
+      onPress={() => {
+        const targetJid = toast.jid
+        setToast(null)
+        onOpenChatFromToast(targetJid)
+      }}
+      style={styles.toastCard}
+    >
+      <Text style={styles.toastTitle} numberOfLines={1}>
+        {toast.title}
+      </Text>
+      <Text style={styles.toastBody} numberOfLines={2}>
+        {toast.body}
+      </Text>
+    </TouchableOpacity>
+  ) : null
+
+  return {
+    localUnread,
+    clearBadge,
+    toastNode,
+  }
+}
+
 export function useActiveRouteDevice(): RegistryDevice | null {
   const selectedDeviceId = useDeviceStore(
     (state: { selectedDeviceId: string | null }) => state.selectedDeviceId,
@@ -530,6 +741,17 @@ export function AppView() {
   const [route, setRoute] = useState<AppRoute>('loader')
   const [selectedChatJid, setSelectedChatJid] = useState<string | undefined>(undefined)
 
+  const handleOpenChatByJid = useCallback((jid: string) => {
+    setSelectedChatJid(jid)
+    setRoute('chats')
+  }, [])
+
+  const { localUnread, clearBadge, toastNode } = useLocalBadgeAndToast(
+    route,
+    selectedChatJid,
+    handleOpenChatByJid,
+  )
+
   const handleLoaderNavigate = useCallback((target: '/chats' | '/login/qr') => {
     setRoute(target === '/chats' ? 'chats' : 'qr')
   }, [])
@@ -538,9 +760,13 @@ export function AppView() {
     Alert.alert(variant === 'success' ? 'Success' : 'Notice', message)
   }, [])
 
-  const handleSelectChat = useCallback((chat: ChatInfo) => {
-    setSelectedChatJid(chat.jid)
-  }, [])
+  const handleSelectChat = useCallback(
+    (chat: ChatInfo) => {
+      setSelectedChatJid(chat.jid)
+      clearBadge(chat.jid)
+    },
+    [clearBadge],
+  )
 
   const handleOpenContact = useCallback(() => {
     setRoute('contact')
@@ -558,10 +784,14 @@ export function AppView() {
     setRoute('chats')
   }, [])
 
-  const handleSelectContact = useCallback((jid: string) => {
-    setSelectedChatJid(jid)
-    setRoute('chats')
-  }, [])
+  const handleSelectContact = useCallback(
+    (jid: string) => {
+      setSelectedChatJid(jid)
+      clearBadge(jid)
+      setRoute('chats')
+    },
+    [clearBadge],
+  )
 
   return (
     <View style={styles.container}>
@@ -618,12 +848,15 @@ export function AppView() {
       ) : (
         <ChatsPage
           initialJid={selectedChatJid}
+          localUnread={localUnread}
           onNavigate={handleNavigate}
           onOpenContact={handleOpenContact}
           onSelectChat={handleSelectChat}
           onNavigateTab={handleNavigateTab}
         />
       )}
+
+      {toastNode}
     </View>
   )
 }
@@ -632,6 +865,30 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#0b141a',
+  },
+  toastCard: {
+    position: 'absolute',
+    top: 16,
+    left: 14,
+    right: 14,
+    backgroundColor: '#1f2c34',
+    borderColor: '#25d366',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    zIndex: 999,
+    elevation: 8,
+  },
+  toastTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#e9edef',
+    marginBottom: 2,
+  },
+  toastBody: {
+    fontSize: 12.5,
+    color: '#aebac1',
   },
 })
 
