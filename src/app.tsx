@@ -3,9 +3,6 @@ import {
   Alert,
   AppState,
   StyleSheet,
-  Text,
-  ToastAndroid,
-  TouchableOpacity,
   View,
   type AppStateStatus,
 } from 'react-native'
@@ -48,10 +45,11 @@ export type AppRoute =
   | 'settings'
   | 'scheduled'
 
-export type LocalToastBanner = {
+export type IncomingSystemNotificationPayload = {
+  jid: string
   title: string
   body: string
-  jid: string
+  messageId: string
 }
 
 const LOCAL_UNREAD_STORAGE_KEY = '@whatsappweb/local_unread_v1'
@@ -125,6 +123,11 @@ function extractMessagePreviewText(msg: Record<string, unknown>): string {
     return `[${media}]`
   }
   return 'New message'
+}
+
+function dispatchAndroidSystemNotification(_payload: IncomingSystemNotificationPayload): void {
+  // Hapa ndipo tutaunganisha na Native Android Notification module / service
+  // (NotificationChannel + NotificationManager) mara tu tukishakubaliana njia ya native.
 }
 
 function useLightForegroundSync(intervalMs = 1500): void {
@@ -586,15 +589,13 @@ function useBootstrap() {
   )
 }
 
-function useLocalBadgeAndToast(
+function useLocalBadgeStore(
   route: AppRoute,
   selectedChatJid: string | undefined,
-  onOpenChatFromToast: (jid: string) => void,
 ) {
   const queryClient = useQueryClient()
   const [localUnread, setLocalUnread] = useState<Record<string, number>>({})
   const [storageHydrated, setStorageHydrated] = useState(false)
-  const [toast, setToast] = useState<LocalToastBanner | null>(null)
 
   const seenMsgIdsRef = useRef<Set<string>>(new Set())
   const baselineReadyRef = useRef<boolean>(false)
@@ -674,19 +675,6 @@ function useLocalBadgeAndToast(
     [persistUnread],
   )
 
-  const triggerToast = useCallback((title: string, body: string, jid: string) => {
-    setToast({ title, body, jid })
-    if (ToastAndroid) {
-      ToastAndroid.show(`${title}: ${body}`, ToastAndroid.SHORT)
-    }
-  }, [])
-
-  useEffect(() => {
-    if (!toast) return
-    const timer = setTimeout(() => setToast(null), 3200)
-    return () => clearTimeout(timer)
-  }, [toast])
-
   useEffect(() => {
     if (route === 'chats' && selectedChatJid) {
       clearBadge(selectedChatJid)
@@ -698,7 +686,7 @@ function useLocalBadgeAndToast(
 
     const scanIncomingMessages = () => {
       const increments: Record<string, number> = {}
-      let latestToast: LocalToastBanner | null = null
+      const queuedNotifications: IncomingSystemNotificationPayload[] = []
       let sawNewId = false
 
       const msgQueries = queryClient.getQueriesData<unknown>({
@@ -732,11 +720,12 @@ function useLocalBadgeAndToast(
           if (isViewingThisChat) continue
 
           increments[chatJid] = (increments[chatJid] ?? 0) + 1
-          latestToast = {
+          queuedNotifications.push({
             jid: chatJid,
+            messageId: strictId,
             title: extractSenderTitle(msg, chatJid),
             body: extractMessagePreviewText(msg),
-          }
+          })
         }
       }
 
@@ -756,8 +745,8 @@ function useLocalBadgeAndToast(
         })
       }
 
-      if (latestToast) {
-        triggerToast(latestToast.title, latestToast.body, latestToast.jid)
+      for (const item of queuedNotifications) {
+        dispatchAndroidSystemNotification(item)
       }
     }
 
@@ -766,31 +755,11 @@ function useLocalBadgeAndToast(
       scanIncomingMessages()
     })
     return () => unsubscribeCache()
-  }, [persistSeenIds, persistUnread, queryClient, route, selectedChatJid, triggerToast])
-
-  const toastNode = toast ? (
-    <TouchableOpacity
-      activeOpacity={0.9}
-      onPress={() => {
-        const targetJid = toast.jid
-        setToast(null)
-        onOpenChatFromToast(targetJid)
-      }}
-      style={styles.toastCard}
-    >
-      <Text style={styles.toastTitle} numberOfLines={1}>
-        {toast.title}
-      </Text>
-      <Text style={styles.toastBody} numberOfLines={2}>
-        {toast.body}
-      </Text>
-    </TouchableOpacity>
-  ) : null
+  }, [persistSeenIds, persistUnread, queryClient, route, selectedChatJid])
 
   return {
     localUnread,
     clearBadge,
-    toastNode,
   }
 }
 
@@ -824,16 +793,7 @@ export function AppView() {
   const [route, setRoute] = useState<AppRoute>('loader')
   const [selectedChatJid, setSelectedChatJid] = useState<string | undefined>(undefined)
 
-  const handleOpenChatByJid = useCallback((jid: string) => {
-    setSelectedChatJid(jid)
-    setRoute('chats')
-  }, [])
-
-  const { localUnread, clearBadge, toastNode } = useLocalBadgeAndToast(
-    route,
-    selectedChatJid,
-    handleOpenChatByJid,
-  )
+  const { localUnread, clearBadge } = useLocalBadgeStore(route, selectedChatJid)
 
   const handleLoaderNavigate = useCallback((target: '/chats' | '/login/qr') => {
     setRoute(target === '/chats' ? 'chats' : 'qr')
@@ -939,8 +899,6 @@ export function AppView() {
           onNavigateTab={handleNavigateTab}
         />
       )}
-
-      {toastNode}
     </View>
   )
 }
@@ -949,30 +907,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#0b141a',
-  },
-  toastCard: {
-    position: 'absolute',
-    top: 16,
-    left: 14,
-    right: 14,
-    backgroundColor: '#1f2c34',
-    borderColor: '#25d366',
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    zIndex: 999,
-    elevation: 8,
-  },
-  toastTitle: {
-    fontSize: 13.5,
-    fontWeight: '700',
-    color: '#e9edef',
-    marginBottom: 2,
-  },
-  toastBody: {
-    fontSize: 12.5,
-    color: '#aebac1',
   },
 })
 
