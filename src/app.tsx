@@ -9,6 +9,7 @@ import {
   View,
   type AppStateStatus,
 } from 'react-native'
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { ChatInfo } from './api/chat'
 import type { RegistryDevice } from './api/types'
@@ -53,6 +54,9 @@ export type LocalToastBanner = {
   jid: string
 }
 
+const LOCAL_UNREAD_STORAGE_KEY = '@whatsappweb/local_unread_v1'
+const SEEN_MSG_IDS_STORAGE_KEY = '@whatsappweb/seen_incoming_ids_v1'
+
 function asRecord(value: unknown): Record<string, unknown> | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   return value as Record<string, unknown>
@@ -84,17 +88,13 @@ function isIncomingMessageRecord(msg: Record<string, unknown>): boolean {
   const flag = parseBooleanFlag(
     msg.is_from_me ?? msg.isFromMe ?? msg.from_me ?? msg.fromMe,
   )
-  return flag === null ? true : !flag
+  return flag === null ? false : !flag
 }
 
-function extractMessageId(msg: Record<string, unknown>, fallbackSeed: string): string {
-  const id = String(
+function extractStrictMessageId(msg: Record<string, unknown>): string {
+  return String(
     msg.id ?? msg.message_id ?? msg.messageId ?? msg.stanza_id ?? msg.stanzaId ?? '',
   ).trim()
-  if (id) return id
-  const ts = String(msg.timestamp ?? msg.created_at ?? '')
-  const text = String(msg.content ?? msg.text ?? msg.body ?? '')
-  return `${fallbackSeed}:${ts}:${text.slice(0, 24)}`
 }
 
 function extractSenderTitle(msg: Record<string, unknown>, chatJid: string): string {
@@ -125,57 +125,6 @@ function extractMessagePreviewText(msg: Record<string, unknown>): string {
     return `[${media}]`
   }
   return 'New message'
-}
-
-function extractChatPreviewInfo(chat: Record<string, unknown>): {
-  jid: string
-  previewText: string
-  timeKey: string
-  isFromMe: boolean
-  senderTitle: string
-} | null {
-  const jid = String(chat.jid ?? chat.chat_jid ?? chat.id ?? '').trim()
-  if (!jid) return null
-
-  const lastMsg = asRecord(chat.last_message)
-  const previewText = String(
-    chat.last_message_text ??
-      lastMsg?.content ??
-      lastMsg?.text ??
-      lastMsg?.body ??
-      '',
-  ).trim()
-  const timeKey = String(
-    chat.last_message_time ??
-      chat.updated_at ??
-      lastMsg?.timestamp ??
-      '',
-  ).trim()
-
-  if (!previewText && !timeKey) return null
-
-  const rawFromMe = lastMsg
-    ? (lastMsg.is_from_me ?? lastMsg.isFromMe ?? lastMsg.from_me)
-    : (chat.last_message_is_from_me ?? chat.lastMessageIsFromMe)
-  const flag = parseBooleanFlag(rawFromMe)
-  const isFromMe = flag === true
-
-  const senderTitle = lastMsg
-    ? extractSenderTitle(lastMsg, jid)
-    : String(
-        chat.name ??
-          chat.display_name ??
-          jid.split('@')[0]?.split(':')[0] ??
-          'New Message',
-      ).trim()
-
-  return {
-    jid,
-    previewText: previewText || 'New message',
-    timeKey,
-    isFromMe,
-    senderTitle,
-  }
 }
 
 function useLightForegroundSync(intervalMs = 1500): void {
@@ -404,9 +353,6 @@ function routeRealtimeEvent(queryClient: QueryClient, event: WsEvent): void {
         patchChatListCollections(queryClient, targetDeviceId, parsed.chatJid, {
           last_message: parsed.raw,
           updated_at: parsed.timestamp ?? Date.now(),
-          ...(typeof parsed.unreadCount === 'number'
-            ? { unread_count: parsed.unreadCount }
-            : {}),
         })
       }
 
@@ -647,17 +593,86 @@ function useLocalBadgeAndToast(
 ) {
   const queryClient = useQueryClient()
   const [localUnread, setLocalUnread] = useState<Record<string, number>>({})
+  const [storageHydrated, setStorageHydrated] = useState(false)
   const [toast, setToast] = useState<LocalToastBanner | null>(null)
-  const seenSignaturesRef = useRef<Set<string>>(new Set())
-  const seededOnceRef = useRef<boolean>(false)
 
-  const clearBadge = useCallback((jid: string) => {
-    if (!jid) return
-    setLocalUnread((prev) => {
-      if (!prev[jid]) return prev
-      return { ...prev, [jid]: 0 }
-    })
+  const seenMsgIdsRef = useRef<Set<string>>(new Set())
+  const baselineReadyRef = useRef<boolean>(false)
+  const baselineTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const persistUnread = useCallback((nextUnread: Record<string, number>) => {
+    void AsyncStorage.setItem(LOCAL_UNREAD_STORAGE_KEY, JSON.stringify(nextUnread)).catch(() => {})
   }, [])
+
+  const persistSeenIds = useCallback((idsSet: Set<string>) => {
+    const trimmed = Array.from(idsSet).slice(-1500)
+    void AsyncStorage.setItem(SEEN_MSG_IDS_STORAGE_KEY, JSON.stringify(trimmed)).catch(() => {})
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    void (async () => {
+      try {
+        const [rawUnread, rawSeen] = await Promise.all([
+          AsyncStorage.getItem(LOCAL_UNREAD_STORAGE_KEY),
+          AsyncStorage.getItem(SEEN_MSG_IDS_STORAGE_KEY),
+        ])
+        if (!active) return
+
+        if (rawUnread) {
+          const parsed = JSON.parse(rawUnread) as Record<string, unknown>
+          const clean: Record<string, number> = {}
+          for (const [jid, val] of Object.entries(parsed)) {
+            const num = typeof val === 'number' ? val : Number(val)
+            if (jid && Number.isFinite(num) && num > 0) {
+              clean[jid] = Math.floor(num)
+            }
+          }
+          setLocalUnread(clean)
+        }
+
+        if (rawSeen) {
+          const arr = JSON.parse(rawSeen) as unknown[]
+          if (Array.isArray(arr)) {
+            for (const item of arr) {
+              const id = String(item ?? '').trim()
+              if (id) seenMsgIdsRef.current.add(id)
+            }
+          }
+        }
+      } catch {
+        // ignore storage read error
+      } finally {
+        if (active) {
+          setStorageHydrated(true)
+          baselineTimerRef.current = setTimeout(() => {
+            baselineReadyRef.current = true
+          }, 900)
+        }
+      }
+    })()
+
+    return () => {
+      active = false
+      if (baselineTimerRef.current) {
+        clearTimeout(baselineTimerRef.current)
+      }
+    }
+  }, [])
+
+  const clearBadge = useCallback(
+    (jid: string) => {
+      if (!jid) return
+      setLocalUnread((prev) => {
+        if (!prev[jid]) return prev
+        const next = { ...prev }
+        delete next[jid]
+        persistUnread(next)
+        return next
+      })
+    },
+    [persistUnread],
+  )
 
   const triggerToast = useCallback((title: string, body: string, jid: string) => {
     setToast({ title, body, jid })
@@ -679,9 +694,12 @@ function useLocalBadgeAndToast(
   }, [clearBadge, route, selectedChatJid])
 
   useEffect(() => {
-    const scanMessageQueries = () => {
+    if (!storageHydrated) return
+
+    const scanIncomingMessages = () => {
       const increments: Record<string, number> = {}
       let latestToast: LocalToastBanner | null = null
+      let sawNewId = false
 
       const msgQueries = queryClient.getQueriesData<unknown>({
         predicate: (q) => {
@@ -700,11 +718,16 @@ function useLocalBadgeAndToast(
 
         for (let i = 0; i < msgs.length; i++) {
           const msg = msgs[i]
-          const msgId = `msg:${extractMessageId(msg, `${chatJid}:${i}`)}`
-          if (seenSignaturesRef.current.has(msgId)) continue
-          seenSignaturesRef.current.add(msgId)
+          const strictId = extractStrictMessageId(msg)
+          if (!strictId) continue
 
-          if (!seededOnceRef.current) continue
+          const uniqueKey = `${chatJid}::${strictId}`
+          if (seenMsgIdsRef.current.has(uniqueKey)) continue
+
+          seenMsgIdsRef.current.add(uniqueKey)
+          sawNewId = true
+
+          if (!baselineReadyRef.current) continue
           if (!isIncomingMessageRecord(msg)) continue
           if (isViewingThisChat) continue
 
@@ -717,48 +740,8 @@ function useLocalBadgeAndToast(
         }
       }
 
-      const chatListQueries = queryClient.getQueriesData<unknown>({
-        predicate: (q) => {
-          const root = String(q.queryKey[0] ?? '')
-          return root === 'chat-list' || root === 'chats'
-        },
-      })
-
-      for (const [, data] of chatListQueries) {
-        const rec = asRecord(data)
-        const list = Array.isArray(data)
-          ? data
-          : Array.isArray(rec?.data)
-            ? (rec.data as unknown[])
-            : []
-
-        for (const entry of list) {
-          const item = asRecord(entry)
-          if (!item) continue
-          const info = extractChatPreviewInfo(item)
-          if (!info) continue
-
-          const sig = `chat:${info.jid}:${info.timeKey}:${info.previewText}`
-          if (seenSignaturesRef.current.has(sig)) continue
-          seenSignaturesRef.current.add(sig)
-
-          if (!seededOnceRef.current) continue
-          if (info.isFromMe) continue
-          if (route === 'chats' && selectedChatJid === info.jid) continue
-          if (increments[info.jid]) continue
-
-          increments[info.jid] = 1
-          latestToast = {
-            jid: info.jid,
-            title: info.senderTitle,
-            body: info.previewText,
-          }
-        }
-      }
-
-      if (!seededOnceRef.current) {
-        seededOnceRef.current = true
-        return
+      if (sawNewId) {
+        persistSeenIds(seenMsgIdsRef.current)
       }
 
       const addedJids = Object.keys(increments)
@@ -768,6 +751,7 @@ function useLocalBadgeAndToast(
           for (const jid of addedJids) {
             next[jid] = (next[jid] ?? 0) + increments[jid]
           }
+          persistUnread(next)
           return next
         })
       }
@@ -777,12 +761,12 @@ function useLocalBadgeAndToast(
       }
     }
 
-    scanMessageQueries()
+    scanIncomingMessages()
     const unsubscribeCache = queryClient.getQueryCache().subscribe(() => {
-      scanMessageQueries()
+      scanIncomingMessages()
     })
     return () => unsubscribeCache()
-  }, [queryClient, route, selectedChatJid, triggerToast])
+  }, [persistSeenIds, persistUnread, queryClient, route, selectedChatJid, triggerToast])
 
   const toastNode = toast ? (
     <TouchableOpacity
