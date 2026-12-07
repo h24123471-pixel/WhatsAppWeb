@@ -109,12 +109,15 @@ export function getTotalUnreadChatsCount(
   chats: ChatInfo[],
   archivedJids: Record<string, boolean> = {},
   readJids: Record<string, boolean> = {},
+  localUnread: Record<string, number> = {},
 ): number {
   return chats.reduce((sum, chat) => {
     if (!isDirectOrGroupChat(chat) || !hasChattedActivity(chat)) return sum
     if (isChatArchived(chat, archivedJids)) return sum
     if (readJids[chat.jid]) return sum
-    return sum + (getChatUnreadCount(chat) > 0 ? 1 : 0)
+    const localCount = localUnread[chat.jid] ?? 0
+    const count = Math.max(getChatUnreadCount(chat), localCount)
+    return sum + (count > 0 ? 1 : 0)
   }, 0)
 }
 
@@ -427,6 +430,7 @@ function ChatListRow({
   deviceId,
   isActive,
   isMarkedRead,
+  localUnreadCount,
   isSelected,
   isPinned,
   selectionMode,
@@ -437,6 +441,7 @@ function ChatListRow({
   deviceId: string
   isActive: boolean
   isMarkedRead: boolean
+  localUnreadCount: number
   isSelected: boolean
   isPinned: boolean
   selectionMode: boolean
@@ -447,7 +452,7 @@ function ChatListRow({
   const networkOnline = useNetInfoOnline()
   const title = chatDisplayName(chat)
   const baseInfo = useMemo(() => extractChatListPreview(chat), [chat])
-  const rawUnread = getChatUnreadCount(chat)
+  const rawUnread = Math.max(getChatUnreadCount(chat), localUnreadCount)
   const unreadCount = isActive || isMarkedRead ? 0 : rawUnread
   const hasUnread = unreadCount > 0
   const longPressLockUntilRef = useRef<number>(0)
@@ -544,6 +549,8 @@ export function ConnectedChatList({
   onToggleSelect,
   pinnedMap = {},
   archivedJids = {},
+  localUnread = {},
+  onClearUnread,
   viewingArchived = false,
   onOpenArchived,
   onArchivedCountChange,
@@ -556,6 +563,8 @@ export function ConnectedChatList({
   onToggleSelect?: (jid: string) => void
   pinnedMap?: Record<string, boolean>
   archivedJids?: Record<string, boolean>
+  localUnread?: Record<string, number>
+  onClearUnread?: (jid: string) => void
   viewingArchived?: boolean
   onOpenArchived?: () => void
   onArchivedCountChange?: (count: number) => void
@@ -652,6 +661,7 @@ export function ConnectedChatList({
 
   useEffect(() => {
     if (!selectedJid) return
+    onClearUnread?.(selectedJid)
     setReadJids((prev) => (prev[selectedJid] ? prev : { ...prev, [selectedJid]: true }))
     queryClient.setQueryData<ChatListQueryData | undefined>(queryKey, (old) => {
       if (!old?.data) return old
@@ -664,9 +674,10 @@ export function ConnectedChatList({
         ),
       }
     })
-  }, [queryClient, queryKey, selectedJid])
+  }, [onClearUnread, queryClient, queryKey, selectedJid])
 
   const handleSelectChat = (chat: ChatInfo) => {
+    onClearUnread?.(chat.jid)
     setReadJids((prev) => ({ ...prev, [chat.jid]: true }))
 
     queryClient.setQueryData<ChatListQueryData | undefined>(queryKey, (old) => {
@@ -762,6 +773,7 @@ export function ConnectedChatList({
               deviceId={deviceId}
               isActive={selectedJid === chat.jid}
               isMarkedRead={Boolean(readJids[chat.jid])}
+              localUnreadCount={localUnread[chat.jid] ?? 0}
               isSelected={selectedSet.has(chat.jid)}
               isPinned={Boolean(pinnedMap[chat.jid])}
               selectionMode={selectionMode}
