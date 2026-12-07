@@ -597,51 +597,58 @@ export function ConnectedChatList({
     networkMode: 'offlineFirst',
     refetchOnWindowFocus: networkOnline,
     refetchOnReconnect: true,
-    staleTime: 5 * 60_000,
+    staleTime: 10_000,
     gcTime: 24 * 60 * 60_000,
   })
 
   useEffect(() => {
     return onWsEvent((event) => {
+      const category = classifyWsEvent(String(event.code || ''))
+      if (category !== 'message' && category !== 'chat') return
+
       const incoming = parseWsIncomingForList(event)
-      if (!incoming) return
+      if (incoming) {
+        const currentSelectedJid = selectedJidRef.current
+        const isCurrentlyOpen =
+          Boolean(currentSelectedJid) && isSameChatJid(incoming.chatJid, currentSelectedJid)
 
-      const currentSelectedJid = selectedJidRef.current
-      const isCurrentlyOpen =
-        Boolean(currentSelectedJid) && isSameChatJid(incoming.chatJid, currentSelectedJid)
+        if (!incoming.isFromMe && !isCurrentlyOpen) {
+          setReadJids((prev) => {
+            if (!prev[incoming.chatJid]) return prev
+            const next = { ...prev }
+            delete next[incoming.chatJid]
+            return next
+          })
+        }
 
-      if (!incoming.isFromMe && !isCurrentlyOpen) {
-        setReadJids((prev) => {
-          if (!prev[incoming.chatJid]) return prev
-          const next = { ...prev }
-          delete next[incoming.chatJid]
-          return next
+        queryClient.setQueryData<ChatListQueryData | undefined>(queryKey, (old) => {
+          if (!old?.data) return old
+          return {
+            ...old,
+            data: old.data.map((item) => {
+              if (!isSameChatJid(item.jid, incoming.chatJid)) return item
+              const nextUnread =
+                !incoming.isFromMe && !isCurrentlyOpen
+                  ? getChatUnreadCount(item) + 1
+                  : 0
+              return {
+                ...item,
+                unread_count: nextUnread,
+                unreadCount: nextUnread,
+                unread: nextUnread,
+                last_message_time: incoming.timestampIso || item.last_message_time,
+                ...(incoming.previewText ? { last_message_text: incoming.previewText } : {}),
+              }
+            }),
+          }
         })
       }
 
-      queryClient.setQueryData<ChatListQueryData | undefined>(queryKey, (old) => {
-        if (!old?.data) return old
-        return {
-          ...old,
-          data: old.data.map((item) => {
-            if (!isSameChatJid(item.jid, incoming.chatJid)) return item
-            const nextUnread =
-              !incoming.isFromMe && !isCurrentlyOpen
-                ? getChatUnreadCount(item) + 1
-                : 0
-            return {
-              ...item,
-              unread_count: nextUnread,
-              unreadCount: nextUnread,
-              unread: nextUnread,
-              last_message_time: incoming.timestampIso || item.last_message_time,
-              ...(incoming.previewText ? { last_message_text: incoming.previewText } : {}),
-            }
-          }),
-        }
+      void queryClient.invalidateQueries({
+        queryKey: ['chat-list', deviceId],
       })
     })
-  }, [queryClient, queryKey])
+  }, [deviceId, queryClient, queryKey])
 
   useEffect(() => {
     if (!selectedJid) return
@@ -667,7 +674,7 @@ export function ConnectedChatList({
       return {
         ...old,
         data: old.data.map((item) =>
-          item.jid === chat.jid
+          isSameChatJid(item.jid, chat.jid)
             ? { ...item, unread_count: 0, unreadCount: 0, unread: 0 }
             : item,
         ),
