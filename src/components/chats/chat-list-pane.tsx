@@ -105,6 +105,42 @@ export function isSameChatJid(a: string | null | undefined, b: string | null | u
   return Boolean(normA && normB && normA === normB)
 }
 
+function lookupLocalUnreadForJid(
+  localUnread: Record<string, number>,
+  chatJid: string,
+): number {
+  if (typeof localUnread[chatJid] === 'number' && localUnread[chatJid] > 0) {
+    return localUnread[chatJid]
+  }
+  const targetNorm = normalizeComparableJid(chatJid)
+  if (!targetNorm) return 0
+  let total = 0
+  for (const [key, val] of Object.entries(localUnread)) {
+    if (typeof val === 'number' && val > 0 && normalizeComparableJid(key) === targetNorm) {
+      total += val
+    }
+  }
+  return total
+}
+
+function lookupFreshIncomingForJid(
+  freshMap: Record<string, number>,
+  chatJid: string,
+): number | undefined {
+  if (typeof freshMap[chatJid] === 'number' && freshMap[chatJid] > 0) {
+    return freshMap[chatJid]
+  }
+  const targetNorm = normalizeComparableJid(chatJid)
+  if (!targetNorm) return undefined
+  let latest = 0
+  for (const [key, ts] of Object.entries(freshMap)) {
+    if (typeof ts === 'number' && ts > latest && normalizeComparableJid(key) === targetNorm) {
+      latest = ts
+    }
+  }
+  return latest > 0 ? latest : undefined
+}
+
 export function getTotalUnreadChatsCount(
   chats: ChatInfo[],
   archivedJids: Record<string, boolean> = {},
@@ -115,7 +151,7 @@ export function getTotalUnreadChatsCount(
     if (!isDirectOrGroupChat(chat) || !hasChattedActivity(chat)) return sum
     if (isChatArchived(chat, archivedJids)) return sum
     if (readJids[chat.jid]) return sum
-    const localCount = localUnread[chat.jid] ?? 0
+    const localCount = lookupLocalUnreadForJid(localUnread, chat.jid)
     return sum + (localCount > 0 ? 1 : 0)
   }, 0)
 }
@@ -334,17 +370,22 @@ function formatWhatsAppListTime(
   const date = new Date(timestamp)
   if (Number.isNaN(date.getTime())) return ''
 
+  const diffSec = Math.floor((nowMs - date.getTime()) / 1000)
+  if (diffSec >= 0 && diffSec < 60) {
+    return 'now'
+  }
+  const diffMin = Math.floor(diffSec / 60)
+  if (diffMin >= 1 && diffMin < 60) {
+    return `${diffMin} min`
+  }
+
   const now = new Date(nowMs)
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
   const startOfMsgDay = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
   const diffDays = Math.round((startOfToday - startOfMsgDay) / 86_400_000)
 
-  const hh = String(date.getHours()).padStart(2, '0')
-  const mm = String(date.getMinutes()).padStart(2, '0')
-
-  if (diffDays === 0) return `${hh}:${mm}`
   if (diffDays === 1) return 'Yesterday'
-  if (diffDays < 7) {
+  if (diffDays < 7 && diffDays > 1) {
     return date.toLocaleDateString(undefined, { weekday: 'short' })
   }
   return date.toLocaleDateString(undefined, {
@@ -791,8 +832,8 @@ export function ConnectedChatList({
               deviceId={deviceId}
               isActive={isSameChatJid(selectedJid, chat.jid)}
               isMarkedRead={Boolean(readJids[chat.jid])}
-              localUnreadCount={localUnread[chat.jid] ?? 0}
-              freshIncomingAt={freshIncomingMap[chat.jid]}
+              localUnreadCount={lookupLocalUnreadForJid(localUnread, chat.jid)}
+              freshIncomingAt={lookupFreshIncomingForJid(freshIncomingMap, chat.jid)}
               nowMs={nowMs}
               isSelected={selectedSet.has(chat.jid)}
               isPinned={Boolean(pinnedMap[chat.jid])}
