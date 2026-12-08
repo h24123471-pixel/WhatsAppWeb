@@ -89,10 +89,17 @@ function isIncomingMessageRecord(msg: Record<string, unknown>): boolean {
   return flag === null ? false : !flag
 }
 
-function extractStrictMessageId(msg: Record<string, unknown>): string {
-  return String(
+function extractMessageIdOrKey(msg: Record<string, unknown>, chatJid: string, index: number): string {
+  const strictId = String(
     msg.id ?? msg.message_id ?? msg.messageId ?? msg.stanza_id ?? msg.stanzaId ?? '',
   ).trim()
+  if (strictId) return strictId
+
+  const ts = String(msg.timestamp ?? msg.created_at ?? '').trim()
+  const sender = String(msg.sender_jid ?? msg.senderJid ?? '').trim()
+  const body = String(msg.content ?? msg.text ?? msg.body ?? msg.caption ?? '').trim()
+  if (!ts && !body) return ''
+  return `fallback:${chatJid}:${sender}:${ts}:${body.slice(0, 32)}:${index}`
 }
 
 function extractSenderTitle(msg: Record<string, unknown>, chatJid: string): string {
@@ -126,8 +133,7 @@ function extractMessagePreviewText(msg: Record<string, unknown>): string {
 }
 
 function dispatchAndroidSystemNotification(_payload: IncomingSystemNotificationPayload): void {
-  // Hapa ndipo tutaunganisha na Native Android Notification module / service
-  // (NotificationChannel + NotificationManager) mara tu tukishakubaliana njia ya native.
+  // Inaunganishwa na Native Android Notification module / service
 }
 
 function useLightForegroundSync(intervalMs = 1500): void {
@@ -706,10 +712,10 @@ function useLocalBadgeStore(
 
         for (let i = 0; i < msgs.length; i++) {
           const msg = msgs[i]
-          const strictId = extractStrictMessageId(msg)
-          if (!strictId) continue
+          const msgKey = extractMessageIdOrKey(msg, chatJid, i)
+          if (!msgKey) continue
 
-          const uniqueKey = `${chatJid}::${strictId}`
+          const uniqueKey = `${chatJid}::${msgKey}`
           if (seenMsgIdsRef.current.has(uniqueKey)) continue
 
           seenMsgIdsRef.current.add(uniqueKey)
@@ -722,7 +728,7 @@ function useLocalBadgeStore(
           increments[chatJid] = (increments[chatJid] ?? 0) + 1
           queuedNotifications.push({
             jid: chatJid,
-            messageId: strictId,
+            messageId: msgKey,
             title: extractSenderTitle(msg, chatJid),
             body: extractMessagePreviewText(msg),
           })
