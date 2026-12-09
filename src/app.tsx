@@ -25,7 +25,6 @@ import { useDeviceStore } from './stores/device'
 import AccountPage from './pages/account'
 import CallsPage from './pages/calls'
 import ChatsPage from './pages/chats'
-import CommunitiesPage from './pages/communities'
 import ContactPage from './pages/contact'
 import LodPage from './pages/loda'
 import ScheduledPage from './pages/scheduled'
@@ -38,7 +37,6 @@ export type AppRoute =
   | 'phone'
   | 'chats'
   | 'updates'
-  | 'communities'
   | 'calls'
   | 'contact'
   | 'account'
@@ -821,7 +819,7 @@ export function AppView() {
     setRoute('contact')
   }, [])
 
-  const handleNavigateTab = useCallback((tab: 'chats' | 'updates' | 'communities' | 'calls') => {
+  const handleNavigateTab = useCallback((tab: 'chats' | 'updates' | 'calls') => {
     setRoute(tab)
   }, [])
 
@@ -862,12 +860,6 @@ export function AppView() {
         />
       ) : route === 'updates' ? (
         <UpdatesPage onNavigateTab={handleNavigateTab} />
-      ) : route === 'communities' ? (
-        <CommunitiesPage
-          onBack={handleBackToChats}
-          onNavigate={handleNavigate}
-          onNavigateTab={handleNavigateTab}
-        />
       ) : route === 'calls' ? (
         <CallsPage onNavigateTab={handleNavigateTab} />
       ) : route === 'contact' ? (
