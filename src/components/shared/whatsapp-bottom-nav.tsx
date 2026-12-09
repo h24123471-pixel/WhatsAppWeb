@@ -1,9 +1,9 @@
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
-import { CircleDot, MessageSquare, Phone, Users } from 'lucide-react-native'
+import { CircleDot, MessageSquare, Phone } from 'lucide-react-native'
 
-export type WhatsAppNavTab = 'chats' | 'updates' | 'communities' | 'calls'
+export type WhatsAppNavTab = 'chats' | 'updates' | 'calls'
 
-export type WhatsAppNavPath = '/chats' | '/updates' | '/communities' | '/calls'
+export type WhatsAppNavPath = '/chats' | '/updates' | '/calls'
 
 interface NavItemConfig {
   id: WhatsAppNavTab
@@ -14,7 +14,6 @@ interface NavItemConfig {
 const NAV_ITEMS: NavItemConfig[] = [
   { id: 'chats', path: '/chats', label: 'Chats' },
   { id: 'updates', path: '/updates', label: 'Updates' },
-  { id: 'communities', path: '/communities', label: 'Communities' },
   { id: 'calls', path: '/calls', label: 'Calls' },
 ]
 
@@ -27,8 +26,6 @@ function NavTabIcon({ id, isActive }: { id: WhatsAppNavTab; isActive: boolean })
       return <MessageSquare size={18} color={color} strokeWidth={strokeWidth} />
     case 'updates':
       return <CircleDot size={18} color={color} strokeWidth={strokeWidth} />
-    case 'communities':
-      return <Users size={18} color={color} strokeWidth={strokeWidth} />
     case 'calls':
       return <Phone size={18} color={color} strokeWidth={strokeWidth} />
   }
