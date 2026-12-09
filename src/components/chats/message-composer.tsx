@@ -1,4 +1,4 @@
-import { useRef, useState, type ComponentRef, type RefObject } from 'react'
+import { useEffect, useRef, useState, type ComponentRef, type RefObject } from 'react'
 import {
   ActivityIndicator,
   StyleSheet,
@@ -17,6 +17,9 @@ import { useScheduleDraft } from '../../features/send/use-schedule-draft'
 
 const COMPOSER_MAX_HEIGHT_PX = 256
 
+// 1 = inabonyezeka, 0 = haibonyezeki
+export const ATTACH_ENABLED: 0 | 1 = 0
+
 type ScheduleDraftValue = ReturnType<typeof useScheduleDraft>['draft']
 type SchedulePatchFn = ReturnType<typeof useScheduleDraft>['patch']
 type TextInputHandle = ComponentRef<typeof TextInput>
@@ -29,11 +32,18 @@ interface MessageComposerProps {
   scheduleDraft: ScheduleDraftValue
   onPatchSchedule: SchedulePatchFn
   inputRef?: RefObject<TextInputHandle | null>
+  attachEnabled?: 0 | 1 | boolean
   onOpenEmoji?: () => void
   onAttachFile?: () => void
   onOpenCamera?: () => void
   onStartVoiceRecord?: () => void
   onSelectTrayAction?: (action: ComposerTrayActionId) => void
+}
+
+function isAttachFlagActive(flag: 0 | 1 | boolean | undefined): boolean {
+  if (typeof flag === 'boolean') return flag
+  if (typeof flag === 'number') return flag === 1
+  return ATTACH_ENABLED === 1
 }
 
 export function MessageComposer({
@@ -44,6 +54,7 @@ export function MessageComposer({
   scheduleDraft,
   onPatchSchedule,
   inputRef,
+  attachEnabled,
   onOpenEmoji,
   onAttachFile,
   onOpenCamera,
@@ -56,6 +67,14 @@ export function MessageComposer({
   const [showTray, setShowTray] = useState(false)
   const [inputHeight, setInputHeight] = useState<number>(42)
 
+  const canAttach = isAttachFlagActive(attachEnabled)
+
+  useEffect(() => {
+    if (!canAttach && showTray) {
+      setShowTray(false)
+    }
+  }, [canAttach, showTray])
+
   const submitDraft = () => {
     const trimmed = draft.trim()
     if (!trimmed || isSending) return
@@ -64,6 +83,7 @@ export function MessageComposer({
   }
 
   const handleAttachClick = () => {
+    if (!canAttach) return
     if (!showTray) {
       textInputRef.current?.blur()
     }
@@ -71,6 +91,7 @@ export function MessageComposer({
   }
 
   const handleTraySelect = (action: ComposerTrayActionId) => {
+    if (!canAttach) return
     if (onSelectTrayAction) {
       onSelectTrayAction(action)
       return
@@ -143,15 +164,17 @@ export function MessageComposer({
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={styles.toolBtn}
+                style={[styles.toolBtn, !canAttach && styles.toolBtnDisabled]}
+                disabled={!canAttach}
                 onPress={handleAttachClick}
-                activeOpacity={0.75}
+                activeOpacity={canAttach ? 0.75 : 1}
                 accessibilityRole="button"
                 accessibilityLabel="Attach"
+                accessibilityState={{ disabled: !canAttach }}
               >
                 <Paperclip
                   size={19}
-                  color={showTray ? '#25d366' : '#8696a0'}
+                  color={!canAttach ? '#4b5961' : showTray ? '#25d366' : '#8696a0'}
                   strokeWidth={2}
                 />
               </TouchableOpacity>
@@ -199,7 +222,7 @@ export function MessageComposer({
       </View>
 
       <ComposerAttachmentTray
-        open={showTray}
+        open={canAttach && showTray}
         onClose={() => setShowTray(false)}
         onSelect={handleTraySelect}
       />
@@ -285,6 +308,9 @@ const styles = StyleSheet.create({
     borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  toolBtnDisabled: {
+    opacity: 0.45,
   },
   sendBtn: {
     width: 38,
