@@ -33,7 +33,6 @@ function NavTabIcon({ id, isActive }: { id: WhatsAppNavTab; isActive: boolean })
 
 export function WhatsAppBottomNav({
   activeTab,
-  chatsUnreadCount = 0,
   onSelectTab,
   onNavigate,
 }: {
@@ -53,7 +52,6 @@ export function WhatsAppBottomNav({
     <View style={styles.navBar} accessibilityRole="tablist">
       {NAV_ITEMS.map((tab) => {
         const isActive = activeTab === tab.id
-        const showChatsBadge = tab.id === 'chats' && chatsUnreadCount > 0
 
         return (
           <TouchableOpacity
@@ -67,13 +65,6 @@ export function WhatsAppBottomNav({
           >
             <View style={[styles.iconPill, isActive && styles.iconPillActive]}>
               <NavTabIcon id={tab.id} isActive={isActive} />
-              {showChatsBadge ? (
-                <View style={styles.badge}>
-                  <Text style={styles.badgeText} numberOfLines={1}>
-                    {chatsUnreadCount > 99 ? '99+' : chatsUnreadCount}
-                  </Text>
-                </View>
-              ) : null}
             </View>
             <Text
               style={[styles.label, isActive && styles.labelActive]}
@@ -118,26 +109,6 @@ const styles = StyleSheet.create({
   },
   iconPillActive: {
     backgroundColor: 'rgba(37, 211, 102, 0.16)',
-  },
-  badge: {
-    position: 'absolute',
-    top: -2,
-    right: 2,
-    minWidth: 17,
-    height: 17,
-    borderRadius: 9,
-    paddingHorizontal: 4,
-    backgroundColor: '#25d366',
-    borderWidth: 1.5,
-    borderColor: '#111b21',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  badgeText: {
-    fontSize: 10,
-    fontWeight: '700',
-    lineHeight: 12,
-    color: '#0b141a',
   },
   label: {
     fontSize: 11.5,
