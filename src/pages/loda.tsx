@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
-import Svg, { Path } from 'react-native-svg'
+import Svg, { Circle, Path } from 'react-native-svg'
 import * as devicesApi from '../api/devices'
 import type { RegistryDevice } from '../api/types'
 import { useConnection } from '../stores/connection'
@@ -44,21 +44,11 @@ function extractDeviceMeta(dev: RegistryDevice) {
   return { id, jid, displayName, phone }
 }
 
-async function fetchAllDevices(): Promise<RegistryDevice[]> {
-  try {
-    const raw = await devicesApi.listDevices()
-    return Array.isArray(raw) ? raw : []
-  } catch {
-    return []
-  }
-}
-
 async function checkDeviceIsLoggedIn(deviceId: string): Promise<boolean | null> {
   try {
     const status = await devicesApi.deviceStatus(deviceId)
     return isDeviceLinked(status)
   } catch {
-    // null means network/request failed, not necessarily logged out
     return null
   }
 }
@@ -83,9 +73,16 @@ async function waitForStoreHydration(): Promise<void> {
 function WhatsAppSplashMark() {
   return (
     <View style={styles.markBadge}>
-      <Svg width={44} height={44} viewBox="0 0 48 48" fill="none">
+      <Svg width={72} height={72} viewBox="0 0 72 72" fill="none">
+        <Circle cx={36} cy={36} r={35} fill="#25d366" />
+        {/* Bubble kuu ya WhatsApp yenye mkia chini kushoto */}
         <Path
-          d="M15.6 14.2C16.4 13.4 17.6 13.4 18.4 14.3L21.5 18.2C22.1 19 22.1 20.1 21.5 20.9L19.8 22.9C21.5 26.1 24.1 28.7 27.3 30.4L29.3 28.7C30.1 28.1 31.2 28.1 32 28.7L35.9 31.8C36.8 32.6 36.8 33.8 36 34.6L34.3 36.3C33.1 37.5 31.3 38 29.6 37.6C24.8 36.4 20.5 33.6 17.4 29.8C14.3 26 12.6 21.4 12.4 16.5C12.3 15.6 12.7 14.8 13.4 14.3L15.6 14.2Z"
+          d="M36.3 15C24.7 15 15.3 24.4 15.3 36C15.3 39.7 16.3 43.3 18.1 46.5L15 57.8L26.6 54.8C29.6 56.4 32.9 57.2 36.3 57.2C47.9 57.2 57.3 47.8 57.3 36.2C57.3 24.5 47.9 15 36.3 15ZM36.3 53.7C33.3 53.7 30.4 52.9 27.8 51.4L27.2 51L20.3 52.8L22.1 6.1L22.1 46.1L21.7 45.5C20.1 42.7 19.2 39.4 19.2 36.1C19.2 26.6 26.9 18.9 36.4 18.9C41 18.9 45.3 20.7 48.5 23.9C51.7 27.1 53.5 31.4 53.5 36C53.5 45.9 45.8 53.7 36.3 53.7Z"
+          fill="#0b141a"
+        />
+        {/* Alama ya simu ndani ya bubble */}
+        <Path
+          d="M46.6 40.8C46.1 40.5 43.4 39.2 42.9 39C42.4 38.8 42 38.7 41.7 39.2C41.3 39.7 40.2 41 39.9 41.4C39.6 41.8 39.2 41.8 38.7 41.6C38.2 41.3 36.5 40.8 34.5 39C32.9 37.6 31.9 35.8 31.6 35.3C31.3 34.8 31.6 34.5 31.8 34.3C32 34.1 32.3 33.7 32.6 33.4C32.8 33.1 32.9 32.9 33.1 32.5C33.3 32.2 33.2 31.9 33.1 31.6C32.9 31.3 31.9 28.8 31.5 27.8C31.1 26.8 30.6 26.9 30.3 26.9H29.1C28.7 26.9 28 27.1 27.5 27.6C27 28.1 25.5 29.5 25.5 32.3C25.5 35.1 27.5 37.8 27.8 38.2C28.1 38.6 31.8 44.3 37.5 46.7C38.9 47.3 39.9 47.7 40.7 47.9C42.1 48.3 43.3 48.3 44.3 48.1C45.4 47.9 47.6 46.7 48.1 45.4C48.6 44.1 48.6 43 48.4 42.7C48.2 42.4 47.1 41.1 46.6 40.8Z"
           fill="#0b141a"
         />
       </Svg>
@@ -101,9 +98,9 @@ export default function Loda({ onNavigate }: LodaProps) {
   const selectDevice = useDeviceStore((s) => s.selectDevice)
   const markDevicePaired = useDeviceStore((s) => s.markDevicePaired)
   const markDeviceUnpaired = useDeviceStore((s) => s.markDeviceUnpaired)
-  const upsertDeviceMeta = useDeviceStore((s) => s.upsertDeviceMeta)
   const bootConnection = useConnection((s) => s.boot)
   const setNetworkOnline = useConnection((s) => s.setNetworkOnline)
+
   const startedRef = useRef(false)
   const mountedRef = useRef(true)
 
@@ -131,34 +128,20 @@ export default function Loda({ onNavigate }: LodaProps) {
         deviceState.selectedDeviceId,
       )
 
-      // 1. Offline-first priority: if a paired session is already persisted locally,
-      // enter /chats immediately even without mobile data/bando.
+      // 1. Kama simu HII tayari ilishaunganisha akaunti yake awali, ingia /chats moja kwa moja
       if (storedPaired?.id) {
         selectDevice(storedPaired.id)
 
-        // Verify in background without kicking offline users to QR
+        // Hakiki hali ya kifaa chake pekee (SIYO kuvuta vifaa vyote vya seva)
         void (async () => {
-          const allDevices = await fetchAllDevices()
+          const statusResult = await checkDeviceIsLoggedIn(storedPaired.id)
           if (!mountedRef.current) return
-          if (allDevices.length > 0) {
+          if (statusResult !== null) {
             setNetworkOnline(true)
-            const matched = allDevices.find(
-              (d) => extractDeviceMeta(d).id === storedPaired.id,
-            )
-            if (matched) {
-              const meta = extractDeviceMeta(matched)
-              if (isDeviceLinked(matched)) {
-                markDevicePaired(meta.id, {
-                  jid: meta.jid,
-                  displayName: meta.displayName,
-                  phone: meta.phone,
-                })
-              } else {
-                const statusResult = await checkDeviceIsLoggedIn(meta.id)
-                if (statusResult === false) {
-                  markDeviceUnpaired(meta.id)
-                }
-              }
+            if (statusResult === true) {
+              markDevicePaired(storedPaired.id)
+            } else {
+              markDeviceUnpaired(storedPaired.id)
             }
           } else {
             setNetworkOnline(false)
@@ -171,74 +154,27 @@ export default function Loda({ onNavigate }: LodaProps) {
         return
       }
 
-      // 2. No local paired session yet: check remote devices when reachable
-      const allDevices = await fetchAllDevices()
-      if (!mountedRef.current) return
-
-      if (allDevices.length > 0) {
-        setNetworkOnline(true)
-        for (const dev of allDevices) {
-          const meta = extractDeviceMeta(dev)
-          if (!meta.id) continue
-          upsertDeviceMeta({
-            id: meta.id,
-            jid: meta.jid,
-            displayName: meta.displayName,
-            phone: meta.phone,
-            isPaired: isDeviceLinked(dev),
-            lastKnownLoggedIn: isDeviceLinked(dev),
-          })
-        }
-
-        const linkedDevice = allDevices.find((d) => isDeviceLinked(d))
-        if (linkedDevice) {
-          const meta = extractDeviceMeta(linkedDevice)
-          if (meta.id) {
-            const confirmed = await checkDeviceIsLoggedIn(meta.id)
-            if (!mountedRef.current) return
-            if (confirmed !== false) {
-              markDevicePaired(meta.id, {
-                jid: meta.jid,
-                displayName: meta.displayName,
-                phone: meta.phone,
-              })
-              await delay(250)
-              if (!mountedRef.current) return
-              onNavigate?.('/chats')
-              return
-            }
-          }
-        }
-      } else {
-        setNetworkOnline(false)
+      // 2. Kama simu HII ni mpya (haijawahi ku-link):
+      // Tumia ID iliyowahi kutengenezwa kwenye simu hii pekee, AU tengeneza mpya kabisa.
+      // USIVUTE vifaa kutoka kwenye seva!
+      let targetDeviceId = deviceState.selectedDeviceId?.trim() || null
+      if (!targetDeviceId) {
+        targetDeviceId = generateAutoDeviceId()
       }
 
-      // 3. No linked session found: reuse existing or create a fresh device id for pairing
-      const currentSelectedId = useDeviceStore.getState().selectedDeviceId
-      const existingCandidateId =
-        (currentSelectedId &&
-        allDevices.some((d) => extractDeviceMeta(d).id === currentSelectedId)
-          ? currentSelectedId
-          : null) ||
-        (currentSelectedId ? currentSelectedId : null) ||
-        (allDevices[0] ? extractDeviceMeta(allDevices[0]).id : null) ||
-        null
-
-      let targetDeviceId = existingCandidateId
-
-      if (!targetDeviceId) {
-        const generatedId = generateAutoDeviceId()
-        try {
-          const created = await devicesApi.addDevice({ device_id: generatedId })
-          if (!mountedRef.current) return
-          targetDeviceId = created?.id || generatedId
-        } catch {
-          targetDeviceId = generatedId
+      try {
+        const created = await devicesApi.addDevice({ device_id: targetDeviceId })
+        if (!mountedRef.current) return
+        setNetworkOnline(true)
+        if (created) {
+          const meta = extractDeviceMeta(created)
+          if (meta.id) targetDeviceId = meta.id
         }
+      } catch {
+        // Kama tayari ilishasajiliwa kwenye seva kwa ID hii au mtandao uko chini, endelea nayo
       }
 
       selectDevice(targetDeviceId)
-
       await delay(250)
       if (!mountedRef.current) return
       onNavigate?.('/login/qr')
@@ -258,7 +194,6 @@ export default function Loda({ onNavigate }: LodaProps) {
     onNavigate,
     selectDevice,
     setNetworkOnline,
-    upsertDeviceMeta,
   ])
 
   useEffect(() => {
