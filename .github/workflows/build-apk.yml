@@ -4,6 +4,9 @@ on:
   push:
     branches: [ main ]
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -16,15 +19,17 @@ jobs:
       uses: actions/setup-node@v4
       with:
         node-version: 22
+        cache: 'npm'
 
     - name: Install dependencies
-      run: npm install
+      run: npm ci
 
     - name: Set up JDK 17
       uses: actions/setup-java@v5
       with:
         distribution: 'temurin'
         java-version: '17'
+        cache: 'gradle'
 
     - name: Setup Android SDK
       uses: android-actions/setup-android@v3
@@ -32,52 +37,11 @@ jobs:
         accept-android-sdk-licenses: true
         packages: 'platforms;android-34 build-tools;34.0.0 platform-tools'
 
-    - name: Enable KVM for Emulator
-      run: |
-        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-        sudo udevadm control --reload-rules
-        sudo udevadm trigger --name-match=kvm
-
-    - name: Clean and Build APK
+    - name: Build Release APK
       run: |
         cd android
         chmod +x gradlew
-        ./gradlew clean
         ./gradlew assembleRelease
-        ./gradlew assembleDebug -PreactNativeArchitectures=x86_64
-
-    - name: Run APK on Emulator & Capture Crash Logs
-      uses: reactivecircus/android-emulator-runner@v2
-      with:
-        api-level: 33
-        target: google_apis
-        arch: x86_64
-        profile: Nexus 6
-        disable-animations: true
-        script: |
-          set +e
-          PACKAGE_NAME=$(grep -rhE 'applicationId\s*(=|\s)\s*["'\''][^"'\'']+["'\'']' android/app/build.gradle* | head -n 1 | sed -E 's/.*["'\'']([^"'\'']+)["'\''].*/\1/')
-          echo "Detected Package Name: $PACKAGE_NAME"
-
-          DEBUG_APK=$(find android/app/build/outputs/apk/debug -name "*.apk" 2>/dev/null | head -n 1)
-          echo "Installing Debug APK for testing: $DEBUG_APK"
-          if [ -n "$DEBUG_APK" ] && [ -f "$DEBUG_APK" ]; then
-            adb install -r "$DEBUG_APK"
-          else
-            echo "Debug APK haikupatikana!"
-          fi
-
-          adb logcat -c
-          if [ -n "$PACKAGE_NAME" ]; then
-            adb shell monkey -p "$PACKAGE_NAME" -c android.intent.category.LAUNCHER 1
-          else
-            echo "Package name haikupatikana!"
-          fi
-          sleep 10
-
-          echo "================ CRASH LOGS ================"
-          adb logcat -d *:E | grep -iE "AndroidRuntime|ReactNativeJS|Exception|FATAL" || echo "Hakuna crash iliyoonekana!"
-          echo "============================================"
 
     - name: Upload APK Artifact
       uses: actions/upload-artifact@v4
@@ -87,23 +51,22 @@ jobs:
 
     - name: Tengeneza folda maalum ya apk ndani ya repo
       run: |
-        set +e
+        set -e
         mkdir -p exported-apk
 
         RELEASE_APK=$(find android/app/build/outputs/apk/release -name "*.apk" 2>/dev/null | head -n 1)
         if [ -n "$RELEASE_APK" ] && [ -f "$RELEASE_APK" ]; then
           cp "$RELEASE_APK" exported-apk/WhatsAppWebPro.apk
+        else
+          echo "Faili la APK halikuonekana!"
+          exit 1
         fi
 
         git config --global user.name "github-actions[bot]"
         git config --global user.email "github-actions[bot]@users.noreply.github.com"
 
-        if [ -f "exported-apk/WhatsAppWebPro.apk" ]; then
-          git add exported-apk/WhatsAppWebPro.apk
-          git commit -m "Auto-upload built APK [skip ci]" || echo "Hakuna mabadiliko mapya ya commit"
-          git push origin HEAD:main || git push origin HEAD:master || echo "Push imeshindikana"
-        else
-          echo "Faili la APK halikuonekana!"
-        fi
+        git add exported-apk/WhatsAppWebPro.apk
+        git commit -m "Auto-upload built APK [skip ci]" || echo "Hakuna mabadiliko mapya ya commit"
+        git push origin HEAD:main
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
