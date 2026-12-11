@@ -1,4 +1,4 @@
-name: Build Android APK 
+name: Build Android APK
 
 on:
   push:
@@ -32,12 +32,43 @@ jobs:
         accept-android-sdk-licenses: true
         packages: 'platforms;android-34 build-tools;34.0.0 platform-tools'
 
+    - name: Enable KVM for Emulator
+      run: |
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+        sudo udevadm control --reload-rules
+        sudo udevadm trigger --name-match=kvm
+
     - name: Clean and Build APK
       run: |
         cd android
         chmod +x gradlew
         ./gradlew clean
         ./gradlew assembleRelease
+        ./gradlew assembleDebug -PreactNativeArchitectures=x86_64
+
+    - name: Run APK on Emulator & Capture Crash Logs
+      uses: reactivecircus/android-emulator-runner@v2
+      with:
+        api-level: 33
+        target: google_apis
+        arch: x86_64
+        profile: Nexus 6
+        disable-animations: true
+        script: |
+          PACKAGE_NAME=$(grep -oE 'applicationId\s+["'\''][^"'\'']+["'\'']' android/app/build.gradle | head -n 1 | sed -E 's/applicationId\s+["'\'']([^"'\'']+)["'\'']/\1/')
+          echo "Detected Package Name: $PACKAGE_NAME"
+
+          DEBUG_APK=$(find android/app/build/outputs/apk/debug -name "*.apk" | head -n 1)
+          echo "Installing Debug APK for testing: $DEBUG_APK"
+          adb install -r "$DEBUG_APK"
+
+          adb logcat -c
+          adb shell monkey -p "$PACKAGE_NAME" -c android.intent.category.LAUNCHER 1
+          sleep 10
+
+          echo "================ CRASH LOGS ================"
+          adb logcat -d *:E | grep -iE "AndroidRuntime|ReactNativeJS|Exception|FATAL" || echo "Hakuna crash iliyoonekana!"
+          echo "============================================"
 
     - name: Upload APK Artifact
       uses: actions/upload-artifact@v4
@@ -49,14 +80,11 @@ jobs:
       run: |
         mkdir -p exported-apk
         
-        # Tafuta na ukilipe faili la APK lililojengwa kwenda kwenye folda mpya
-        find android/app/build/outputs/apk/ -name "*.apk" -exec cp {} exported-apk/WhatsAppWebPro.apk \;
+        find android/app/build/outputs/apk/release/ -name "*.apk" -exec cp {} exported-apk/WhatsAppWebPro.apk \;
         
-        # Weka mipangilio ya mtumiaji wa git kwa ajili ya kujitengenezea commit ya kiotomatiki
         git config --global user.name "github-actions[bot]"
         git config --global user.email "github-actions[bot]@users.noreply.github.com"
         
-        # Angalia kama faili lipo ndipo ufanye git push
         if [ -f "exported-apk/WhatsAppWebPro.apk" ]; then
           git add exported-apk/WhatsAppWebPro.apk
           git commit -m "Auto-upload built APK [skip ci]" || echo "Hakuna mabadiliko mapya ya commit"
