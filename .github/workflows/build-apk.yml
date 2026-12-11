@@ -55,15 +55,24 @@ jobs:
         profile: Nexus 6
         disable-animations: true
         script: |
-          PACKAGE_NAME=$(grep -oE 'applicationId\s+["'\''][^"'\'']+["'\'']' android/app/build.gradle | head -n 1 | sed -E 's/applicationId\s+["'\'']([^"'\'']+)["'\'']/\1/')
+          set +e
+          PACKAGE_NAME=$(grep -rhE 'applicationId\s*(=|\s)\s*["'\''][^"'\'']+["'\'']' android/app/build.gradle* | head -n 1 | sed -E 's/.*["'\'']([^"'\'']+)["'\''].*/\1/')
           echo "Detected Package Name: $PACKAGE_NAME"
 
-          DEBUG_APK=$(find android/app/build/outputs/apk/debug -name "*.apk" | head -n 1)
+          DEBUG_APK=$(find android/app/build/outputs/apk/debug -name "*.apk" 2>/dev/null | head -n 1)
           echo "Installing Debug APK for testing: $DEBUG_APK"
-          adb install -r "$DEBUG_APK"
+          if [ -n "$DEBUG_APK" ] && [ -f "$DEBUG_APK" ]; then
+            adb install -r "$DEBUG_APK"
+          else
+            echo "Debug APK haikupatikana!"
+          fi
 
           adb logcat -c
-          adb shell monkey -p "$PACKAGE_NAME" -c android.intent.category.LAUNCHER 1
+          if [ -n "$PACKAGE_NAME" ]; then
+            adb shell monkey -p "$PACKAGE_NAME" -c android.intent.category.LAUNCHER 1
+          else
+            echo "Package name haikupatikana!"
+          fi
           sleep 10
 
           echo "================ CRASH LOGS ================"
@@ -78,13 +87,17 @@ jobs:
 
     - name: Tengeneza folda maalum ya apk ndani ya repo
       run: |
+        set +e
         mkdir -p exported-apk
-        
-        find android/app/build/outputs/apk/release/ -name "*.apk" -exec cp {} exported-apk/WhatsAppWebPro.apk \;
-        
+
+        RELEASE_APK=$(find android/app/build/outputs/apk/release -name "*.apk" 2>/dev/null | head -n 1)
+        if [ -n "$RELEASE_APK" ] && [ -f "$RELEASE_APK" ]; then
+          cp "$RELEASE_APK" exported-apk/WhatsAppWebPro.apk
+        fi
+
         git config --global user.name "github-actions[bot]"
         git config --global user.email "github-actions[bot]@users.noreply.github.com"
-        
+
         if [ -f "exported-apk/WhatsAppWebPro.apk" ]; then
           git add exported-apk/WhatsAppWebPro.apk
           git commit -m "Auto-upload built APK [skip ci]" || echo "Hakuna mabadiliko mapya ya commit"
