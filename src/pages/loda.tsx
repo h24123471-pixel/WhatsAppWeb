@@ -100,7 +100,6 @@ export default function Loda({ onNavigate }: LodaProps) {
   const selectDevice = useDeviceStore((s) => s.selectDevice)
   const markDevicePaired = useDeviceStore((s) => s.markDevicePaired)
   const markDeviceUnpaired = useDeviceStore((s) => s.markDeviceUnpaired)
-  const upsertDeviceMeta = useDeviceStore((s) => s.upsertDeviceMeta)
   const bootConnection = useConnection((s) => s.boot)
   const setNetworkOnline = useConnection((s) => s.setNetworkOnline)
   const startedRef = useRef(false)
@@ -130,6 +129,7 @@ export default function Loda({ onNavigate }: LodaProps) {
         deviceState.selectedDeviceId,
       )
 
+      // 1. Kama kifaa hiki tayari kina session iliyohifadhiwa kwenye simu hii, tumia hiyo hiyo tu
       if (storedPaired?.id) {
         selectDevice(storedPaired.id)
 
@@ -167,68 +167,18 @@ export default function Loda({ onNavigate }: LodaProps) {
         return
       }
 
-      const allDevices = await fetchAllDevices()
-      if (!mountedRef.current) return
+      // 2. Kama hakuna session iliyohifadhiwa kwenye simu hii (mtumiaji mpya wa APK):
+      // USICHUKUE device yoyote kutoka orodha ya backend; tengeneza device ID mpya kwa mtumiaji huyu
+      const newDeviceId = generateAutoDeviceId()
+      let targetDeviceId = newDeviceId
 
-      if (allDevices.length > 0) {
+      try {
+        const created = await devicesApi.addDevice({ device_id: newDeviceId })
+        if (!mountedRef.current) return
         setNetworkOnline(true)
-        for (const dev of allDevices) {
-          const meta = extractDeviceMeta(dev)
-          if (!meta.id) continue
-          upsertDeviceMeta({
-            id: meta.id,
-            jid: meta.jid,
-            displayName: meta.displayName,
-            phone: meta.phone,
-            isPaired: isDeviceLinked(dev),
-            lastKnownLoggedIn: isDeviceLinked(dev),
-          })
-        }
-
-        const linkedDevice = allDevices.find((d) => isDeviceLinked(d))
-        if (linkedDevice) {
-          const meta = extractDeviceMeta(linkedDevice)
-          if (meta.id) {
-            const confirmed = await checkDeviceIsLoggedIn(meta.id)
-            if (!mountedRef.current) return
-            if (confirmed !== false) {
-              markDevicePaired(meta.id, {
-                jid: meta.jid,
-                displayName: meta.displayName,
-                phone: meta.phone,
-              })
-              await delay(250)
-              if (!mountedRef.current) return
-              onNavigate?.('/chats')
-              return
-            }
-          }
-        }
-      } else {
-        setNetworkOnline(false)
-      }
-
-      const currentSelectedId = useDeviceStore.getState().selectedDeviceId
-      const existingCandidateId =
-        (currentSelectedId &&
-        allDevices.some((d) => extractDeviceMeta(d).id === currentSelectedId)
-          ? currentSelectedId
-          : null) ||
-        (currentSelectedId ? currentSelectedId : null) ||
-        (allDevices[0] ? extractDeviceMeta(allDevices[0]).id : null) ||
-        null
-
-      let targetDeviceId = existingCandidateId
-
-      if (!targetDeviceId) {
-        const generatedId = generateAutoDeviceId()
-        try {
-          const created = await devicesApi.addDevice({ device_id: generatedId })
-          if (!mountedRef.current) return
-          targetDeviceId = created?.id || generatedId
-        } catch {
-          targetDeviceId = generatedId
-        }
+        targetDeviceId = created?.id || newDeviceId
+      } catch {
+        if (!mountedRef.current) return
       }
 
       selectDevice(targetDeviceId)
@@ -238,8 +188,7 @@ export default function Loda({ onNavigate }: LodaProps) {
       onNavigate?.('/login/qr')
     } catch {
       if (!mountedRef.current) return
-      const fallbackDeviceId =
-        useDeviceStore.getState().selectedDeviceId || generateAutoDeviceId()
+      const fallbackDeviceId = generateAutoDeviceId()
       selectDevice(fallbackDeviceId)
       await delay(250)
       if (!mountedRef.current) return
@@ -252,7 +201,6 @@ export default function Loda({ onNavigate }: LodaProps) {
     onNavigate,
     selectDevice,
     setNetworkOnline,
-    upsertDeviceMeta,
   ])
 
   useEffect(() => {
