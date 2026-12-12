@@ -13,7 +13,7 @@ import { deviceStatus, loginDevice } from '../../api/devices'
 import type { LoginQr, RegistryDevice } from '../../api/types'
 import { useAppInfo } from '../../hooks/use-app-info'
 import { toApiError } from '../../lib/api-error'
-import { onWsEvent } from '../../lib/events'
+import { extractEventFields, onWsEvent } from '../../lib/events'
 import { rerootServerUrl } from '../../lib/url'
 import { useConnection } from '../../stores/connection'
 import { useDeviceStore } from '../../stores/device'
@@ -21,6 +21,18 @@ import { useDeviceStore } from '../../stores/device'
 const STATUS_POLL_MS = 3_000
 
 export type FeedbackHandler = (message: string, variant: 'success' | 'error') => void
+
+function isStatusLoggedIn(status: unknown): boolean {
+  if (!status || typeof status !== 'object') return false
+  const rec = status as Record<string, unknown>
+  return Boolean(
+    rec.is_logged_in === true ||
+      rec.logged_in === true ||
+      rec.connected === true ||
+      rec.state === 'logged_in' ||
+      rec.state === 'connected',
+  )
+}
 
 export function LoginQrDialog({
   device,
@@ -43,7 +55,7 @@ export function LoginQrDialog({
   const [qr, setQr] = useState<LoginQr | null>(null)
   const [secondsLeft, setSecondsLeft] = useState(0)
   const [error, setError] = useState<string | null>(null)
-  const deviceId = device?.id ?? null
+  const deviceId = device?.id?.trim() || null
   const succeededRef = useRef(false)
 
   const openPhonePairing = useCallback(() => {
@@ -57,6 +69,7 @@ export function LoginQrDialog({
     (statusMeta?: { jid?: string; displayName?: string }) => {
       if (succeededRef.current || !deviceId) return
       succeededRef.current = true
+      selectDevice(deviceId)
       markDevicePaired(deviceId, {
         jid: statusMeta?.jid ?? device?.jid ?? undefined,
         displayName: statusMeta?.displayName ?? device?.display_name ?? undefined,
@@ -71,73 +84,88 @@ export function LoginQrDialog({
         onOpenChange(false)
       }
     },
-    [device, deviceId, markDevicePaired, onFeedback, onLoginSuccess, onOpenChange, queryClient],
+    [device, deviceId, markDevicePaired, onFeedback, onLoginSuccess, onOpenChange, queryClient, selectDevice],
   )
 
-  const requestQr = useCallback(async (id: string) => {
-    setError(null)
-    try {
-      const response = await loginDevice(id)
-      setQr(response)
-      setSecondsLeft(Math.max(1, Math.round(response.qr_duration)))
-    } catch (err) {
-      const apiError = toApiError(err)
-      if (apiError.code === 'ALREADY_LOGGED_IN') {
-        setError('This device is already logged in.')
-      } else {
-        setError(apiError.message)
+  const checkAndCompleteIfLoggedIn = useCallback(
+    async (id: string) => {
+      try {
+        const status = await deviceStatus(id)
+        const rec =
+          status && typeof status === 'object'
+            ? (status as Record<string, unknown>)
+            : null
+        if (isStatusLoggedIn(status)) {
+          succeed({
+            jid: typeof rec?.jid === 'string' ? rec.jid : undefined,
+            displayName:
+              typeof rec?.display_name === 'string' ? rec.display_name : undefined,
+          })
+          return true
+        }
+      } catch {
+        // ignore polling error
       }
-    }
-  }, [])
+      return false
+    },
+    [succeed],
+  )
+
+  const requestQr = useCallback(
+    async (id: string) => {
+      setError(null)
+      try {
+        const response = await loginDevice(id)
+        setQr(response)
+        setSecondsLeft(Math.max(1, Math.round(response.qr_duration)))
+      } catch (err) {
+        const apiError = toApiError(err)
+        if (apiError.code === 'ALREADY_LOGGED_IN') {
+          const completed = await checkAndCompleteIfLoggedIn(id)
+          if (!completed) {
+            setError('This device is already logged in.')
+          }
+        } else {
+          setError(apiError.message)
+        }
+      }
+    },
+    [checkAndCompleteIfLoggedIn],
+  )
 
   useEffect(() => {
     if (!deviceId) return
+    const activeId = deviceId
     succeededRef.current = false
-    selectDevice(deviceId)
+    selectDevice(activeId)
     setQr(null)
-    void requestQr(deviceId)
+    void requestQr(activeId)
 
     const poll = setInterval(() => {
-      void deviceStatus(deviceId)
-        .then((status: { is_logged_in?: boolean; jid?: string; display_name?: string }) => {
-          if (status.is_logged_in) {
-            succeed({
-              jid: typeof status.jid === 'string' ? status.jid : undefined,
-              displayName:
-                typeof status.display_name === 'string' ? status.display_name : undefined,
-            })
-          }
-        })
-        .catch(() => undefined)
+      void checkAndCompleteIfLoggedIn(activeId)
     }, STATUS_POLL_MS)
 
     const offLogin = onWsEvent((event) => {
       if (event.code !== 'LOGIN_SUCCESS') return
-      void deviceStatus(deviceId)
-        .then((status: { is_logged_in?: boolean; jid?: string; display_name?: string }) => {
-          if (status.is_logged_in) {
-            succeed({
-              jid: typeof status.jid === 'string' ? status.jid : undefined,
-              displayName:
-                typeof status.display_name === 'string' ? status.display_name : undefined,
-            })
-          }
-        })
-        .catch(() => undefined)
+      const parsed = extractEventFields(event.result)
+      const eventDeviceId = parsed.deviceId?.trim() || null
+      if (eventDeviceId && eventDeviceId !== activeId) return
+      void checkAndCompleteIfLoggedIn(activeId)
     })
 
     return () => {
       clearInterval(poll)
       offLogin()
     }
-  }, [deviceId, requestQr, selectDevice, succeed])
+  }, [checkAndCompleteIfLoggedIn, deviceId, requestQr, selectDevice])
 
   useEffect(() => {
     if (!deviceId || !qr) return
+    const activeId = deviceId
     const timer = setInterval(() => {
       setSecondsLeft((seconds) => {
         if (seconds <= 1) {
-          void requestQr(deviceId)
+          void requestQr(activeId)
           return 0
         }
         return seconds - 1
