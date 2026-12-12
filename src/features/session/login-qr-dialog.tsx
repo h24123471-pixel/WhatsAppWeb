@@ -117,7 +117,10 @@ export function LoginQrDialog({
       try {
         const response = await loginDevice(id)
         setQr(response)
-        setSecondsLeft(Math.max(1, Math.round(response.qr_duration)))
+        const rawDuration = Number(response?.qr_duration)
+        const safeDuration =
+          Number.isFinite(rawDuration) && rawDuration > 0 ? Math.round(rawDuration) : 30
+        setSecondsLeft(Math.max(1, safeDuration))
       } catch (err) {
         const apiError = toApiError(err)
         if (apiError.code === 'ALREADY_LOGGED_IN') {
