@@ -37,6 +37,18 @@ function formatGroupedPhone(dial: string, digits: string): string {
   return `${dial} ${groups.join(' ')}`.trim()
 }
 
+function isStatusLoggedIn(status: unknown): boolean {
+  if (!status || typeof status !== 'object') return false
+  const rec = status as Record<string, unknown>
+  return Boolean(
+    rec.is_logged_in === true ||
+      rec.logged_in === true ||
+      rec.connected === true ||
+      rec.state === 'logged_in' ||
+      rec.state === 'connected',
+  )
+}
+
 export function LoginCodeDialog({
   device,
   onOpenChange,
@@ -54,6 +66,7 @@ export function LoginCodeDialog({
 }) {
   const queryClient = useQueryClient()
   const markDevicePaired = useDeviceStore((s) => s.markDevicePaired)
+  const selectDevice = useDeviceStore((s) => s.selectDevice)
   const [selectedCountry, setSelectedCountry] = useState<CountryOption>(
     () => WORLD_COUNTRIES.find((c) => c.code === 'tz') ?? WORLD_COUNTRIES[0],
   )
@@ -64,12 +77,21 @@ export function LoginCodeDialog({
   const [submitting, setSubmitting] = useState(false)
   const [copied, setCopied] = useState(false)
   const [phoneError, setPhoneError] = useState<string | null>(null)
-  const deviceId = device?.id ?? null
+  const deviceId = device?.id?.trim() || null
   const succeededRef = useRef(false)
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const openQrLogin = useCallback(() => {
     onNavigateQrLogin?.()
   }, [onNavigateQrLogin])
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current)
+      }
+    }
+  }, [])
 
   useEffect(() => {
     if (!deviceId) return
@@ -84,23 +106,29 @@ export function LoginCodeDialog({
 
   useEffect(() => {
     if (!deviceId || !pairCode) return
+    const activeId = deviceId
     const poll = setInterval(() => {
-      void deviceStatus(deviceId)
-        .then((status: { is_logged_in: any; jid?: string; display_name?: string }) => {
-          if (status.is_logged_in && !succeededRef.current) {
+      void deviceStatus(activeId)
+        .then((status) => {
+          const rec =
+            status && typeof status === 'object'
+              ? (status as Record<string, unknown>)
+              : null
+          if (isStatusLoggedIn(status) && !succeededRef.current) {
             succeededRef.current = true
-            markDevicePaired(deviceId, {
-              jid: typeof status.jid === 'string' ? status.jid : undefined,
+            selectDevice(activeId)
+            markDevicePaired(activeId, {
+              jid: typeof rec?.jid === 'string' ? rec.jid : undefined,
               displayName:
-                typeof status.display_name === 'string'
-                  ? status.display_name
+                typeof rec?.display_name === 'string'
+                  ? rec.display_name
                   : submittedPhoneLabel || undefined,
               phone: submittedPhoneLabel || undefined,
             })
             onFeedback?.('Device paired successfully', 'success')
             void queryClient.invalidateQueries({ queryKey: ['devices'] })
             void queryClient.invalidateQueries({
-              predicate: (q) => q.queryKey.includes(deviceId),
+              predicate: (q) => q.queryKey.includes(activeId),
             })
             onLoginSuccess?.()
             if (onOpenChange) {
@@ -119,11 +147,16 @@ export function LoginCodeDialog({
     onOpenChange,
     pairCode,
     queryClient,
+    selectDevice,
     submittedPhoneLabel,
   ])
 
   const onSubmit = useCallback(async () => {
-    if (!deviceId || submitting) return
+    if (submitting) return
+    if (!deviceId) {
+      setPhoneError('Device session is not ready. Please reopen and try again.')
+      return
+    }
     const digits = phone.replace(/\D/g, '').replace(/^0+/, '')
     if (!digits || digits.length < 6) {
       setPhoneError('Please enter a valid phone number.')
@@ -133,6 +166,7 @@ export function LoginCodeDialog({
     setPhoneError(null)
     setDropdownOpen(false)
     setSubmitting(true)
+    selectDevice(deviceId)
     const dialDigits = selectedCountry.dial.replace(/\D/g, '')
     const fullPhone = `${dialDigits}${digits}`
 
@@ -145,7 +179,7 @@ export function LoginCodeDialog({
     } finally {
       setSubmitting(false)
     }
-  }, [deviceId, submitting, phone, selectedCountry, onFeedback])
+  }, [deviceId, submitting, phone, selectedCountry, selectDevice, onFeedback])
 
   const codeChars = useMemo(() => {
     if (!pairCode) return []
@@ -165,12 +199,17 @@ export function LoginCodeDialog({
         : pairCode
     await onCopyCode?.(formatted)
     setCopied(true)
-    setTimeout(() => setCopied(false), 2_000)
+    if (copyTimerRef.current) {
+      clearTimeout(copyTimerRef.current)
+    }
+    copyTimerRef.current = setTimeout(() => setCopied(false), 2_000)
   }
 
   const handleEditPhone = () => {
+    succeededRef.current = false
     setPairCode(null)
     setCopied(false)
+    setPhoneError(null)
   }
 
   const nextDisabled = submitting || !phone.trim()
