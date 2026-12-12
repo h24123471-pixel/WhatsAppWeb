@@ -67,15 +67,19 @@ export function joinUrl(base: string, path: string): string {
  * points at the server root.
  */
 export function rerootServerUrl(baseUrl: string, serverUrl: string, serverBasePath = ''): string {
+  const raw = typeof serverUrl === 'string' ? serverUrl.trim() : ''
+  if (!raw) return baseUrl.replace(/\/+$/, '')
+
   let path: string
   try {
-    const parsed = new URL(serverUrl)
-    path = parsed.pathname + parsed.search
+    const parsed = new URL(raw)
+    path = `${parsed.pathname}${parsed.search}`
   } catch {
-    path = serverUrl
+    path = raw
   }
-  if (serverBasePath && path.startsWith(serverBasePath)) {
-    path = path.slice(serverBasePath.length)
+  const cleanBasePath = typeof serverBasePath === 'string' ? serverBasePath.trim() : ''
+  if (cleanBasePath && path.startsWith(cleanBasePath)) {
+    path = path.slice(cleanBasePath.length)
   }
   return joinUrl(baseUrl, path)
 }
