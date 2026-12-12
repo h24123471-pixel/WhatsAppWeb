@@ -112,7 +112,7 @@ export function LoginCodeDialog({
         .then((status) => {
           const rec =
             status && typeof status === 'object'
-              ? (status as Record<string, unknown>)
+              ? (status as unknown as Record<string, unknown>)
               : null
           if (isStatusLoggedIn(status) && !succeededRef.current) {
             succeededRef.current = true
