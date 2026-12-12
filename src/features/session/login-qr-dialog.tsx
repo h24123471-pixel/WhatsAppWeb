@@ -1,43 +1,26 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  ActivityIndicator,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native'
-import { useQueryClient } from '@tanstack/react-query'
-import { deviceStatus, loginDevice } from '../../api/devices'
-import type { LoginQr, RegistryDevice } from '../../api/types'
-import { useAppInfo } from '../../hooks/use-app-info'
-import { toApiError } from '../../lib/api-error'
-import { extractEventFields, onWsEvent } from '../../lib/events'
-import { rerootServerUrl } from '../../lib/url'
-import { useConnection } from '../../stores/connection'
-import { useDeviceStore } from '../../stores/device'
-
-const STATUS_POLL_MS = 3_000
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import type { RegistryDevice } from '../../api/types'
 
 export type FeedbackHandler = (message: string, variant: 'success' | 'error') => void
 
-function isStatusLoggedIn(status: unknown): boolean {
-  if (!status || typeof status !== 'object') return false
-  const rec = status as Record<string, unknown>
-  return Boolean(
-    rec.is_logged_in === true ||
-      rec.logged_in === true ||
-      rec.connected === true ||
-      rec.state === 'logged_in' ||
-      rec.state === 'connected',
-  )
-}
+const STEPS = [
+  'Tap Continue below to move to device pairing.',
+  'Choose phone number pairing and enter your pairing code.',
+  'Confirm the pairing on your phone to start messaging.',
+]
+
+const BENEFITS = [
+  'Fast and clean interface designed for everyday messaging.',
+  'Easy device pairing using a pairing code without complex setup.',
+  'Real-time updates and smooth chat navigation.',
+  'Built to stay responsive and reliable across sessions.',
+  'Simple controls to manage your connected devices.',
+]
 
 export function LoginQrDialog({
   device,
   onOpenChange,
   onNavigatePhonePairing,
-  onLoginSuccess,
-  onFeedback,
 }: {
   device: RegistryDevice | null
   onOpenChange?: (open: boolean) => void
@@ -45,234 +28,70 @@ export function LoginQrDialog({
   onLoginSuccess?: () => void
   onFeedback?: FeedbackHandler
 }) {
-  const queryClient = useQueryClient()
-  const baseUrl = useConnection((state: { baseUrl: any }) => state.baseUrl)
-  const selectDevice = useDeviceStore((s) => s.selectDevice)
-  const markDevicePaired = useDeviceStore((s) => s.markDevicePaired)
-  const { data: info } = useAppInfo()
-  const [qr, setQr] = useState<LoginQr | null>(null)
-  const [secondsLeft, setSecondsLeft] = useState(0)
-  const [error, setError] = useState<string | null>(null)
-  const deviceId = device?.id?.trim() || null
-  const succeededRef = useRef(false)
-
-  const openPhonePairing = useCallback(() => {
-    if (deviceId) {
-      selectDevice(deviceId)
+  const handleContinue = () => {
+    if (onNavigatePhonePairing) {
+      onNavigatePhonePairing()
+      return
     }
-    onNavigatePhonePairing?.()
-  }, [deviceId, onNavigatePhonePairing, selectDevice])
-
-  const succeed = useCallback(
-    (statusMeta?: { jid?: string; displayName?: string }) => {
-      if (succeededRef.current || !deviceId) return
-      succeededRef.current = true
-      selectDevice(deviceId)
-      markDevicePaired(deviceId, {
-        jid: statusMeta?.jid ?? device?.jid ?? undefined,
-        displayName: statusMeta?.displayName ?? device?.display_name ?? undefined,
-      })
-      onFeedback?.('Device paired successfully', 'success')
-      void queryClient.invalidateQueries({ queryKey: ['devices'] })
-      void queryClient.invalidateQueries({
-        predicate: (q) => q.queryKey.includes(deviceId),
-      })
-      onLoginSuccess?.()
-      if (onOpenChange) {
-        onOpenChange(false)
-      }
-    },
-    [
-      device,
-      deviceId,
-      markDevicePaired,
-      onFeedback,
-      onLoginSuccess,
-      onOpenChange,
-      queryClient,
-      selectDevice,
-    ],
-  )
-
-  const checkAndCompleteIfLoggedIn = useCallback(
-    async (id: string) => {
-      try {
-        const status = await deviceStatus(id)
-        const rec =
-          status && typeof status === 'object'
-            ? (status as unknown as Record<string, unknown>)
-            : null
-        if (isStatusLoggedIn(status)) {
-          succeed({
-            jid: typeof rec?.jid === 'string' ? rec.jid : undefined,
-            displayName:
-              typeof rec?.display_name === 'string' ? rec.display_name : undefined,
-          })
-          return true
-        }
-      } catch {
-        // ignore polling error
-      }
-      return false
-    },
-    [succeed],
-  )
-
-  const requestQr = useCallback(
-    async (id: string) => {
-      setError(null)
-      try {
-        const response = await loginDevice(id)
-        setQr(response)
-        const rawDuration = Number(response?.qr_duration)
-        const safeDuration =
-          Number.isFinite(rawDuration) && rawDuration > 0 ? Math.round(rawDuration) : 30
-        setSecondsLeft(Math.max(1, safeDuration))
-      } catch (err) {
-        const apiError = toApiError(err)
-        if (apiError.code === 'ALREADY_LOGGED_IN') {
-          const completed = await checkAndCompleteIfLoggedIn(id)
-          if (!completed) {
-            setError('This device is already logged in.')
-          }
-        } else {
-          setError(apiError.message)
-        }
-      }
-    },
-    [checkAndCompleteIfLoggedIn],
-  )
-
-  useEffect(() => {
-    if (!deviceId) return
-    const activeId = deviceId
-    succeededRef.current = false
-    selectDevice(activeId)
-    setQr(null)
-    void requestQr(activeId)
-
-    const poll = setInterval(() => {
-      void checkAndCompleteIfLoggedIn(activeId)
-    }, STATUS_POLL_MS)
-
-    const offLogin = onWsEvent((event) => {
-      if (event.code !== 'LOGIN_SUCCESS') return
-      const parsed = extractEventFields(event.result)
-      const eventDeviceId = parsed.deviceId?.trim() || null
-      if (eventDeviceId && eventDeviceId !== activeId) return
-      void checkAndCompleteIfLoggedIn(activeId)
-    })
-
-    return () => {
-      clearInterval(poll)
-      offLogin()
-    }
-  }, [checkAndCompleteIfLoggedIn, deviceId, requestQr, selectDevice])
-
-  useEffect(() => {
-    if (!deviceId || !qr) return
-    const activeId = deviceId
-    const timer = setInterval(() => {
-      setSecondsLeft((seconds) => {
-        if (seconds <= 1) {
-          void requestQr(activeId)
-          return 0
-        }
-        return seconds - 1
-      })
-    }, 1_000)
-    return () => clearInterval(timer)
-  }, [deviceId, qr, requestQr])
-
-  const qrResolvedUrl = useMemo(() => {
-    if (!qr?.qr_link || !baseUrl) return null
-    const resolved = rerootServerUrl(
-      String(baseUrl),
-      String(qr.qr_link),
-      info?.base_path ?? '',
-    )
-    return /^https?:\/\//i.test(resolved) ? resolved : null
-  }, [qr, baseUrl, info?.base_path])
+    onOpenChange?.(false)
+  }
 
   return (
     <View style={styles.screen}>
       <View style={styles.card}>
-        <View style={styles.qrSection}>
-          <View style={styles.qrFrame}>
-            {error ? (
-              <View style={styles.errorBox}>
-                <Text style={styles.errorIcon}>!</Text>
-                <Text style={styles.errorText}>{error}</Text>
-                {deviceId ? (
-                  <TouchableOpacity
-                    style={styles.retryBtn}
-                    onPress={() => void requestQr(deviceId)}
-                    activeOpacity={0.8}
-                  >
-                    <Text style={styles.retryBtnText}>↻ Retry</Text>
-                  </TouchableOpacity>
-                ) : null}
-              </View>
-            ) : qr ? (
-              <View style={styles.previewBox}>
-                <Text style={styles.previewBadge}>QR READY (NO IMAGE TEST)</Text>
-                <Text style={styles.previewUrl} numberOfLines={3}>
-                  {qrResolvedUrl || String(qr.qr_link || 'No QR link returned')}
-                </Text>
-              </View>
-            ) : (
-              <View style={styles.loadingBox}>
-                <ActivityIndicator size="small" color="#25d366" />
-                <Text style={styles.loadingText}>Generating QR code…</Text>
-              </View>
-            )}
+        <View style={styles.headerRow}>
+          <View style={styles.badge}>
+            <Text style={styles.badgeText}>WA</Text>
+          </View>
+          <View style={styles.titleBlock}>
+            <Text style={styles.heading}>Welcome</Text>
+            {device ? (
+              <Text style={styles.deviceLabel}>
+                Device: {device.display_name || device.id}
+              </Text>
+            ) : null}
           </View>
         </View>
 
-        <Text style={styles.heading}>Scan to log in</Text>
+        <Text style={styles.message}>
+          Thank you for installing WhatsApp Web for Android. Follow the steps
+          below to get started and tap Continue to pair your device.
+        </Text>
 
-        {!error && qr ? (
-          <Text style={styles.timerLine}>
-            {device ? `${device.display_name || device.id} · ` : ''}
-            Refreshes in <Text style={styles.timerHighlight}>{secondsLeft}s</Text>
-          </Text>
-        ) : null}
-
-        <View style={styles.stepsList}>
-          <View style={styles.stepRow}>
-            <View style={styles.stepCircle}>
-              <Text style={styles.stepNum}>1</Text>
-            </View>
-            <Text style={styles.stepText}>
-              Scan the QR code with your phone&apos;s camera
-            </Text>
+        <View style={styles.sectionBox}>
+          <Text style={styles.sectionTitle}>How to get started</Text>
+          <View style={styles.list}>
+            {STEPS.map((step, index) => (
+              <View key={step} style={styles.itemRow}>
+                <View style={styles.numCircle}>
+                  <Text style={styles.numText}>{index + 1}</Text>
+                </View>
+                <Text style={styles.itemText}>{step}</Text>
+              </View>
+            ))}
           </View>
+        </View>
 
-          <View style={styles.stepRow}>
-            <View style={styles.stepCircle}>
-              <Text style={styles.stepNum}>2</Text>
-            </View>
-            <Text style={styles.stepText}>
-              Tap the link to open WhatsApp <Text style={styles.inlineChip}>WA</Text>
-            </Text>
-          </View>
-
-          <View style={styles.stepRow}>
-            <View style={styles.stepCircle}>
-              <Text style={styles.stepNum}>3</Text>
-            </View>
-            <Text style={styles.stepText}>
-              Scan the QR code again to link to your account
-            </Text>
+        <View style={styles.sectionBox}>
+          <Text style={styles.sectionTitle}>Benefits of using this app</Text>
+          <View style={styles.list}>
+            {BENEFITS.map((benefit, index) => (
+              <View key={benefit} style={styles.itemRow}>
+                <View style={styles.benefitCircle}>
+                  <Text style={styles.benefitNumText}>{index + 1}</Text>
+                </View>
+                <Text style={styles.itemText}>{benefit}</Text>
+              </View>
+            ))}
           </View>
         </View>
 
         <TouchableOpacity
-          style={styles.phoneLinkBtn}
-          onPress={openPhonePairing}
-          activeOpacity={0.75}
+          style={styles.continueBtn}
+          onPress={handleContinue}
+          activeOpacity={0.8}
         >
-          <Text style={styles.phoneLinkText}>Log in with phone number ›</Text>
+          <Text style={styles.continueBtnText}>Continue</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -287,7 +106,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: '#0b141a',
     paddingHorizontal: 16,
-    paddingVertical: 24,
+    paddingVertical: 20,
   },
   card: {
     width: '100%',
@@ -296,165 +115,119 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#222e35',
     backgroundColor: '#111b21',
-    paddingHorizontal: 24,
-    paddingVertical: 28,
+    paddingHorizontal: 20,
+    paddingVertical: 24,
+    gap: 14,
   },
-  qrSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 20,
-  },
-  qrFrame: {
-    width: 210,
-    height: 210,
-    borderRadius: 14,
-    backgroundColor: '#182229',
-    borderWidth: 1,
-    borderColor: '#2a3942',
-    padding: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  previewBox: {
-    width: '100%',
-    height: '100%',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  previewBadge: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#25d366',
-    textAlign: 'center',
-  },
-  previewUrl: {
-    fontSize: 11,
-    color: '#aebac1',
-    textAlign: 'center',
-  },
-  loadingBox: {
-    width: '100%',
-    height: '100%',
-    borderRadius: 10,
-    backgroundColor: '#0b141a',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-  },
-  loadingText: {
-    fontSize: 12,
-    color: '#8696a0',
-  },
-  errorBox: {
-    width: '100%',
-    height: '100%',
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: 'rgba(241, 92, 109, 0.45)',
-    backgroundColor: '#1a1216',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-  },
-  errorIcon: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: 'rgba(241, 92, 109, 0.2)',
-    color: '#f15c6d',
-    fontSize: 13,
-    fontWeight: '700',
-    textAlign: 'center',
-    lineHeight: 22,
-  },
-  errorText: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: '#f15c6d',
-    textAlign: 'center',
-  },
-  retryBtn: {
-    marginTop: 4,
+  headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    borderRadius: 999,
-    backgroundColor: '#25d366',
-    paddingHorizontal: 14,
-    paddingVertical: 6,
+    gap: 12,
   },
-  retryBtnText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#0b141a',
+  titleBlock: {
+    flex: 1,
+    gap: 2,
+  },
+  badge: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(37, 211, 102, 0.14)',
+    borderWidth: 1,
+    borderColor: '#25d366',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#25d366',
   },
   heading: {
-    fontSize: 22,
-    fontWeight: '600',
+    fontSize: 20,
+    fontWeight: '700',
     color: '#e9edef',
-    textAlign: 'center',
-    marginBottom: 6,
   },
-  timerLine: {
+  deviceLabel: {
     fontSize: 12,
     color: '#8696a0',
-    textAlign: 'center',
-    marginBottom: 18,
   },
-  timerHighlight: {
-    fontWeight: '700',
-    color: '#25d366',
+  message: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: '#aebac1',
   },
-  stepsList: {
-    gap: 12,
-    marginBottom: 22,
-  },
-  stepRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  stepCircle: {
-    width: 24,
-    height: 24,
+  sectionBox: {
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#2a3942',
+    borderColor: '#222e35',
+    backgroundColor: '#0b141a',
+    padding: 12,
+    gap: 10,
+  },
+  sectionTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#e9edef',
+  },
+  list: {
+    gap: 8,
+  },
+  itemRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  numCircle: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
     backgroundColor: '#202c33',
+    borderWidth: 1,
+    borderColor: '#2a3942',
     alignItems: 'center',
     justifyContent: 'center',
+    marginTop: 1,
   },
-  stepNum: {
-    fontSize: 12,
-    fontWeight: '600',
+  numText: {
+    fontSize: 11,
+    fontWeight: '700',
     color: '#e9edef',
   },
-  stepText: {
-    flex: 1,
-    fontSize: 14,
-    lineHeight: 20,
-    color: '#e9edef',
+  benefitCircle: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: 'rgba(37, 211, 102, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(37, 211, 102, 0.45)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
   },
-  inlineChip: {
+  benefitNumText: {
     fontSize: 11,
     fontWeight: '700',
     color: '#25d366',
-    backgroundColor: 'rgba(37, 211, 102, 0.14)',
   },
-  phoneLinkBtn: {
-    flexDirection: 'row',
+  itemText: {
+    flex: 1,
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: '#e9edef',
+  },
+  continueBtn: {
+    width: '100%',
+    marginTop: 4,
+    borderRadius: 10,
+    backgroundColor: '#25d366',
+    paddingVertical: 13,
     alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 2,
-    paddingVertical: 4,
+    justifyContent: 'center',
   },
-  phoneLinkText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#25d366',
-    textDecorationLine: 'underline',
+  continueBtnText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#0b141a',
   },
 })
