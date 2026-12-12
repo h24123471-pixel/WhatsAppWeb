@@ -8,7 +8,6 @@ import {
   View,
 } from 'react-native'
 import { useQueryClient } from '@tanstack/react-query'
-import { ChevronRight, RotateCw } from 'lucide-react-native'
 import { deviceStatus, loginDevice } from '../../api/devices'
 import type { LoginQr, RegistryDevice } from '../../api/types'
 import { useAppInfo } from '../../hooks/use-app-info'
@@ -55,6 +54,7 @@ export function LoginQrDialog({
   const [qr, setQr] = useState<LoginQr | null>(null)
   const [secondsLeft, setSecondsLeft] = useState(0)
   const [error, setError] = useState<string | null>(null)
+  const [imgFailed, setImgFailed] = useState(false)
   const deviceId = device?.id?.trim() || null
   const succeededRef = useRef(false)
 
@@ -114,6 +114,7 @@ export function LoginQrDialog({
   const requestQr = useCallback(
     async (id: string) => {
       setError(null)
+      setImgFailed(false)
       try {
         const response = await loginDevice(id)
         setQr(response)
@@ -178,8 +179,9 @@ export function LoginQrDialog({
   }, [deviceId, qr, requestQr])
 
   const qrSrc = useMemo(() => {
-    if (!qr || !baseUrl) return null
-    return rerootServerUrl(baseUrl, qr.qr_link, info?.base_path ?? '')
+    if (!qr?.qr_link || !baseUrl) return null
+    const resolved = rerootServerUrl(String(baseUrl), String(qr.qr_link), info?.base_path ?? '')
+    return /^https?:\/\//i.test(resolved) ? resolved : null
   }, [qr, baseUrl, info?.base_path])
 
   return (
@@ -188,18 +190,19 @@ export function LoginQrDialog({
         {/* QR Code Area */}
         <View style={styles.qrSection}>
           <View style={styles.qrFrame}>
-            {error ? (
+            {error || imgFailed ? (
               <View style={styles.errorBox}>
                 <Text style={styles.errorIcon}>!</Text>
-                <Text style={styles.errorText}>{error}</Text>
+                <Text style={styles.errorText}>
+                  {error || 'Failed to load QR image.'}
+                </Text>
                 {deviceId ? (
                   <TouchableOpacity
                     style={styles.retryBtn}
                     onPress={() => void requestQr(deviceId)}
                     activeOpacity={0.8}
                   >
-                    <RotateCw size={13} color="#0b141a" strokeWidth={2.4} />
-                    <Text style={styles.retryBtnText}>Retry</Text>
+                    <Text style={styles.retryBtnText}>↻ Retry</Text>
                   </TouchableOpacity>
                 ) : null}
               </View>
@@ -209,6 +212,7 @@ export function LoginQrDialog({
                   source={{ uri: qrSrc }}
                   style={styles.qrImage}
                   resizeMode="contain"
+                  onError={() => setImgFailed(true)}
                   accessibilityLabel="WhatsApp pairing QR code"
                 />
                 <View style={styles.centerBadge}>
@@ -227,7 +231,7 @@ export function LoginQrDialog({
         {/* Heading */}
         <Text style={styles.heading}>Scan to log in</Text>
 
-        {!error && qrSrc ? (
+        {!error && !imgFailed && qrSrc ? (
           <Text style={styles.timerLine}>
             {device ? `${device.display_name || device.id} · ` : ''}
             Refreshes in <Text style={styles.timerHighlight}>{secondsLeft}s</Text>
@@ -267,8 +271,7 @@ export function LoginQrDialog({
           onPress={openPhonePairing}
           activeOpacity={0.75}
         >
-          <Text style={styles.phoneLinkText}>Log in with phone number</Text>
-          <ChevronRight size={15} color="#25d366" strokeWidth={2.2} />
+          <Text style={styles.phoneLinkText}>Log in with phone number ›</Text>
         </TouchableOpacity>
       </View>
     </View>
