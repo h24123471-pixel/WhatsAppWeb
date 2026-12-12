@@ -93,7 +93,7 @@ export function LoginQrDialog({
         const status = await deviceStatus(id)
         const rec =
           status && typeof status === 'object'
-            ? (status as Record<string, unknown>)
+            ? (status as unknown as Record<string, unknown>)
             : null
         if (isStatusLoggedIn(status)) {
           succeed({
