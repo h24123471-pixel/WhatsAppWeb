@@ -11,6 +11,7 @@ import {
 import { passkeyConfirm } from '../../api/app'
 import { toApiError } from '../../lib/api-error'
 import { onWsEvent } from '../../lib/events'
+import { useDeviceStore } from '../../stores/device'
 
 export type FeedbackHandler = (message: string, variant: 'success' | 'error') => void
 
@@ -26,8 +27,18 @@ export function PasskeyDialog({ onFeedback }: { onFeedback?: FeedbackHandler }) 
   useEffect(
     () =>
       onWsEvent((event) => {
+        const activeDeviceId = useDeviceStore.getState().selectedDeviceId?.trim() || null
+        const result =
+          event.result && typeof event.result === 'object'
+            ? (event.result as { device_id?: string; code?: string })
+            : null
+        const eventDeviceId = result?.device_id?.trim() || null
+
+        if (eventDeviceId && activeDeviceId && eventDeviceId !== activeDeviceId) {
+          return
+        }
+
         if (event.code === 'PASSKEY_CONFIRMATION') {
-          const result = event.result as { device_id?: string; code?: string } | null
           if (result?.device_id && result.code) {
             setPrompt({ deviceId: result.device_id, code: result.code })
           }
