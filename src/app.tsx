@@ -50,8 +50,13 @@ export type IncomingSystemNotificationPayload = {
   messageId: string
 }
 
-const LOCAL_UNREAD_STORAGE_KEY = '@whatsappweb/local_unread_v1'
-const SEEN_MSG_IDS_STORAGE_KEY = '@whatsappweb/seen_incoming_ids_v1'
+const LOCAL_UNREAD_STORAGE_PREFIX = '@whatsappweb/local_unread_v2'
+const SEEN_MSG_IDS_STORAGE_PREFIX = '@whatsappweb/seen_incoming_ids_v2'
+
+function getScopedStorageKey(prefix: string, deviceId: string | null | undefined): string {
+  const cleanId = deviceId?.trim() || 'unassigned'
+  return `${prefix}:${cleanId}`
+}
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
@@ -263,15 +268,20 @@ function patchChatListCollections(
 
 function routeRealtimeEvent(queryClient: QueryClient, event: WsEvent): void {
   const parsed = extractEventFields(event.result)
-  const activeDeviceId = useDeviceStore.getState().selectedDeviceId?.trim() || null
-  const targetDeviceId = parsed.deviceId || activeDeviceId
+  const deviceState = useDeviceStore.getState()
+  const activeDeviceId = deviceState.selectedDeviceId?.trim() || null
+  const eventDeviceId = parsed.deviceId?.trim() || null
 
-  if (activeDeviceId && parsed.deviceId && parsed.deviceId !== activeDeviceId) {
+  // Kama event imekuja na deviceId ambayo si ya device iliyochaguliwa sasa, ipuuze (isipokuwa device list)
+  if (eventDeviceId && activeDeviceId && eventDeviceId !== activeDeviceId) {
     if (classifyWsEvent(String(event.code)) === 'device') {
       void queryClient.invalidateQueries({ queryKey: ['devices'] })
     }
     return
   }
+
+  // Usichukue activeDeviceId kiotomatiki ikiwa event ina deviceId tofauti au hakuna activeDeviceId
+  const targetDeviceId = eventDeviceId || activeDeviceId
 
   const category = classifyWsEvent(String(event.code))
 
@@ -279,8 +289,8 @@ function routeRealtimeEvent(queryClient: QueryClient, event: WsEvent): void {
     case 'LOGIN_SUCCESS':
     case 'LIST_DEVICES': {
       void queryClient.invalidateQueries({ queryKey: ['devices'] })
-      if (targetDeviceId && event.code === 'LOGIN_SUCCESS') {
-        useDeviceStore.getState().markDevicePaired(targetDeviceId, {
+      if (targetDeviceId && event.code === 'LOGIN_SUCCESS' && targetDeviceId === activeDeviceId) {
+        deviceState.markDevicePaired(targetDeviceId, {
           jid: parsed.chatJid ?? undefined,
           displayName: parsed.displayName ?? undefined,
         })
@@ -294,15 +304,15 @@ function routeRealtimeEvent(queryClient: QueryClient, event: WsEvent): void {
     }
     case 'DEVICE_LOGGED_OUT': {
       void queryClient.invalidateQueries({ queryKey: ['devices'] })
-      if (targetDeviceId) {
-        useDeviceStore.getState().markDeviceUnpaired(targetDeviceId)
+      if (targetDeviceId && targetDeviceId === activeDeviceId) {
+        deviceState.markDeviceUnpaired(targetDeviceId)
       }
       return
     }
     case 'DEVICE_REMOVED': {
       void queryClient.invalidateQueries({ queryKey: ['devices'] })
-      if (targetDeviceId) {
-        useDeviceStore.getState().removeDeviceMeta(targetDeviceId)
+      if (targetDeviceId && targetDeviceId === activeDeviceId) {
+        deviceState.removeDeviceMeta(targetDeviceId)
       }
       return
     }
@@ -310,6 +320,9 @@ function routeRealtimeEvent(queryClient: QueryClient, event: WsEvent): void {
     case 'DEVICE_TEMPORARY_BAN':
     case 'DEVICE_REACHOUT_TIMELOCK': {
       void queryClient.invalidateQueries({ queryKey: ['devices'] })
+      if (eventDeviceId && activeDeviceId && eventDeviceId !== activeDeviceId) {
+        return
+      }
       const label = targetDeviceId ? `${targetDeviceId}: ${event.message}` : event.message
       Alert.alert('Device Notice', label)
       return
@@ -318,7 +331,7 @@ function routeRealtimeEvent(queryClient: QueryClient, event: WsEvent): void {
       break
   }
 
-  if (!targetDeviceId) return
+  if (!targetDeviceId || !activeDeviceId || targetDeviceId !== activeDeviceId) return
 
   switch (category) {
     case 'sync': {
@@ -596,6 +609,7 @@ function useBootstrap() {
 function useLocalBadgeStore(
   route: AppRoute,
   selectedChatJid: string | undefined,
+  activeDeviceId: string | null,
 ) {
   const queryClient = useQueryClient()
   const [localUnread, setLocalUnread] = useState<Record<string, number>>({})
@@ -605,22 +619,47 @@ function useLocalBadgeStore(
   const baselineReadyRef = useRef<boolean>(false)
   const baselineTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const persistUnread = useCallback((nextUnread: Record<string, number>) => {
-    void AsyncStorage.setItem(LOCAL_UNREAD_STORAGE_KEY, JSON.stringify(nextUnread)).catch(() => {})
-  }, [])
+  const unreadKey = useMemo(
+    () => getScopedStorageKey(LOCAL_UNREAD_STORAGE_PREFIX, activeDeviceId),
+    [activeDeviceId],
+  )
+  const seenKey = useMemo(
+    () => getScopedStorageKey(SEEN_MSG_IDS_STORAGE_PREFIX, activeDeviceId),
+    [activeDeviceId],
+  )
 
-  const persistSeenIds = useCallback((idsSet: Set<string>) => {
-    const trimmed = Array.from(idsSet).slice(-1500)
-    void AsyncStorage.setItem(SEEN_MSG_IDS_STORAGE_KEY, JSON.stringify(trimmed)).catch(() => {})
-  }, [])
+  const persistUnread = useCallback(
+    (nextUnread: Record<string, number>) => {
+      void AsyncStorage.setItem(unreadKey, JSON.stringify(nextUnread)).catch(() => {})
+    },
+    [unreadKey],
+  )
+
+  const persistSeenIds = useCallback(
+    (idsSet: Set<string>) => {
+      const trimmed = Array.from(idsSet).slice(-1500)
+      void AsyncStorage.setItem(seenKey, JSON.stringify(trimmed)).catch(() => {})
+    },
+    [seenKey],
+  )
 
   useEffect(() => {
     let active = true
+    setStorageHydrated(false)
+    baselineReadyRef.current = false
+    seenMsgIdsRef.current = new Set()
+    setLocalUnread({})
+
+    if (baselineTimerRef.current) {
+      clearTimeout(baselineTimerRef.current)
+      baselineTimerRef.current = null
+    }
+
     void (async () => {
       try {
         const [rawUnread, rawSeen] = await Promise.all([
-          AsyncStorage.getItem(LOCAL_UNREAD_STORAGE_KEY),
-          AsyncStorage.getItem(SEEN_MSG_IDS_STORAGE_KEY),
+          AsyncStorage.getItem(unreadKey),
+          AsyncStorage.getItem(seenKey),
         ])
         if (!active) return
 
@@ -663,7 +702,7 @@ function useLocalBadgeStore(
         clearTimeout(baselineTimerRef.current)
       }
     }
-  }, [])
+  }, [seenKey, unreadKey])
 
   const clearBadge = useCallback(
     (jid: string) => {
@@ -686,7 +725,7 @@ function useLocalBadgeStore(
   }, [clearBadge, route, selectedChatJid])
 
   useEffect(() => {
-    if (!storageHydrated) return
+    if (!storageHydrated || !activeDeviceId) return
 
     const scanIncomingMessages = () => {
       const increments: Record<string, number> = {}
@@ -696,7 +735,11 @@ function useLocalBadgeStore(
       const msgQueries = queryClient.getQueriesData<unknown>({
         predicate: (q) => {
           const root = String(q.queryKey[0] ?? '')
-          return (root === 'chat-messages' || root === 'messages') && q.queryKey.length >= 3
+          return (
+            (root === 'chat-messages' || root === 'messages') &&
+            q.queryKey.length >= 3 &&
+            String(q.queryKey[1] ?? '') === activeDeviceId
+          )
         },
       })
 
@@ -713,7 +756,7 @@ function useLocalBadgeStore(
           const msgKey = extractMessageIdOrKey(msg, chatJid, i)
           if (!msgKey) continue
 
-          const uniqueKey = `${chatJid}::${msgKey}`
+          const uniqueKey = `${activeDeviceId}::${chatJid}::${msgKey}`
           if (seenMsgIdsRef.current.has(uniqueKey)) continue
 
           seenMsgIdsRef.current.add(uniqueKey)
@@ -759,7 +802,15 @@ function useLocalBadgeStore(
       scanIncomingMessages()
     })
     return () => unsubscribeCache()
-  }, [persistSeenIds, persistUnread, queryClient, route, selectedChatJid])
+  }, [
+    activeDeviceId,
+    persistSeenIds,
+    persistUnread,
+    queryClient,
+    route,
+    selectedChatJid,
+    storageHydrated,
+  ])
 
   return {
     localUnread,
@@ -797,11 +848,24 @@ export function AppView() {
   const [route, setRoute] = useState<AppRoute>('loader')
   const [selectedChatJid, setSelectedChatJid] = useState<string | undefined>(undefined)
 
-  const { localUnread, clearBadge } = useLocalBadgeStore(route, selectedChatJid)
+  const { localUnread, clearBadge } = useLocalBadgeStore(
+    route,
+    selectedChatJid,
+    activeDevice?.id ?? null,
+  )
 
-  const handleLoaderNavigate = useCallback((target: '/chats' | '/login/qr') => {
-    setRoute(target === '/chats' ? 'chats' : 'qr')
-  }, [])
+  const handleLoaderNavigate = useCallback(
+    (target: '/chats' | '/login/qr') => {
+      const currentDeviceId = useDeviceStore.getState().selectedDeviceId?.trim()
+      if (target === '/chats' && !currentDeviceId) {
+        // Kama hakuna device iliyohifadhiwa kwenye simu ya mtumiaji huyu, usimwingize kwenye chats za server
+        setRoute('qr')
+        return
+      }
+      setRoute(target === '/chats' ? 'chats' : 'qr')
+    },
+    [],
+  )
 
   const handleFeedback = useCallback((message: string, variant: 'success' | 'error') => {
     Alert.alert(variant === 'success' ? 'Success' : 'Notice', message)
