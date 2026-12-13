@@ -10,6 +10,7 @@ import {
 import { PhoneOff } from 'lucide-react-native'
 import { WhatsAppBottomNav, type WhatsAppNavTab } from '../components/shared/whatsapp-bottom-nav'
 import { SplitScreenShell } from '../components/shared/split-screen-shell'
+import { DpScaleView } from '../components/shared/dp-scale'
 import { CallRejectForm } from '../features/call/call-reject-form'
 import { DeviceGuard, useSelectedDevice } from '../hooks/use-device-guard'
 import { useDeviceAvatar } from '../hooks/use-device-avatar'
@@ -47,7 +48,15 @@ export default function CallsPage({ onNavigateTab }: CallsPageProps) {
   if (!device) {
     return (
       <View style={styles.guardRoot}>
-        <DeviceGuard />
+        <DpScaleView style={styles.scaleContainer}>
+          <ScrollView
+            style={styles.guardScroll}
+            contentContainerStyle={styles.guardContent}
+            keyboardShouldPersistTaps="handled"
+          >
+            <DeviceGuard />
+          </ScrollView>
+        </DpScaleView>
       </View>
     )
   }
@@ -145,6 +154,16 @@ const styles = StyleSheet.create({
   guardRoot: {
     flex: 1,
     backgroundColor: '#0b141a',
+    overflow: 'hidden',
+  },
+  scaleContainer: {
+    flex: 1,
+  },
+  guardScroll: {
+    flex: 1,
+  },
+  guardContent: {
+    flexGrow: 1,
     paddingHorizontal: 14,
     paddingVertical: 24,
   },
