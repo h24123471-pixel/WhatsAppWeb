@@ -27,7 +27,7 @@ import {
   User,
 } from 'lucide-react-native'
 import type { AppRoute } from '../app'
-import { DpScaleView } from '../layout/dp-scale'
+import { DpScaleView } from '../components/layout/dp-scale'
 import { MetricsCard } from '../features/server/metrics-card'
 import { useAppInfo } from '../hooks/use-app-info'
 import { useDeviceAvatar } from '../hooks/use-device-avatar'
