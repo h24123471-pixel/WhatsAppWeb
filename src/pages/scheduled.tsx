@@ -27,7 +27,6 @@ import {
   X,
 } from 'lucide-react-native'
 import type { AppRoute } from '../app'
-import { DpScaleView } from '../components/layout/dp-scale'
 import {
   listSchedules,
   pauseSchedule,
@@ -314,7 +313,7 @@ function ScheduleListView({
 
   return (
     <ScrollView
-      style={styles.innerScroll}
+      style={styles.screenRoot}
       contentContainerStyle={styles.scrollContent}
       keyboardShouldPersistTaps="handled"
     >
@@ -525,38 +524,20 @@ interface ScheduledPageProps {
 
 export default function ScheduledPage({ onBack, onNavigate }: ScheduledPageProps) {
   const device = useSelectedDevice()
-
-  return (
-    <View style={styles.screenRoot}>
-      <DpScaleView style={styles.scaleFrame}>
-        {!device ? (
-          <ScrollView style={styles.innerScroll} contentContainerStyle={styles.guardContent}>
-            <DeviceGuard />
-          </ScrollView>
-        ) : (
-          <ScheduleListView
-            key={device}
-            device={device}
-            onBack={onBack}
-            onNavigate={onNavigate}
-          />
-        )}
-      </DpScaleView>
-    </View>
-  )
+  if (!device) {
+    return (
+      <ScrollView style={styles.screenRoot} contentContainerStyle={styles.guardContent}>
+        <DeviceGuard />
+      </ScrollView>
+    )
+  }
+  return <ScheduleListView key={device} device={device} onBack={onBack} onNavigate={onNavigate} />
 }
 
 const styles = StyleSheet.create({
   screenRoot: {
     flex: 1,
     backgroundColor: '#0b141a',
-    overflow: 'hidden',
-  },
-  scaleFrame: {
-    flex: 1,
-  },
-  innerScroll: {
-    flex: 1,
   },
   scrollContent: {
     flexGrow: 1,
