@@ -1,4 +1,4 @@
-Import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { CircleDot, MessageSquare, Phone } from 'lucide-react-native'
 
 export type WhatsAppNavTab = 'chats' | 'updates' | 'calls'
