@@ -1,58 +1,71 @@
-import { type ReactNode } from 'react'
-import {
-  StyleSheet,
-  useWindowDimensions,
-  View,
-  type StyleProp,
-  type ViewStyle,
-} from 'react-native'
+import { useMemo, useState, type ReactNode } from 'react'
+import { StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native'
 
-export const TARGET_MIN_DP = 600
+export const DP_DESIGN_WIDTH = 600
 
-export function useDpScale() {
-  const { width, height } = useWindowDimensions()
-  const shortestSideDp = Math.min(width, height)
-  const isBelow600Dp = shortestSideDp < TARGET_MIN_DP
-  const dpScale = isBelow600Dp
-    ? TARGET_MIN_DP / Math.max(shortestSideDp, 1)
-    : 1
-
-  const scaleStyle: ViewStyle | null = isBelow600Dp
-    ? {
-        width: width * dpScale,
-        height: height * dpScale,
-        transform: [
-          { translateX: -(width * dpScale - width) / 2 },
-          { translateY: -(height * dpScale - height) / 2 },
-          { scale: 1 / dpScale },
-        ],
-      }
-    : null
-
-  return {
-    width,
-    height,
-    shortestSideDp,
-    isBelow600Dp,
-    dpScale,
-    scaleStyle,
-  }
+export interface DpScaleViewProps {
+  children: ReactNode
+  designWidth?: number
+  style?: StyleProp<ViewStyle>
 }
 
 export function DpScaleView({
   children,
+  designWidth = DP_DESIGN_WIDTH,
   style,
-}: {
-  children: ReactNode
-  style?: StyleProp<ViewStyle>
-}) {
-  const { scaleStyle } = useDpScale()
+}: DpScaleViewProps) {
+  const [size, setSize] = useState({ width: 0, height: 0 })
 
-  return <View style={[styles.frame, scaleStyle, style]}>{children}</View>
+  const handleLayout = (event: LayoutChangeEvent) => {
+    const { width, height } = event.nativeEvent.layout
+    if (width > 0 && height > 0 && (width !== size.width || height !== size.height)) {
+      setSize({ width, height })
+    }
+  }
+
+  const metrics = useMemo(() => {
+    if (size.width <= 0 || size.height <= 0 || designWidth <= 0) {
+      return { scale: 1, baseWidth: size.width, baseHeight: size.height }
+    }
+    const scale = Math.min(1, size.width / designWidth)
+    return {
+      scale,
+      baseWidth: size.width / scale,
+      baseHeight: size.height / scale,
+    }
+  }, [size.width, size.height, designWidth])
+
+  const shouldScale = metrics.scale < 0.999 && size.width > 0 && size.height > 0
+
+  return (
+    <View style={[styles.outer, style]} onLayout={handleLayout}>
+      {shouldScale ? (
+        <View
+          style={{
+            width: metrics.baseWidth,
+            height: metrics.baseHeight,
+            transform: [
+              { translateX: -(metrics.baseWidth - size.width) / 2 },
+              { translateY: -(metrics.baseHeight - size.height) / 2 },
+              { scale: metrics.scale },
+            ],
+          }}
+        >
+          {children}
+        </View>
+      ) : (
+        <View style={styles.fill}>{children}</View>
+      )}
+    </View>
+  )
 }
 
 const styles = StyleSheet.create({
-  frame: {
+  outer: {
+    flex: 1,
+    overflow: 'hidden',
+  },
+  fill: {
     flex: 1,
   },
 })
