@@ -418,7 +418,9 @@ function SenderAvatar({
       {avatarUrl ? (
         <Image source={{ uri: avatarUrl }} style={styles.senderAvatarImage} resizeMode="cover" />
       ) : initial ? (
-        <Text style={[styles.senderAvatarText, { color: palette.color }]}>{initial}</Text>
+        <Text maxFontSizeMultiplier={1.15} style={[styles.senderAvatarText, { color: palette.color }]}>
+          {initial}
+        </Text>
       ) : (
         <User size={14} color={palette.color} strokeWidth={2.2} />
       )}
@@ -461,6 +463,20 @@ function MessageBubble({
   const serverEmojis = (message.reactions ?? []).map((r) => r.emoji).filter(Boolean)
   const allEmojis = Array.from(new Set([...serverEmojis, ...(patch?.emojis ?? [])]))
 
+  const isLongText =
+    currentText.length >= 65 ||
+    currentText.includes('\n') ||
+    hasMedia ||
+    isEditing
+
+  const dynamicMaxWidth = showGroupMemberMeta
+    ? isLongText
+      ? '90%'
+      : '82%'
+    : isLongText
+      ? '94%'
+      : '86%'
+
   return (
     <View
       style={[
@@ -480,13 +496,18 @@ function MessageBubble({
       <View
         style={[
           styles.bubble,
+          { maxWidth: dynamicMaxWidth },
           message.is_from_me ? styles.bubbleOutgoing : styles.bubbleIncoming,
         ]}
       >
         <View style={styles.bubbleHeaderRow}>
           <View style={styles.bubbleSenderWrap}>
             {!message.is_from_me && isGroup ? (
-              <Text style={[styles.senderNameText, { color: nameColor }]} numberOfLines={1}>
+              <Text
+                maxFontSizeMultiplier={1.15}
+                style={[styles.senderNameText, { color: nameColor }]}
+                numberOfLines={1}
+              >
                 {senderLabel}
               </Text>
             ) : null}
@@ -511,6 +532,7 @@ function MessageBubble({
             {quoted ? (
               <>
                 <Text
+                  maxFontSizeMultiplier={1.15}
                   style={[
                     styles.quotedAuthor,
                     {
@@ -523,18 +545,22 @@ function MessageBubble({
                 >
                   {quoted.is_from_me ? 'You' : formatSenderLabel(quoted)}
                 </Text>
-                <Text style={styles.quotedBody} numberOfLines={2}>
+                <Text maxFontSizeMultiplier={1.15} style={styles.quotedBody} numberOfLines={2}>
                   {quoted.content || quoted.media_type || 'Message'}
                 </Text>
               </>
             ) : (
-              <Text style={styles.quotedFallback}>Reply to an earlier message</Text>
+              <Text maxFontSizeMultiplier={1.15} style={styles.quotedFallback}>
+                Reply to an earlier message
+              </Text>
             )}
           </View>
         ) : null}
 
         {isDeleted ? (
-          <Text style={styles.deletedText}>This message was deleted</Text>
+          <Text maxFontSizeMultiplier={1.15} style={styles.deletedText}>
+            This message was deleted
+          </Text>
         ) : isEditing ? (
           <BubbleEditForm
             initialText={currentText}
@@ -547,7 +573,9 @@ function MessageBubble({
               <View style={styles.textWithEditedRow}>
                 <FormattedText text={currentText} />
                 {patch?.editedText !== undefined ? (
-                  <Text style={styles.editedTag}>(edited)</Text>
+                  <Text maxFontSizeMultiplier={1.15} style={styles.editedTag}>
+                    (edited)
+                  </Text>
                 ) : null}
               </View>
             ) : null}
@@ -558,7 +586,7 @@ function MessageBubble({
         {!isDeleted && allEmojis.length > 0 ? (
           <View style={styles.reactionsPill}>
             {allEmojis.map((emoji) => (
-              <Text key={emoji} style={styles.reactionEmoji}>
+              <Text maxFontSizeMultiplier={1.15} key={emoji} style={styles.reactionEmoji}>
                 {emoji}
               </Text>
             ))}
@@ -566,7 +594,9 @@ function MessageBubble({
         ) : null}
 
         {timeLabel ? (
-          <Text style={styles.bubbleTime}>{timeLabel}</Text>
+          <Text maxFontSizeMultiplier={1.15} style={styles.bubbleTime}>
+            {timeLabel}
+          </Text>
         ) : null}
       </View>
     </View>
@@ -824,7 +854,7 @@ export function ConnectedMessageView({
           accessibilityLabel="Go to active chats"
         >
           <ChatAvatar chat={resolvedChat} deviceId={deviceId} size={34} />
-          <Text style={styles.headerTitle} numberOfLines={1}>
+          <Text maxFontSizeMultiplier={1.15} style={styles.headerTitle} numberOfLines={1}>
             {displayTitle}
           </Text>
         </TouchableOpacity>
@@ -855,7 +885,9 @@ export function ConnectedMessageView({
           </View>
         ) : messages.length === 0 ? (
           <View style={styles.emptyWrap}>
-            <Text style={styles.emptyText}>No messages stored for this chat yet.</Text>
+            <Text maxFontSizeMultiplier={1.15} style={styles.emptyText}>
+              No messages stored for this chat yet.
+            </Text>
           </View>
         ) : (
           <FlatList
@@ -900,7 +932,9 @@ export function ConnectedMessageView({
                 <View style={styles.itemGroup}>
                   {showDateSeparator && dateLabel ? (
                     <View style={styles.dateDividerPill}>
-                      <Text style={styles.dateDividerText}>{dateLabel}</Text>
+                      <Text maxFontSizeMultiplier={1.15} style={styles.dateDividerText}>
+                        {dateLabel}
+                      </Text>
                     </View>
                   ) : null}
 
@@ -1012,7 +1046,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   listContent: {
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
     paddingVertical: 12,
     gap: 10,
   },
@@ -1066,7 +1100,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   bubble: {
-    maxWidth: '82%',
     borderRadius: 14,
     paddingHorizontal: 12,
     paddingTop: 8,
