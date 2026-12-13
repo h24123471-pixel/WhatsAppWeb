@@ -10,14 +10,8 @@ import {
 } from 'react-native'
 import { useQueryClient } from '@tanstack/react-query'
 import {
-  Archive,
-  ArchiveRestore,
   ArrowLeft,
   MessageSquarePlus,
-  MoreVertical,
-  Pin,
-  PinOff,
-  Search,
   Sparkles,
 } from 'lucide-react-native'
 import type { AppRoute } from '../app'
@@ -27,7 +21,7 @@ import {
   type ChatInfo,
 } from '../api/chat'
 import { WhatsAppBottomNav, type WhatsAppNavTab } from '../components/shared/whatsapp-bottom-nav'
-import { ProfileMenu } from '../components/shared/profile-menu'
+import { ChatsHeaderBar } from '../components/shared/chats-header-bar'
 import { SplitScreenShell, SPLIT_SCREEN_MIN_DP } from '../components/shared/split-screen-shell'
 import { ConnectedChatList } from '../components/chats/chat-list-pane'
 import { ConnectedMessageView } from '../components/chats/message-pane'
@@ -290,7 +284,6 @@ export default function ChatsPage({
     )
   }
 
-  const isSelectionMode = selectedJids.length > 0
   const anySelectedPinned = selectedJids.some((jid) => Boolean(pinnedMap[jid]))
   const chatsUnreadCount = Object.entries(localUnread).filter(
     ([jid, count]) => (count ?? 0) > 0 && jid !== selected?.jid,
@@ -327,133 +320,24 @@ export default function ChatsPage({
     )
   }
 
-  const leftHeader = isSelectionMode ? (
-    <View style={styles.headerBar}>
-      <View style={styles.headerLeft}>
-        <TouchableOpacity
-          style={styles.iconBtn}
-          onPress={clearSelection}
-          activeOpacity={0.75}
-          accessibilityRole="button"
-          accessibilityLabel="Clear selection"
-        >
-          <ArrowLeft size={16} color="#e9edef" strokeWidth={2} />
-        </TouchableOpacity>
-        <Text maxFontSizeMultiplier={1.15} style={styles.selectionCountText}>
-          {selectedJids.length}
-        </Text>
-      </View>
-
-      <View style={styles.headerActions}>
-        {anySelectedPinned ? (
-          <TouchableOpacity
-            style={styles.iconBtn}
-            disabled={isActing}
-            onPress={() => void handlePinSelected(false)}
-            activeOpacity={0.75}
-            accessibilityRole="button"
-            accessibilityLabel="Unpin"
-          >
-            <PinOff size={15} color="#e9edef" strokeWidth={2} />
-          </TouchableOpacity>
-        ) : (
-          <TouchableOpacity
-            style={styles.iconBtn}
-            disabled={isActing}
-            onPress={() => void handlePinSelected(true)}
-            activeOpacity={0.75}
-            accessibilityRole="button"
-            accessibilityLabel="Pin"
-          >
-            <Pin size={15} color="#e9edef" strokeWidth={2} />
-          </TouchableOpacity>
-        )}
-
-        <TouchableOpacity
-          style={styles.iconBtn}
-          disabled={isActing}
-          onPress={() => void handleArchiveToggleSelected()}
-          activeOpacity={0.75}
-          accessibilityRole="button"
-          accessibilityLabel={viewingArchived ? 'Unarchive' : 'Archive'}
-        >
-          {viewingArchived ? (
-            <ArchiveRestore size={15} color="#e9edef" strokeWidth={2} />
-          ) : (
-            <Archive size={15} color="#e9edef" strokeWidth={2} />
-          )}
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.iconBtn}
-          onPress={clearSelection}
-          activeOpacity={0.75}
-          accessibilityRole="button"
-          accessibilityLabel="Done"
-        >
-          <MoreVertical size={15} color="#e9edef" strokeWidth={2} />
-        </TouchableOpacity>
-      </View>
-    </View>
-  ) : viewingArchived ? (
-    <View style={styles.headerBar}>
-      <View style={styles.headerLeft}>
-        <TouchableOpacity
-          style={styles.iconBtn}
-          onPress={() => {
-            clearSelection()
-            setViewingArchived(false)
-          }}
-          activeOpacity={0.75}
-          accessibilityRole="button"
-          accessibilityLabel="Back to chats"
-        >
-          <ArrowLeft size={16} color="#e9edef" strokeWidth={2} />
-        </TouchableOpacity>
-        <Text maxFontSizeMultiplier={1.15} style={styles.brandTitleSingle} numberOfLines={1}>
-          Archived
-        </Text>
-      </View>
-
-      <View style={styles.headerActions}>
-        <TouchableOpacity
-          style={[styles.iconBtn, showSearch && styles.iconBtnActive]}
-          onPress={() => setShowSearch((prev) => !prev)}
-          activeOpacity={0.75}
-          accessibilityRole="button"
-          accessibilityLabel="Search"
-        >
-          <Search
-            size={15}
-            color={showSearch ? '#25d366' : '#e9edef'}
-            strokeWidth={2}
-          />
-        </TouchableOpacity>
-        <ProfileMenu deviceId={device} onNavigate={handleProfileMenuNavigate} />
-      </View>
-    </View>
-  ) : (
-    <View style={styles.headerBar}>
-      <Text maxFontSizeMultiplier={1.15} style={styles.brandTitle} numberOfLines={2}>
-        {'Whatsapp\nMessages'}
-      </Text>
-      <View style={styles.headerActions}>
-        <TouchableOpacity
-          style={[styles.iconBtn, showSearch && styles.iconBtnActive]}
-          onPress={() => setShowSearch((prev) => !prev)}
-          activeOpacity={0.75}
-          accessibilityRole="button"
-          accessibilityLabel="Search"
-        >
-          <Search
-            size={15}
-            color={showSearch ? '#25d366' : '#e9edef'}
-            strokeWidth={2}
-          />
-        </TouchableOpacity>
-        <ProfileMenu deviceId={device} onNavigate={handleProfileMenuNavigate} />
-      </View>
-    </View>
+  const leftHeader = (
+    <ChatsHeaderBar
+      deviceId={device}
+      selectedCount={selectedJids.length}
+      anySelectedPinned={anySelectedPinned}
+      viewingArchived={viewingArchived}
+      showSearch={showSearch}
+      isActing={isActing}
+      onClearSelection={clearSelection}
+      onPinSelected={(pinned) => void handlePinSelected(pinned)}
+      onArchiveToggleSelected={() => void handleArchiveToggleSelected()}
+      onExitArchived={() => {
+        clearSelection()
+        setViewingArchived(false)
+      }}
+      onToggleSearch={() => setShowSearch((prev) => !prev)}
+      onNavigateProfile={handleProfileMenuNavigate}
+    />
   )
 
   const leftBody = (
@@ -589,57 +473,6 @@ const styles = StyleSheet.create({
   mobileChatBody: {
     flex: 1,
     minHeight: 0,
-  },
-  headerBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 10,
-    paddingVertical: 10,
-    gap: 6,
-  },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    flex: 1,
-    minWidth: 0,
-  },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  brandTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    lineHeight: 20,
-    color: '#e9edef',
-    flexShrink: 1,
-  },
-  brandTitleSingle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#e9edef',
-    flexShrink: 1,
-  },
-  selectionCountText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#e9edef',
-  },
-  iconBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#202c33',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  iconBtnActive: {
-    backgroundColor: 'rgba(37, 211, 102, 0.16)',
-    borderWidth: 1,
-    borderColor: '#25d366',
   },
   chatListScroll: {
     flex: 1,
