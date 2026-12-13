@@ -22,11 +22,15 @@ TextComponent.defaultProps = {
   maxFontSizeMultiplier: 1.15,
 }
 
+export const SPLIT_SCREEN_MIN_DP = 600
+
 interface SplitScreenShellProps {
   leftHeader: ReactNode
   leftBody: ReactNode
   leftBottomNav?: ReactNode
   rightContent: ReactNode
+  /** Ukipitisha true/false kutoka Splash Screen (>= 600dp), itatumia hicho; usipopitisha itakagua width >= 600dp */
+  forceDualScreen?: boolean
 }
 
 export function SplitScreenShell({
@@ -34,6 +38,7 @@ export function SplitScreenShell({
   leftBody,
   leftBottomNav,
   rightContent,
+  forceDualScreen,
 }: SplitScreenShellProps) {
   const { width } = useWindowDimensions()
   const [keyboardHeight, setKeyboardHeight] = useState(0)
@@ -58,7 +63,11 @@ export function SplitScreenShell({
 
   const layoutMetrics = useMemo(() => {
     const safeWidth = width > 0 ? width : 360
-    const isSplitLayout = safeWidth >= 600
+    const isDualScreen =
+      typeof forceDualScreen === 'boolean'
+        ? forceDualScreen
+        : safeWidth >= SPLIT_SCREEN_MIN_DP
+
     const dpScale = Math.min(Math.max(safeWidth / 360, 0.9), 1.2)
 
     const outerPadH = Math.round(8 * dpScale)
@@ -67,12 +76,12 @@ export function SplitScreenShell({
     const bodyPad = Math.round(8 * dpScale)
     const bodyGap = Math.round(8 * dpScale)
 
-    const leftPaneWidth = isSplitLayout
+    const leftPaneWidth = isDualScreen
       ? Math.min(Math.max(Math.round(safeWidth * 0.46), 270), 380)
       : undefined
 
     return {
-      isSplitLayout,
+      isDualScreen,
       leftPaneWidth,
       outerPadH,
       outerPadV,
@@ -80,7 +89,7 @@ export function SplitScreenShell({
       bodyPad,
       bodyGap,
     }
-  }, [width])
+  }, [width, forceDualScreen])
 
   const androidBottomPad =
     Platform.OS === 'android' && keyboardHeight > 0 ? keyboardHeight + 6 : 0
@@ -91,7 +100,7 @@ export function SplitScreenShell({
         style={[
           styles.splitRow,
           {
-            flexDirection: layoutMetrics.isSplitLayout ? 'row' : 'column',
+            flexDirection: layoutMetrics.isDualScreen ? 'row' : 'column',
             paddingHorizontal: layoutMetrics.outerPadH,
             paddingTop: layoutMetrics.outerPadV,
             paddingBottom: layoutMetrics.outerPadV,
@@ -99,11 +108,11 @@ export function SplitScreenShell({
           },
         ]}
       >
-        {/* PANE YA KUSHOTO: Haipandishwi na keyboard */}
+        {/* PANE YA KUSHOTO (au Single Page chini ya 600dp): Haipandishwi na keyboard */}
         <View
           style={[
             styles.leftPane,
-            layoutMetrics.isSplitLayout
+            layoutMetrics.isDualScreen
               ? {
                   width: layoutMetrics.leftPaneWidth,
                   flexShrink: 0,
@@ -137,8 +146,8 @@ export function SplitScreenShell({
           ) : null}
         </View>
 
-        {/* PANE YA KULIA: Hupanda juu ya keyboard */}
-        {layoutMetrics.isSplitLayout ? (
+        {/* PANE YA KULIA (Screen ya 2): Inaonekana tu kuanzia 600dp (isDualScreen) */}
+        {layoutMetrics.isDualScreen ? (
           <KeyboardAvoidingView
             style={[
               styles.rightPane,
