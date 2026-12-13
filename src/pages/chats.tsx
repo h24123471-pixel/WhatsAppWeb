@@ -28,7 +28,7 @@ import {
 import { WhatsAppBottomNav, type WhatsAppNavTab } from '../components/shared/whatsapp-bottom-nav'
 import { ProfileMenu } from '../components/shared/profile-menu'
 import { SplitScreenShell } from '../components/shared/split-screen-shell'
-import { DpScaleView } from '../layout/dp-scale'
+import { DpScaleView } from '../components/layout/dp-scale'
 import { ConnectedChatList } from '../components/chats/chat-list-pane'
 import { ConnectedMessageView } from '../components/chats/message-pane'
 import { selectedChatForDevice, type ChatSelection } from '../features/chat/device-scope'
