@@ -411,14 +411,8 @@ export default function ChatsPage({
   )
 
   const leftBody = (
-    <>
-      <ScrollView
-        style={styles.chatListScroll}
-        contentContainerStyle={styles.chatListScrollContent}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-        nestedScrollEnabled
-      >
+    <View style={styles.leftBodyWrap}>
+      <View style={styles.chatListContainer}>
         <ConnectedChatList
           key={`chats:${device}`}
           deviceId={device}
@@ -438,7 +432,7 @@ export default function ChatsPage({
           }}
           onArchivedCountChange={setArchivedCount}
         />
-      </ScrollView>
+      </View>
 
       <View style={styles.fabRow}>
         <TouchableOpacity
@@ -463,7 +457,7 @@ export default function ChatsPage({
           </Text>
         </TouchableOpacity>
       </View>
-    </>
+    </View>
   )
 
   const rightContent = selected ? (
@@ -565,20 +559,22 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#25d366',
   },
-  chatListScroll: {
+  leftBodyWrap: {
+    flex: 1,
+    minHeight: 0,
+    position: 'relative',
+  },
+  chatListContainer: {
     flex: 1,
     minHeight: 0,
   },
-  chatListScrollContent: {
-    paddingBottom: 6,
-  },
   fabRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
+    position: 'absolute',
+    right: 12,
+    bottom: 12,
+    flexDirection: 'column',
+    alignItems: 'flex-end',
     gap: 8,
-    paddingTop: 2,
-    flexWrap: 'wrap',
   },
   searchFab: {
     width: 38,
@@ -594,7 +590,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    borderRadius: 999,
+    borderRadius: 16,
     backgroundColor: '#25d366',
     paddingHorizontal: 12,
     paddingVertical: 9,
