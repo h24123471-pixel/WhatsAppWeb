@@ -7,6 +7,7 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  useWindowDimensions,
   View,
   type StyleProp,
   type ViewStyle,
@@ -462,6 +463,7 @@ export function ChatAvatar({
           <Image source={{ uri: avatarUrl }} style={styles.avatarImage} resizeMode="cover" />
         ) : (
           <Text
+            maxFontSizeMultiplier={1.15}
             style={[
               styles.avatarInitial,
               { color: palette.color, fontSize: Math.max(12, size * 0.4) },
@@ -491,6 +493,7 @@ function ChatListRow({
   isSelected,
   isPinned,
   selectionMode,
+  dpScale,
   onSelect,
   onToggleSelect,
 }: {
@@ -504,6 +507,7 @@ function ChatListRow({
   isSelected: boolean
   isPinned: boolean
   selectionMode: boolean
+  dpScale: number
   onSelect: (chat: ChatInfo) => void
   onToggleSelect: (jid: string) => void
 }) {
@@ -554,10 +558,23 @@ function ChatListRow({
     onSelect(chat)
   }
 
+  const avatarSize = Math.round(38 * dpScale)
+  const rowPadH = Math.round(10 * dpScale)
+  const rowPadV = Math.round(9 * dpScale)
+  const rowGap = Math.round(10 * dpScale)
+  const nameSize = Math.round(14 * dpScale)
+  const timeSize = Math.round(11 * dpScale)
+  const previewSize = Math.round(12.5 * dpScale)
+
   return (
     <TouchableOpacity
       style={[
         styles.chatRow,
+        {
+          paddingHorizontal: rowPadH,
+          paddingVertical: rowPadV,
+          gap: rowGap,
+        },
         isActive && !selectionMode && styles.chatRowActive,
         isSelected && styles.chatRowSelected,
       ]}
@@ -566,27 +583,51 @@ function ChatListRow({
       delayLongPress={450}
       activeOpacity={0.75}
     >
-      <ChatAvatar chat={chat} deviceId={deviceId} size={42} selected={isSelected} />
+      <ChatAvatar chat={chat} deviceId={deviceId} size={avatarSize} selected={isSelected} />
 
       <View style={styles.chatInfo}>
         <View style={styles.chatTop}>
-          <Text style={[styles.chatName, hasUnread && styles.chatNameUnread]} numberOfLines={1}>
+          <Text
+            maxFontSizeMultiplier={1.15}
+            style={[
+              styles.chatName,
+              { fontSize: nameSize },
+              hasUnread && styles.chatNameUnread,
+            ]}
+            numberOfLines={1}
+          >
             {title}
           </Text>
-          <Text style={[styles.chatTime, hasUnread && styles.chatTimeUnread]} numberOfLines={1}>
+          <Text
+            maxFontSizeMultiplier={1.15}
+            style={[
+              styles.chatTime,
+              { fontSize: timeSize },
+              hasUnread && styles.chatTimeUnread,
+            ]}
+            numberOfLines={1}
+          >
             {formatWhatsAppListTime(chat.last_message_time, freshIncomingAt, nowMs)}
           </Text>
         </View>
 
         <View style={styles.chatBottom}>
-          <Text style={[styles.chatPreview, hasUnread && styles.chatPreviewUnread]} numberOfLines={1}>
+          <Text
+            maxFontSizeMultiplier={1.15}
+            style={[
+              styles.chatPreview,
+              { fontSize: previewSize },
+              hasUnread && styles.chatPreviewUnread,
+            ]}
+            numberOfLines={1}
+          >
             {preview || ' '}
           </Text>
           <View style={styles.chatBadges}>
             {isPinned ? <Pin size={13} color="#8696a0" strokeWidth={2} /> : null}
             {hasUnread ? (
               <View style={styles.unreadBadge}>
-                <Text style={styles.unreadBadgeText}>
+                <Text maxFontSizeMultiplier={1.15} style={styles.unreadBadgeText}>
                   {unreadCount > 99 ? '99+' : unreadCount}
                 </Text>
               </View>
@@ -627,6 +668,12 @@ export function ConnectedChatList({
   onOpenArchived?: () => void
   onArchivedCountChange?: (count: number) => void
 }) {
+  const { width } = useWindowDimensions()
+  const dpScale = useMemo(() => {
+    const safeWidth = width > 0 ? width : 360
+    return Math.min(Math.max(safeWidth / 360, 0.88), 1.15)
+  }, [width])
+
   const queryClient = useQueryClient()
   const connectionId = useConnection((state) => state.connectionId)
   const networkOnline = useNetInfoOnline()
@@ -798,7 +845,9 @@ export function ConnectedChatList({
               trackColor={{ false: '#2a3942', true: 'rgba(37, 211, 102, 0.45)' }}
               thumbColor={hasMedia ? '#25d366' : '#8696a0'}
             />
-            <Text style={styles.switchLabel}>Media only</Text>
+            <Text maxFontSizeMultiplier={1.15} style={styles.switchLabel}>
+              Media only
+            </Text>
           </View>
         </View>
       ) : null}
@@ -812,16 +861,20 @@ export function ConnectedChatList({
           >
             <View style={styles.archivedLeft}>
               <Archive size={16} color="#8696a0" strokeWidth={2} />
-              <Text style={styles.archivedLabel}>Archived</Text>
+              <Text maxFontSizeMultiplier={1.15} style={styles.archivedLabel}>
+                Archived
+              </Text>
             </View>
-            <Text style={styles.archivedCount}>{activeAndArchived.archived.length}</Text>
+            <Text maxFontSizeMultiplier={1.15} style={styles.archivedCount}>
+              {activeAndArchived.archived.length}
+            </Text>
           </TouchableOpacity>
         ) : null}
 
         {query.isLoading && !query.data ? (
           <ChatListSkeleton count={12} />
         ) : visibleChats.length === 0 ? (
-          <Text style={styles.emptyText}>
+          <Text maxFontSizeMultiplier={1.15} style={styles.emptyText}>
             {viewingArchived ? 'No archived chats' : 'No active chats yet'}
           </Text>
         ) : (
@@ -838,6 +891,7 @@ export function ConnectedChatList({
               isSelected={selectedSet.has(chat.jid)}
               isPinned={Boolean(pinnedMap[chat.jid])}
               selectionMode={selectionMode}
+              dpScale={dpScale}
               onSelect={handleSelectChat}
               onToggleSelect={(jid) => onToggleSelect?.(jid)}
             />
@@ -893,7 +947,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     paddingVertical: 10,
     borderBottomWidth: 1,
     borderBottomColor: 'rgba(233, 237, 239, 0.05)',
@@ -901,7 +955,7 @@ const styles = StyleSheet.create({
   archivedLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
+    gap: 12,
   },
   archivedLabel: {
     fontSize: 14,
@@ -922,9 +976,6 @@ const styles = StyleSheet.create({
   chatRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
     borderBottomWidth: 1,
     borderBottomColor: 'rgba(233, 237, 239, 0.04)',
   },
@@ -943,11 +994,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 8,
+    gap: 6,
   },
   chatName: {
     flex: 1,
-    fontSize: 15,
+    minWidth: 0,
     fontWeight: '500',
     color: '#e9edef',
   },
@@ -956,7 +1007,7 @@ const styles = StyleSheet.create({
     color: '#ffffff',
   },
   chatTime: {
-    fontSize: 11.5,
+    flexShrink: 0,
     color: '#8696a0',
   },
   chatTimeUnread: {
@@ -967,11 +1018,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 8,
+    gap: 6,
   },
   chatPreview: {
     flex: 1,
-    fontSize: 13,
+    minWidth: 0,
     color: '#8696a0',
   },
   chatPreviewUnread: {
@@ -981,7 +1032,8 @@ const styles = StyleSheet.create({
   chatBadges: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    flexShrink: 0,
+    gap: 5,
   },
   unreadBadge: {
     minWidth: 20,
@@ -999,6 +1051,7 @@ const styles = StyleSheet.create({
   },
   avatarWrap: {
     position: 'relative',
+    flexShrink: 0,
   },
   avatarCircle: {
     alignItems: 'center',
@@ -1031,16 +1084,16 @@ const styles = StyleSheet.create({
   skeletonRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
+    gap: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
     borderBottomWidth: 1,
     borderBottomColor: 'rgba(233, 237, 239, 0.04)',
   },
   skeletonAvatar: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     backgroundColor: '#202c33',
   },
   skeletonLines: {
