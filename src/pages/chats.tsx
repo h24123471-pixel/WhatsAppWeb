@@ -28,7 +28,6 @@ import {
 import { WhatsAppBottomNav, type WhatsAppNavTab } from '../components/shared/whatsapp-bottom-nav'
 import { ProfileMenu } from '../components/shared/profile-menu'
 import { SplitScreenShell } from '../components/shared/split-screen-shell'
-import { DpScaleView } from '../components/layout/dp-scale'
 import { ConnectedChatList } from '../components/chats/chat-list-pane'
 import { ConnectedMessageView } from '../components/chats/message-pane'
 import { selectedChatForDevice, type ChatSelection } from '../features/chat/device-scope'
@@ -264,15 +263,7 @@ export default function ChatsPage({
   if (!device) {
     return (
       <View style={styles.guardRoot}>
-        <DpScaleView style={styles.scaleFrame}>
-          <ScrollView
-            style={styles.guardScroll}
-            contentContainerStyle={styles.guardContent}
-            keyboardShouldPersistTaps="handled"
-          >
-            <DeviceGuard />
-          </ScrollView>
-        </DpScaleView>
+        <DeviceGuard />
       </View>
     )
   }
@@ -411,8 +402,14 @@ export default function ChatsPage({
   )
 
   const leftBody = (
-    <View style={styles.leftBodyWrap}>
-      <View style={styles.chatListContainer}>
+    <>
+      <ScrollView
+        style={styles.chatListScroll}
+        contentContainerStyle={styles.chatListScrollContent}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        nestedScrollEnabled
+      >
         <ConnectedChatList
           key={`chats:${device}`}
           deviceId={device}
@@ -432,7 +429,7 @@ export default function ChatsPage({
           }}
           onArchivedCountChange={setArchivedCount}
         />
-      </View>
+      </ScrollView>
 
       <View style={styles.fabRow}>
         <TouchableOpacity
@@ -457,7 +454,7 @@ export default function ChatsPage({
           </Text>
         </TouchableOpacity>
       </View>
-    </View>
+    </>
   )
 
   const rightContent = selected ? (
@@ -495,16 +492,6 @@ const styles = StyleSheet.create({
   guardRoot: {
     flex: 1,
     backgroundColor: '#0b141a',
-    overflow: 'hidden',
-  },
-  scaleFrame: {
-    flex: 1,
-  },
-  guardScroll: {
-    flex: 1,
-  },
-  guardContent: {
-    flexGrow: 1,
     paddingHorizontal: 14,
     paddingVertical: 24,
   },
@@ -559,22 +546,20 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#25d366',
   },
-  leftBodyWrap: {
+  chatListScroll: {
     flex: 1,
     minHeight: 0,
-    position: 'relative',
   },
-  chatListContainer: {
-    flex: 1,
-    minHeight: 0,
+  chatListScrollContent: {
+    paddingBottom: 6,
   },
   fabRow: {
-    position: 'absolute',
-    right: 12,
-    bottom: 12,
-    flexDirection: 'column',
-    alignItems: 'flex-end',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
     gap: 8,
+    paddingTop: 2,
+    flexWrap: 'wrap',
   },
   searchFab: {
     width: 38,
@@ -590,7 +575,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    borderRadius: 16,
+    borderRadius: 999,
     backgroundColor: '#25d366',
     paddingHorizontal: 12,
     paddingVertical: 9,
