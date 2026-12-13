@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Image, ScrollView, StyleSheet, Text, View } from 'react-native'
 import type { ChatInfo } from '../api/chat'
 import type { NewsletterMetadata } from '../api/newsletter'
-import { DpScaleView } from '../layout/dp-scale'
+import { DpScaleView } from '../components/layout/dp-scale'
 import { BroadcastStatusSection } from '../components/updates/broadcast-status-section'
 import {
   ChannelDetailPane,
