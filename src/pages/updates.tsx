@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Image, ScrollView, StyleSheet, Text, View } from 'react-native'
 import type { ChatInfo } from '../api/chat'
 import type { NewsletterMetadata } from '../api/newsletter'
+import { DpScaleView } from '../layout/dp-scale'
 import { BroadcastStatusSection } from '../components/updates/broadcast-status-section'
 import {
   ChannelDetailPane,
@@ -49,7 +50,15 @@ export default function UpdatesPage({ onNavigateTab }: UpdatesPageProps) {
   if (!device) {
     return (
       <View style={styles.guardRoot}>
-        <DeviceGuard />
+        <DpScaleView style={styles.scaleFrame}>
+          <ScrollView
+            style={styles.guardScroll}
+            contentContainerStyle={styles.guardContent}
+            keyboardShouldPersistTaps="handled"
+          >
+            <DeviceGuard />
+          </ScrollView>
+        </DpScaleView>
       </View>
     )
   }
@@ -121,6 +130,16 @@ const styles = StyleSheet.create({
   guardRoot: {
     flex: 1,
     backgroundColor: '#0b141a',
+    overflow: 'hidden',
+  },
+  scaleFrame: {
+    flex: 1,
+  },
+  guardScroll: {
+    flex: 1,
+  },
+  guardContent: {
+    flexGrow: 1,
     paddingHorizontal: 14,
     paddingVertical: 24,
   },
