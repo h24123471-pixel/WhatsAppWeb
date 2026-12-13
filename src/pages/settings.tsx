@@ -27,6 +27,7 @@ import {
   User,
 } from 'lucide-react-native'
 import type { AppRoute } from '../app'
+import { DpScaleView } from '../layout/dp-scale'
 import { MetricsCard } from '../features/server/metrics-card'
 import { useAppInfo } from '../hooks/use-app-info'
 import { useDeviceAvatar } from '../hooks/use-device-avatar'
@@ -200,379 +201,387 @@ export default function SettingsPage({
   const deviceSubtitle = activeDevice?.jid || activeDevice?.id || selectedDeviceId || ''
 
   return (
-    <ScrollView
-      style={styles.screenRoot}
-      contentContainerStyle={styles.scrollContent}
-      keyboardShouldPersistTaps="handled"
-    >
-      {/* Top Bar */}
-      <View style={styles.topBar}>
-        <TouchableOpacity
-          style={styles.iconCircleBtn}
-          onPress={handleBack}
-          activeOpacity={0.75}
-          accessibilityRole="button"
-          accessibilityLabel="Back"
+    <View style={styles.screenRoot}>
+      <DpScaleView style={styles.scaleFrame}>
+        <ScrollView
+          style={styles.innerScroll}
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
         >
-          <ArrowLeft size={19} color="#e9edef" strokeWidth={2} />
-        </TouchableOpacity>
+          {/* Top Bar */}
+          <View style={styles.topBar}>
+            <TouchableOpacity
+              style={styles.iconCircleBtn}
+              onPress={handleBack}
+              activeOpacity={0.75}
+              accessibilityRole="button"
+              accessibilityLabel="Back"
+            >
+              <ArrowLeft size={19} color="#e9edef" strokeWidth={2} />
+            </TouchableOpacity>
 
-        {section !== 'overview' ? (
-          <Text style={styles.topBarTitle} numberOfLines={1}>
-            {sectionTitle[section]}
-          </Text>
-        ) : null}
-      </View>
-
-      {/* OVERVIEW: Centered Profile + Plain List */}
-      {section === 'overview' ? (
-        <View style={styles.overviewStack}>
-          <View style={styles.profileSection}>
-            <SettingsCenterAvatar device={activeDevice} />
-            <Text style={styles.profileName} numberOfLines={1}>
-              {displayName}
-            </Text>
-            {deviceSubtitle ? (
-              <Text style={styles.profileSubtitle} numberOfLines={1}>
-                {deviceSubtitle}
+            {section !== 'overview' ? (
+              <Text style={styles.topBarTitle} numberOfLines={1}>
+                {sectionTitle[section]}
               </Text>
             ) : null}
           </View>
 
-          <View style={styles.listCard}>
-            <TouchableOpacity
-              style={styles.listItem}
-              onPress={handleOpenAccount}
-              activeOpacity={0.75}
-            >
-              <User size={19} color="#8696a0" strokeWidth={2} />
-              <View style={styles.itemTextCol}>
-                <Text style={styles.itemTitle}>Account</Text>
-                <Text style={styles.itemDesc} numberOfLines={1}>
-                  Profile photo, display name, privacy & lookup
+          {/* OVERVIEW: Centered Profile + Plain List */}
+          {section === 'overview' ? (
+            <View style={styles.overviewStack}>
+              <View style={styles.profileSection}>
+                <SettingsCenterAvatar device={activeDevice} />
+                <Text style={styles.profileName} numberOfLines={1}>
+                  {displayName}
                 </Text>
+                {deviceSubtitle ? (
+                  <Text style={styles.profileSubtitle} numberOfLines={1}>
+                    {deviceSubtitle}
+                  </Text>
+                ) : null}
               </View>
-            </TouchableOpacity>
 
-            <View style={styles.rowDivider} />
+              <View style={styles.listCard}>
+                <TouchableOpacity
+                  style={styles.listItem}
+                  onPress={handleOpenAccount}
+                  activeOpacity={0.75}
+                >
+                  <User size={19} color="#8696a0" strokeWidth={2} />
+                  <View style={styles.itemTextCol}>
+                    <Text style={styles.itemTitle}>Account</Text>
+                    <Text style={styles.itemDesc} numberOfLines={1}>
+                      Profile photo, display name, privacy & lookup
+                    </Text>
+                  </View>
+                </TouchableOpacity>
 
-            <TouchableOpacity
-              style={styles.listItem}
-              onPress={handleOpenDevices}
-              activeOpacity={0.75}
-            >
-              <Smartphone size={19} color="#8696a0" strokeWidth={2} />
-              <View style={styles.itemTextCol}>
-                <Text style={styles.itemTitle}>Linked devices</Text>
-                <Text style={styles.itemDesc} numberOfLines={1}>
-                  {devices?.length
-                    ? `${devices.length} device${devices.length > 1 ? 's' : ''} connected`
-                    : 'Switch or manage connected devices'}
-                </Text>
+                <View style={styles.rowDivider} />
+
+                <TouchableOpacity
+                  style={styles.listItem}
+                  onPress={handleOpenDevices}
+                  activeOpacity={0.75}
+                >
+                  <Smartphone size={19} color="#8696a0" strokeWidth={2} />
+                  <View style={styles.itemTextCol}>
+                    <Text style={styles.itemTitle}>Linked devices</Text>
+                    <Text style={styles.itemDesc} numberOfLines={1}>
+                      {devices?.length
+                        ? `${devices.length} device${devices.length > 1 ? 's' : ''} connected`
+                        : 'Switch or manage connected devices'}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+
+                <View style={styles.rowDivider} />
+
+                <TouchableOpacity
+                  style={styles.listItem}
+                  onPress={() => setSection('connection')}
+                  activeOpacity={0.75}
+                >
+                  <Server size={19} color="#8696a0" strokeWidth={2} />
+                  <View style={styles.itemTextCol}>
+                    <Text style={styles.itemTitle}>Connection & server</Text>
+                    <Text style={styles.itemDesc} numberOfLines={1}>
+                      {baseUrl || 'Server URL, auth username & /app/info'}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+
+                <View style={styles.rowDivider} />
+
+                <TouchableOpacity
+                  style={styles.listItem}
+                  onPress={() => setSection('metrics')}
+                  activeOpacity={0.75}
+                >
+                  <Activity size={19} color="#8696a0" strokeWidth={2} />
+                  <View style={styles.itemTextCol}>
+                    <Text style={styles.itemTitle}>Server health</Text>
+                    <Text style={styles.itemDesc} numberOfLines={1}>
+                      Runtime metrics & system status
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+
+                <View style={styles.rowDivider} />
+
+                <TouchableOpacity
+                  style={styles.listItem}
+                  onPress={() => setSection('appearance')}
+                  activeOpacity={0.75}
+                >
+                  <Palette size={19} color="#8696a0" strokeWidth={2} />
+                  <View style={styles.itemTextCol}>
+                    <Text style={styles.itemTitle}>Appearance</Text>
+                    <Text style={styles.itemDesc} numberOfLines={1}>
+                      App theme ({theme})
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+
+                <View style={styles.rowDivider} />
+
+                <TouchableOpacity
+                  style={styles.listItem}
+                  onPress={() => setSection('chats')}
+                  activeOpacity={0.75}
+                >
+                  <MessageSquare size={19} color="#8696a0" strokeWidth={2} />
+                  <View style={styles.itemTextCol}>
+                    <Text style={styles.itemTitle}>Chats & media</Text>
+                    <Text style={styles.itemDesc} numberOfLines={1}>
+                      Media preview & compact timestamps
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+
+                <View style={styles.rowDivider} />
+
+                <TouchableOpacity
+                  style={styles.listItem}
+                  onPress={() => setSection('storage')}
+                  activeOpacity={0.75}
+                >
+                  <HardDrive size={19} color="#8696a0" strokeWidth={2} />
+                  <View style={styles.itemTextCol}>
+                    <Text style={styles.itemTitle}>Storage & cache</Text>
+                    <Text style={styles.itemDesc} numberOfLines={1}>
+                      Clear cached data & refresh queries
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+
+                <View style={styles.rowDivider} />
+
+                <TouchableOpacity
+                  style={styles.listItem}
+                  onPress={handleLogout}
+                  activeOpacity={0.75}
+                >
+                  <LogOut size={19} color="#f15c6d" strokeWidth={2} />
+                  <View style={styles.itemTextCol}>
+                    <Text style={[styles.itemTitle, styles.dangerText]}>Disconnect & logout</Text>
+                    <Text style={[styles.itemDesc, styles.dangerSubText]} numberOfLines={1}>
+                      End current dashboard session
+                    </Text>
+                  </View>
+                </TouchableOpacity>
               </View>
-            </TouchableOpacity>
-
-            <View style={styles.rowDivider} />
-
-            <TouchableOpacity
-              style={styles.listItem}
-              onPress={() => setSection('connection')}
-              activeOpacity={0.75}
-            >
-              <Server size={19} color="#8696a0" strokeWidth={2} />
-              <View style={styles.itemTextCol}>
-                <Text style={styles.itemTitle}>Connection & server</Text>
-                <Text style={styles.itemDesc} numberOfLines={1}>
-                  {baseUrl || 'Server URL, auth username & /app/info'}
-                </Text>
-              </View>
-            </TouchableOpacity>
-
-            <View style={styles.rowDivider} />
-
-            <TouchableOpacity
-              style={styles.listItem}
-              onPress={() => setSection('metrics')}
-              activeOpacity={0.75}
-            >
-              <Activity size={19} color="#8696a0" strokeWidth={2} />
-              <View style={styles.itemTextCol}>
-                <Text style={styles.itemTitle}>Server health</Text>
-                <Text style={styles.itemDesc} numberOfLines={1}>
-                  Runtime metrics & system status
-                </Text>
-              </View>
-            </TouchableOpacity>
-
-            <View style={styles.rowDivider} />
-
-            <TouchableOpacity
-              style={styles.listItem}
-              onPress={() => setSection('appearance')}
-              activeOpacity={0.75}
-            >
-              <Palette size={19} color="#8696a0" strokeWidth={2} />
-              <View style={styles.itemTextCol}>
-                <Text style={styles.itemTitle}>Appearance</Text>
-                <Text style={styles.itemDesc} numberOfLines={1}>
-                  App theme ({theme})
-                </Text>
-              </View>
-            </TouchableOpacity>
-
-            <View style={styles.rowDivider} />
-
-            <TouchableOpacity
-              style={styles.listItem}
-              onPress={() => setSection('chats')}
-              activeOpacity={0.75}
-            >
-              <MessageSquare size={19} color="#8696a0" strokeWidth={2} />
-              <View style={styles.itemTextCol}>
-                <Text style={styles.itemTitle}>Chats & media</Text>
-                <Text style={styles.itemDesc} numberOfLines={1}>
-                  Media preview & compact timestamps
-                </Text>
-              </View>
-            </TouchableOpacity>
-
-            <View style={styles.rowDivider} />
-
-            <TouchableOpacity
-              style={styles.listItem}
-              onPress={() => setSection('storage')}
-              activeOpacity={0.75}
-            >
-              <HardDrive size={19} color="#8696a0" strokeWidth={2} />
-              <View style={styles.itemTextCol}>
-                <Text style={styles.itemTitle}>Storage & cache</Text>
-                <Text style={styles.itemDesc} numberOfLines={1}>
-                  Clear cached data & refresh queries
-                </Text>
-              </View>
-            </TouchableOpacity>
-
-            <View style={styles.rowDivider} />
-
-            <TouchableOpacity
-              style={styles.listItem}
-              onPress={handleLogout}
-              activeOpacity={0.75}
-            >
-              <LogOut size={19} color="#f15c6d" strokeWidth={2} />
-              <View style={styles.itemTextCol}>
-                <Text style={[styles.itemTitle, styles.dangerText]}>Disconnect & logout</Text>
-                <Text style={[styles.itemDesc, styles.dangerSubText]} numberOfLines={1}>
-                  End current dashboard session
-                </Text>
-              </View>
-            </TouchableOpacity>
-          </View>
-        </View>
-      ) : null}
-
-      {/* SUB-VIEW 1: CONNECTION & SERVER */}
-      {section === 'connection' ? (
-        <View style={styles.sectionCard}>
-          <Text style={styles.detailLabel}>Backend Base URL</Text>
-          <View style={styles.urlRow}>
-            <TextInput
-              style={styles.urlInput}
-              value={serverDraft}
-              onChangeText={setServerDraft}
-              placeholder="https://your-backend-url.up.railway.app"
-              placeholderTextColor="#8696a0"
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="url"
-            />
-            <TouchableOpacity
-              style={styles.saveBtn}
-              onPress={handleSaveServer}
-              activeOpacity={0.8}
-            >
-              {serverSaved ? (
-                <View style={styles.btnInnerRow}>
-                  <Check size={16} color="#0b141a" strokeWidth={2.5} />
-                  <Text style={styles.saveBtnText}>Saved</Text>
-                </View>
-              ) : (
-                <Text style={styles.saveBtnText}>Save</Text>
-              )}
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.infoSection}>
-            <View style={styles.infoRow}>
-              <Text style={styles.detailLabel}>Username</Text>
-              <Text style={styles.detailValue} numberOfLines={1}>
-                {username || '— (no basic auth)'}
-              </Text>
             </View>
+          ) : null}
 
-            {infoLoading ? <View style={styles.skeletonBlock} /> : null}
+          {/* SUB-VIEW 1: CONNECTION & SERVER */}
+          {section === 'connection' ? (
+            <View style={styles.sectionCard}>
+              <Text style={styles.detailLabel}>Backend Base URL</Text>
+              <View style={styles.urlRow}>
+                <TextInput
+                  style={styles.urlInput}
+                  value={serverDraft}
+                  onChangeText={setServerDraft}
+                  placeholder="https://your-backend-url.up.railway.app"
+                  placeholderTextColor="#8696a0"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  keyboardType="url"
+                />
+                <TouchableOpacity
+                  style={styles.saveBtn}
+                  onPress={handleSaveServer}
+                  activeOpacity={0.8}
+                >
+                  {serverSaved ? (
+                    <View style={styles.btnInnerRow}>
+                      <Check size={16} color="#0b141a" strokeWidth={2.5} />
+                      <Text style={styles.saveBtnText}>Saved</Text>
+                    </View>
+                  ) : (
+                    <Text style={styles.saveBtnText}>Save</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
 
-            {infoError ? (
-              <Text style={styles.itemDesc}>
-                This server does not expose /app/info yet (needs the cross-origin enablers
-                update).
-              </Text>
-            ) : null}
-
-            {info ? (
-              <>
+              <View style={styles.infoSection}>
                 <View style={styles.infoRow}>
-                  <Text style={styles.detailLabel}>Version</Text>
-                  <Text style={styles.detailValue}>{info.version}</Text>
-                </View>
-                <View style={styles.infoRow}>
-                  <Text style={styles.detailLabel}>Device OS name</Text>
-                  <Text style={styles.detailValue}>{info.os}</Text>
-                </View>
-                <View style={styles.infoRow}>
-                  <Text style={styles.detailLabel}>Max image / file / video</Text>
-                  <Text style={styles.detailValueRight}>
-                    {formatBytes(info.max_image_size)} / {formatBytes(info.max_file_size)} /{' '}
-                    {formatBytes(info.max_video_size)}
+                  <Text style={styles.detailLabel}>Username</Text>
+                  <Text style={styles.detailValue} numberOfLines={1}>
+                    {username || '— (no basic auth)'}
                   </Text>
                 </View>
-              </>
-            ) : null}
-          </View>
-        </View>
-      ) : null}
 
-      {/* SUB-VIEW 2: SERVER HEALTH METRICS */}
-      {section === 'metrics' ? (
-        <View style={styles.metricsWrap}>
-          <MetricsCard />
-        </View>
-      ) : null}
+                {infoLoading ? <View style={styles.skeletonBlock} /> : null}
 
-      {/* SUB-VIEW 3: APPEARANCE */}
-      {section === 'appearance' ? (
-        <View style={styles.sectionCard}>
-          <View style={styles.settingRowBetween}>
-            <View style={styles.itemTextCol}>
-              <Text style={styles.itemTitle}>Theme</Text>
-              <Text style={styles.itemDesc}>Choose interface color theme</Text>
-            </View>
+                {infoError ? (
+                  <Text style={styles.itemDesc}>
+                    This server does not expose /app/info yet (needs the cross-origin enablers
+                    update).
+                  </Text>
+                ) : null}
 
-            <TouchableOpacity
-              style={styles.themeBtn}
-              onPress={() => setThemeModalOpen(true)}
-              activeOpacity={0.75}
-            >
-              <Text style={styles.themeBtnText}>
-                {THEME_OPTIONS.find((item) => item.value === theme)?.label ?? 'Dark'}
-              </Text>
-              <ChevronDown size={15} color="#8696a0" strokeWidth={2} />
-            </TouchableOpacity>
-          </View>
-
-          <Modal
-            visible={themeModalOpen}
-            transparent
-            animationType="fade"
-            onRequestClose={() => setThemeModalOpen(false)}
-          >
-            <Pressable style={styles.modalBackdrop} onPress={() => setThemeModalOpen(false)}>
-              <Pressable style={styles.modalCard} onPress={() => {}}>
-                <Text style={styles.modalTitle}>Theme</Text>
-                {THEME_OPTIONS.map((option) => {
-                  const selected = option.value === theme
-                  return (
-                    <TouchableOpacity
-                      key={option.value}
-                      style={[styles.modalOption, selected && styles.modalOptionActive]}
-                      onPress={() => {
-                        setTheme(option.value)
-                        setThemeModalOpen(false)
-                      }}
-                      activeOpacity={0.75}
-                    >
-                      <Text style={[styles.modalOptionText, selected && styles.modalOptionTextActive]}>
-                        {option.label}
+                {info ? (
+                  <>
+                    <View style={styles.infoRow}>
+                      <Text style={styles.detailLabel}>Version</Text>
+                      <Text style={styles.detailValue}>{info.version}</Text>
+                    </View>
+                    <View style={styles.infoRow}>
+                      <Text style={styles.detailLabel}>Device OS name</Text>
+                      <Text style={styles.detailValue}>{info.os}</Text>
+                    </View>
+                    <View style={styles.infoRow}>
+                      <Text style={styles.detailLabel}>Max image / file / video</Text>
+                      <Text style={styles.detailValueRight}>
+                        {formatBytes(info.max_image_size)} / {formatBytes(info.max_file_size)} /{' '}
+                        {formatBytes(info.max_video_size)}
                       </Text>
-                      {selected ? <Check size={16} color="#25d366" strokeWidth={2.4} /> : null}
-                    </TouchableOpacity>
-                  )
-                })}
-              </Pressable>
-            </Pressable>
-          </Modal>
-        </View>
-      ) : null}
-
-      {/* SUB-VIEW 4: CHATS & MEDIA */}
-      {section === 'chats' ? (
-        <View style={styles.listCard}>
-          <View style={styles.settingRowBetween}>
-            <View style={styles.itemTextCol}>
-              <Text style={styles.itemTitle}>Media preview</Text>
-              <Text style={styles.itemDesc}>
-                Automatically load media thumbnails in chats & status
-              </Text>
+                    </View>
+                  </>
+                ) : null}
+              </View>
             </View>
-            <Switch
-              value={mediaPreview}
-              onValueChange={setMediaPreview}
-              trackColor={{ false: '#2a3942', true: 'rgba(37, 211, 102, 0.45)' }}
-              thumbColor={mediaPreview ? '#25d366' : '#8696a0'}
-            />
-          </View>
+          ) : null}
 
-          <View style={styles.rowDivider} />
-
-          <View style={styles.settingRowBetween}>
-            <View style={styles.itemTextCol}>
-              <Text style={styles.itemTitle}>Compact timestamps</Text>
-              <Text style={styles.itemDesc}>
-                Show concise time labels in chat & update lists
-              </Text>
+          {/* SUB-VIEW 2: SERVER HEALTH METRICS */}
+          {section === 'metrics' ? (
+            <View style={styles.metricsWrap}>
+              <MetricsCard />
             </View>
-            <Switch
-              value={compactTime}
-              onValueChange={setCompactTime}
-              trackColor={{ false: '#2a3942', true: 'rgba(37, 211, 102, 0.45)' }}
-              thumbColor={compactTime ? '#25d366' : '#8696a0'}
-            />
-          </View>
-        </View>
-      ) : null}
+          ) : null}
 
-      {/* SUB-VIEW 5: STORAGE & CACHE */}
-      {section === 'storage' ? (
-        <View style={styles.sectionCard}>
-          <View style={styles.settingRowBetween}>
-            <View style={styles.itemTextCol}>
-              <Text style={styles.itemTitle}>Query cache</Text>
-              <Text style={styles.itemDesc}>
-                Clear cached queries and refresh live data
-              </Text>
-            </View>
-
-            <TouchableOpacity
-              style={styles.clearCacheBtn}
-              onPress={handleClearCache}
-              activeOpacity={0.75}
-            >
-              {cacheCleared ? (
-                <View style={styles.btnInnerRow}>
-                  <Check size={15} color="#25d366" strokeWidth={2.4} />
-                  <Text style={[styles.clearCacheText, styles.clearCacheTextActive]}>Cleared</Text>
+          {/* SUB-VIEW 3: APPEARANCE */}
+          {section === 'appearance' ? (
+            <View style={styles.sectionCard}>
+              <View style={styles.settingRowBetween}>
+                <View style={styles.itemTextCol}>
+                  <Text style={styles.itemTitle}>Theme</Text>
+                  <Text style={styles.itemDesc}>Choose interface color theme</Text>
                 </View>
-              ) : (
-                <View style={styles.btnInnerRow}>
-                  <RefreshCw size={14.5} color="#e9edef" strokeWidth={2} />
-                  <Text style={styles.clearCacheText}>Clear cache</Text>
+
+                <TouchableOpacity
+                  style={styles.themeBtn}
+                  onPress={() => setThemeModalOpen(true)}
+                  activeOpacity={0.75}
+                >
+                  <Text style={styles.themeBtnText}>
+                    {THEME_OPTIONS.find((item) => item.value === theme)?.label ?? 'Dark'}
+                  </Text>
+                  <ChevronDown size={15} color="#8696a0" strokeWidth={2} />
+                </TouchableOpacity>
+              </View>
+
+              <Modal
+                visible={themeModalOpen}
+                transparent
+                animationType="fade"
+                onRequestClose={() => setThemeModalOpen(false)}
+              >
+                <Pressable style={styles.modalBackdrop} onPress={() => setThemeModalOpen(false)}>
+                  <Pressable style={styles.modalCard} onPress={() => {}}>
+                    <Text style={styles.modalTitle}>Theme</Text>
+                    {THEME_OPTIONS.map((option) => {
+                      const selected = option.value === theme
+                      return (
+                        <TouchableOpacity
+                          key={option.value}
+                          style={[styles.modalOption, selected && styles.modalOptionActive]}
+                          onPress={() => {
+                            setTheme(option.value)
+                            setThemeModalOpen(false)
+                          }}
+                          activeOpacity={0.75}
+                        >
+                          <Text
+                            style={[styles.modalOptionText, selected && styles.modalOptionTextActive]}
+                          >
+                            {option.label}
+                          </Text>
+                          {selected ? <Check size={16} color="#25d366" strokeWidth={2.4} /> : null}
+                        </TouchableOpacity>
+                      )
+                    })}
+                  </Pressable>
+                </Pressable>
+              </Modal>
+            </View>
+          ) : null}
+
+          {/* SUB-VIEW 4: CHATS & MEDIA */}
+          {section === 'chats' ? (
+            <View style={styles.listCard}>
+              <View style={styles.settingRowBetween}>
+                <View style={styles.itemTextCol}>
+                  <Text style={styles.itemTitle}>Media preview</Text>
+                  <Text style={styles.itemDesc}>
+                    Automatically load media thumbnails in chats & status
+                  </Text>
                 </View>
-              )}
-            </TouchableOpacity>
-          </View>
-        </View>
-      ) : null}
-    </ScrollView>
+                <Switch
+                  value={mediaPreview}
+                  onValueChange={setMediaPreview}
+                  trackColor={{ false: '#2a3942', true: 'rgba(37, 211, 102, 0.45)' }}
+                  thumbColor={mediaPreview ? '#25d366' : '#8696a0'}
+                />
+              </View>
+
+              <View style={styles.rowDivider} />
+
+              <View style={styles.settingRowBetween}>
+                <View style={styles.itemTextCol}>
+                  <Text style={styles.itemTitle}>Compact timestamps</Text>
+                  <Text style={styles.itemDesc}>
+                    Show concise time labels in chat & update lists
+                  </Text>
+                </View>
+                <Switch
+                  value={compactTime}
+                  onValueChange={setCompactTime}
+                  trackColor={{ false: '#2a3942', true: 'rgba(37, 211, 102, 0.45)' }}
+                  thumbColor={compactTime ? '#25d366' : '#8696a0'}
+                />
+              </View>
+            </View>
+          ) : null}
+
+          {/* SUB-VIEW 5: STORAGE & CACHE */}
+          {section === 'storage' ? (
+            <View style={styles.sectionCard}>
+              <View style={styles.settingRowBetween}>
+                <View style={styles.itemTextCol}>
+                  <Text style={styles.itemTitle}>Query cache</Text>
+                  <Text style={styles.itemDesc}>
+                    Clear cached queries and refresh live data
+                  </Text>
+                </View>
+
+                <TouchableOpacity
+                  style={styles.clearCacheBtn}
+                  onPress={handleClearCache}
+                  activeOpacity={0.75}
+                >
+                  {cacheCleared ? (
+                    <View style={styles.btnInnerRow}>
+                      <Check size={15} color="#25d366" strokeWidth={2.4} />
+                      <Text style={[styles.clearCacheText, styles.clearCacheTextActive]}>
+                        Cleared
+                      </Text>
+                    </View>
+                  ) : (
+                    <View style={styles.btnInnerRow}>
+                      <RefreshCw size={14.5} color="#e9edef" strokeWidth={2} />
+                      <Text style={styles.clearCacheText}>Clear cache</Text>
+                    </View>
+                  )}
+                </TouchableOpacity>
+              </View>
+            </View>
+          ) : null}
+        </ScrollView>
+      </DpScaleView>
+    </View>
   )
 }
 
@@ -580,6 +589,13 @@ const styles = StyleSheet.create({
   screenRoot: {
     flex: 1,
     backgroundColor: '#0b141a',
+    overflow: 'hidden',
+  },
+  scaleFrame: {
+    flex: 1,
+  },
+  innerScroll: {
+    flex: 1,
   },
   scrollContent: {
     flexGrow: 1,
