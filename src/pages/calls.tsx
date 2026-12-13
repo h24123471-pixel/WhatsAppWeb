@@ -10,7 +10,7 @@ import {
 import { PhoneOff } from 'lucide-react-native'
 import { WhatsAppBottomNav, type WhatsAppNavTab } from '../components/shared/whatsapp-bottom-nav'
 import { SplitScreenShell } from '../components/shared/split-screen-shell'
-import { DpScaleView } from '../layout/dp-scale'
+import { DpScaleView } from '../components/layout/dp-scale'
 import { CallRejectForm } from '../features/call/call-reject-form'
 import { DeviceGuard, useSelectedDevice } from '../hooks/use-device-guard'
 import { useDeviceAvatar } from '../hooks/use-device-avatar'
