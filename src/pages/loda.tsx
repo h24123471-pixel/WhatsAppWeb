@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useRef } from 'react'
+Import { useCallback, useEffect, useRef } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import Svg, { Path } from 'react-native-svg'
 import * as devicesApi from '../api/devices'
 import type { RegistryDevice } from '../api/types'
-import { DpScaleView } from '../components/layout/dp-scale'
 import { useConnection } from '../stores/connection'
 import { hasStoredPairedSession, useDeviceStore } from '../stores/device'
 
@@ -200,18 +199,14 @@ export default function Loda({ onNavigate }: LodaProps) {
 
   return (
     <View style={styles.screenRoot}>
-      <DpScaleView style={styles.scaleFrame}>
-        <View style={styles.splashInner}>
-          <View style={styles.centerWrap}>
-            <WhatsAppSplashMark />
-          </View>
+      <View style={styles.centerWrap}>
+        <WhatsAppSplashMark />
+      </View>
 
-          <View style={styles.footerWrap}>
-            <Text style={styles.fromLabel}>from</Text>
-            <Text style={styles.brandLabel}>Apex</Text>
-          </View>
-        </View>
-      </DpScaleView>
+      <View style={styles.footerWrap}>
+        <Text style={styles.fromLabel}>from</Text>
+        <Text style={styles.brandLabel}>Apex</Text>
+      </View>
     </View>
   )
 }
@@ -220,13 +215,6 @@ const styles = StyleSheet.create({
   screenRoot: {
     flex: 1,
     backgroundColor: '#0b141a',
-    overflow: 'hidden',
-  },
-  scaleFrame: {
-    flex: 1,
-  },
-  splashInner: {
-    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 24,
