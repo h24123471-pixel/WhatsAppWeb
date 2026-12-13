@@ -6,7 +6,6 @@ import {
   StyleSheet,
   View,
 } from 'react-native'
-import { DpScaleView } from '../../layout/dp-scale'
 
 interface SplitScreenShellProps {
   leftHeader: ReactNode
@@ -43,7 +42,7 @@ export function SplitScreenShell({
 
   return (
     <View style={styles.screenRoot}>
-      <DpScaleView style={styles.splitRow}>
+      <View style={styles.splitRow}>
         {/* PANE YA KUSHOTO: Haipandishwi na keyboard; bottom nav inabaki chini na kufunikwa */}
         <View style={styles.leftPane}>
           <View style={styles.listCard}>
@@ -69,7 +68,7 @@ export function SplitScreenShell({
         >
           <View style={styles.detailCard}>{rightContent}</View>
         </KeyboardAvoidingView>
-      </DpScaleView>
+      </View>
     </View>
   )
 }
@@ -78,7 +77,6 @@ const styles = StyleSheet.create({
   screenRoot: {
     flex: 1,
     backgroundColor: '#0b141a',
-    overflow: 'hidden',
   },
   splitRow: {
     flex: 1,
