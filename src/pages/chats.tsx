@@ -28,6 +28,7 @@ import {
 import { WhatsAppBottomNav, type WhatsAppNavTab } from '../components/shared/whatsapp-bottom-nav'
 import { ProfileMenu } from '../components/shared/profile-menu'
 import { SplitScreenShell } from '../components/shared/split-screen-shell'
+import { DpScaleView } from '../layout/dp-scale'
 import { ConnectedChatList } from '../components/chats/chat-list-pane'
 import { ConnectedMessageView } from '../components/chats/message-pane'
 import { selectedChatForDevice, type ChatSelection } from '../features/chat/device-scope'
@@ -263,7 +264,15 @@ export default function ChatsPage({
   if (!device) {
     return (
       <View style={styles.guardRoot}>
-        <DeviceGuard />
+        <DpScaleView style={styles.scaleFrame}>
+          <ScrollView
+            style={styles.guardScroll}
+            contentContainerStyle={styles.guardContent}
+            keyboardShouldPersistTaps="handled"
+          >
+            <DeviceGuard />
+          </ScrollView>
+        </DpScaleView>
       </View>
     )
   }
@@ -492,6 +501,16 @@ const styles = StyleSheet.create({
   guardRoot: {
     flex: 1,
     backgroundColor: '#0b141a',
+    overflow: 'hidden',
+  },
+  scaleFrame: {
+    flex: 1,
+  },
+  guardScroll: {
+    flex: 1,
+  },
+  guardContent: {
+    flexGrow: 1,
     paddingHorizontal: 14,
     paddingVertical: 24,
   },
