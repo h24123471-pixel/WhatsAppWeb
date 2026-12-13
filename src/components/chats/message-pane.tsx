@@ -477,6 +477,8 @@ function MessageBubble({
       ? '94%'
       : '86%'
 
+  const hasSenderName = !message.is_from_me && isGroup
+
   return (
     <View
       style={[
@@ -500,9 +502,14 @@ function MessageBubble({
           message.is_from_me ? styles.bubbleOutgoing : styles.bubbleIncoming,
         ]}
       >
-        <View style={styles.bubbleHeaderRow}>
-          <View style={styles.bubbleSenderWrap}>
-            {!message.is_from_me && isGroup ? (
+        <View
+          style={[
+            styles.bubbleHeaderRow,
+            hasSenderName ? styles.bubbleHeaderRowFull : styles.bubbleHeaderRowCompact,
+          ]}
+        >
+          {hasSenderName ? (
+            <View style={styles.bubbleSenderWrap}>
               <Text
                 maxFontSizeMultiplier={1.15}
                 style={[styles.senderNameText, { color: nameColor }]}
@@ -510,8 +517,8 @@ function MessageBubble({
               >
                 {senderLabel}
               </Text>
-            ) : null}
-          </View>
+            </View>
+          ) : null}
 
           {patch?.starred && !isDeleted ? (
             <Star size={14} color="#25d366" fill="#25d366" strokeWidth={2} />
@@ -607,10 +614,12 @@ export function ConnectedMessageView({
   chat,
   deviceId,
   onOpenActiveChats,
+  hideHeaderBar = false,
 }: {
   chat: ChatInfo
   deviceId: string
   onOpenActiveChats?: () => void
+  hideHeaderBar?: boolean
 }) {
   const queryClient = useQueryClient()
   const connectionId = useConnection((state) => state.connectionId)
@@ -845,24 +854,26 @@ export function ConnectedMessageView({
 
   return (
     <View style={styles.screenRoot}>
-      <View style={styles.headerBar}>
-        <TouchableOpacity
-          style={styles.headerUser}
-          onPress={() => onOpenActiveChats?.()}
-          activeOpacity={0.75}
-          accessibilityRole="button"
-          accessibilityLabel="Go to active chats"
-        >
-          <ChatAvatar chat={resolvedChat} deviceId={deviceId} size={34} />
-          <Text maxFontSizeMultiplier={1.15} style={styles.headerTitle} numberOfLines={1}>
-            {displayTitle}
-          </Text>
-        </TouchableOpacity>
+      {!hideHeaderBar ? (
+        <View style={styles.headerBar}>
+          <TouchableOpacity
+            style={styles.headerUser}
+            onPress={() => onOpenActiveChats?.()}
+            activeOpacity={0.75}
+            accessibilityRole="button"
+            accessibilityLabel="Go to active chats"
+          >
+            <ChatAvatar chat={resolvedChat} deviceId={deviceId} size={34} />
+            <Text maxFontSizeMultiplier={1.15} style={styles.headerTitle} numberOfLines={1}>
+              {displayTitle}
+            </Text>
+          </TouchableOpacity>
 
-        <View style={styles.headerActions}>
-          <ChatControls chat={resolvedChat} />
+          <View style={styles.headerActions}>
+            <ChatControls chat={resolvedChat} />
+          </View>
         </View>
-      </View>
+      ) : null}
 
       <View
         ref={paneBodyRef}
@@ -1117,8 +1128,13 @@ const styles = StyleSheet.create({
   bubbleHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     gap: 6,
+  },
+  bubbleHeaderRowFull: {
+    justifyContent: 'space-between',
+  },
+  bubbleHeaderRowCompact: {
+    alignSelf: 'flex-end',
   },
   bubbleSenderWrap: {
     flex: 1,
