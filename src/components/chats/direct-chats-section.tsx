@@ -148,6 +148,7 @@ export function ChatAvatar({
         <Image source={{ uri: avatarUrl }} style={styles.avatarImage} resizeMode="cover" />
       ) : (
         <Text
+          maxFontSizeMultiplier={1.15}
           style={[
             styles.avatarInitial,
             { color: palette.color, fontSize: Math.max(12, size * 0.4) },
@@ -244,7 +245,9 @@ export function DirectChatsSection({
   return (
     <View style={styles.sectionRoot}>
       <View style={styles.headerRow}>
-        <Text style={styles.sectionLabel}>Chats</Text>
+        <Text maxFontSizeMultiplier={1.15} style={styles.sectionLabel}>
+          Chats
+        </Text>
         <TouchableOpacity
           style={styles.startChatBtn}
           onPress={() => onStartChat?.()}
@@ -252,8 +255,12 @@ export function DirectChatsSection({
           accessibilityRole="button"
           accessibilityLabel="Start chat"
         >
-          <Text style={styles.startChatGlyph}>✉</Text>
-          <Text style={styles.startChatText}>Start chat</Text>
+          <Text maxFontSizeMultiplier={1.15} style={styles.startChatGlyph}>
+            ✉
+          </Text>
+          <Text maxFontSizeMultiplier={1.15} style={styles.startChatText}>
+            Start chat
+          </Text>
         </TouchableOpacity>
       </View>
 
@@ -262,7 +269,9 @@ export function DirectChatsSection({
           <ActivityIndicator size="small" color="#25d366" />
         </View>
       ) : directChats.length === 0 ? (
-        <Text style={styles.emptyText}>No active chats yet</Text>
+        <Text maxFontSizeMultiplier={1.15} style={styles.emptyText}>
+          No active chats yet
+        </Text>
       ) : (
         directChats.map((chat) => {
           const title = chatDisplayName(chat)
@@ -284,10 +293,11 @@ export function DirectChatsSection({
 
               <View style={styles.chatInfo}>
                 <View style={styles.chatTop}>
-                  <Text style={styles.chatName} numberOfLines={1}>
+                  <Text maxFontSizeMultiplier={1.15} style={styles.chatName} numberOfLines={1}>
                     {title}
                   </Text>
                   <Text
+                    maxFontSizeMultiplier={1.15}
                     style={[styles.chatTime, hasUnread && styles.chatTimeUnread]}
                     numberOfLines={1}
                   >
@@ -296,12 +306,12 @@ export function DirectChatsSection({
                 </View>
 
                 <View style={styles.chatBottom}>
-                  <Text style={styles.chatPreview} numberOfLines={1}>
+                  <Text maxFontSizeMultiplier={1.15} style={styles.chatPreview} numberOfLines={1}>
                     {preview || ' '}
                   </Text>
                   {hasUnread ? (
                     <View style={styles.unreadBadge}>
-                      <Text style={styles.unreadBadgeText}>
+                      <Text maxFontSizeMultiplier={1.15} style={styles.unreadBadgeText}>
                         {unreadCount > 99 ? '99+' : unreadCount}
                       </Text>
                     </View>
