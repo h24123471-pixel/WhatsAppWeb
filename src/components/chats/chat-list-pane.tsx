@@ -20,7 +20,7 @@ import {
   type ChatInfo,
 } from '../../api/chat'
 import { getUserAvatar } from '../../api/user'
-import { DpScaleView } from './layout/dp-scale'
+import { DpScaleView } from '../layout/dp-scale'
 import { chatListQueryKey } from '../../features/chat/device-scope'
 import { chatDisplayName, senderDisplayName } from '../../features/chat/display-name'
 import { useNetInfoOnline } from '../../hooks/use-net-info-online'
