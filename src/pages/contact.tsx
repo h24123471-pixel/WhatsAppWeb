@@ -12,6 +12,7 @@ import {
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, MessageSquare, Search, X } from 'lucide-react-native'
 import type { AppRoute } from '../app'
+import { DpScaleView } from '../layout/dp-scale'
 import { listContacts, getUserAvatar } from '../api/user'
 import { DeviceGuard, useSelectedDevice } from '../hooks/use-device-guard'
 import { toApiError } from '../lib/api-error'
@@ -154,136 +155,144 @@ export default function ContactPage({ onBack, onSelectContact, onNavigate }: Con
 
   if (!device) {
     return (
-      <ScrollView style={styles.screenRoot} contentContainerStyle={styles.guardContent}>
-        <DeviceGuard />
-      </ScrollView>
+      <View style={styles.screenRoot}>
+        <DpScaleView style={styles.scaleFrame}>
+          <ScrollView style={styles.innerFlex} contentContainerStyle={styles.guardContent}>
+            <DeviceGuard />
+          </ScrollView>
+        </DpScaleView>
+      </View>
     )
   }
 
   return (
     <View style={styles.screenRoot}>
-      <View style={styles.topBar}>
-        <View style={styles.topLeft}>
-          <TouchableOpacity
-            style={styles.iconBtn}
-            onPress={handleBack}
-            activeOpacity={0.75}
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-          >
-            <ArrowLeft size={18} color="#e9edef" strokeWidth={2} />
-          </TouchableOpacity>
-          <View style={styles.headerTitles}>
-            <Text style={styles.pageTitle} numberOfLines={1}>
-              Select contact
-            </Text>
-            <Text style={styles.pageSubtitle} numberOfLines={1}>
-              {search.trim()
-                ? `${sortedAndFiltered.length} of ${contacts.length} contacts`
-                : `${contacts.length} contacts`}
-            </Text>
-          </View>
-        </View>
+      <DpScaleView style={styles.scaleFrame}>
+        <View style={styles.pageBody}>
+          <View style={styles.topBar}>
+            <View style={styles.topLeft}>
+              <TouchableOpacity
+                style={styles.iconBtn}
+                onPress={handleBack}
+                activeOpacity={0.75}
+                accessibilityRole="button"
+                accessibilityLabel="Back"
+              >
+                <ArrowLeft size={18} color="#e9edef" strokeWidth={2} />
+              </TouchableOpacity>
+              <View style={styles.headerTitles}>
+                <Text style={styles.pageTitle} numberOfLines={1}>
+                  Select contact
+                </Text>
+                <Text style={styles.pageSubtitle} numberOfLines={1}>
+                  {search.trim()
+                    ? `${sortedAndFiltered.length} of ${contacts.length} contacts`
+                    : `${contacts.length} contacts`}
+                </Text>
+              </View>
+            </View>
 
-        <TouchableOpacity
-          style={styles.iconBtn}
-          onPress={() => {
-            setSearchOpen((prev) => {
-              if (prev) setSearch('')
-              return !prev
-            })
-          }}
-          activeOpacity={0.75}
-          accessibilityRole="button"
-          accessibilityLabel="Toggle search"
-        >
-          {searchOpen ? (
-            <X size={18} color="#e9edef" strokeWidth={2} />
-          ) : (
-            <Search size={18} color="#e9edef" strokeWidth={2} />
-          )}
-        </TouchableOpacity>
-      </View>
-
-      {searchOpen ? (
-        <View style={styles.searchWrap}>
-          <Search size={16} color="#8696a0" strokeWidth={2} />
-          <TextInput
-            style={styles.searchInput}
-            value={search}
-            onChangeText={setSearch}
-            placeholder="Search name or number..."
-            placeholderTextColor="#8696a0"
-            autoFocus
-            autoCorrect={false}
-          />
-          {search ? (
             <TouchableOpacity
-              style={styles.clearSearchBtn}
-              onPress={() => setSearch('')}
+              style={styles.iconBtn}
+              onPress={() => {
+                setSearchOpen((prev) => {
+                  if (prev) setSearch('')
+                  return !prev
+                })
+              }}
               activeOpacity={0.75}
               accessibilityRole="button"
-              accessibilityLabel="Clear search"
+              accessibilityLabel="Toggle search"
             >
-              <X size={16} color="#8696a0" strokeWidth={2} />
+              {searchOpen ? (
+                <X size={18} color="#e9edef" strokeWidth={2} />
+              ) : (
+                <Search size={18} color="#e9edef" strokeWidth={2} />
+              )}
             </TouchableOpacity>
+          </View>
+
+          {searchOpen ? (
+            <View style={styles.searchWrap}>
+              <Search size={16} color="#8696a0" strokeWidth={2} />
+              <TextInput
+                style={styles.searchInput}
+                value={search}
+                onChangeText={setSearch}
+                placeholder="Search name or number..."
+                placeholderTextColor="#8696a0"
+                autoFocus
+                autoCorrect={false}
+              />
+              {search ? (
+                <TouchableOpacity
+                  style={styles.clearSearchBtn}
+                  onPress={() => setSearch('')}
+                  activeOpacity={0.75}
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear search"
+                >
+                  <X size={16} color="#8696a0" strokeWidth={2} />
+                </TouchableOpacity>
+              ) : null}
+            </View>
           ) : null}
-        </View>
-      ) : null}
 
-      <Text style={styles.sectionLabel}>Contacts on WhatsApp</Text>
+          <Text style={styles.sectionLabel}>Contacts on WhatsApp</Text>
 
-      {isLoading ? (
-        <View style={styles.skeletonList}>
-          <View style={styles.skeletonRow} />
-          <View style={styles.skeletonRow} />
-          <View style={styles.skeletonRow} />
-        </View>
-      ) : error ? (
-        <View style={styles.stateBox}>
-          <Text style={styles.errorText}>{toApiError(error).message}</Text>
-        </View>
-      ) : sortedAndFiltered.length === 0 ? (
-        <View style={styles.stateBox}>
-          <Text style={styles.emptyText}>
-            {contacts.length === 0 ? 'No contacts synced.' : 'No matching contacts found.'}
-          </Text>
-        </View>
-      ) : (
-        <FlatList
-          data={sortedAndFiltered}
-          keyExtractor={(contact) => contact.jid}
-          style={styles.listView}
-          contentContainerStyle={styles.listContent}
-          keyboardShouldPersistTaps="handled"
-          ItemSeparatorComponent={() => <View style={styles.rowDivider} />}
-          renderItem={({ item: contact }) => {
-            const title = contact.name?.trim() || formatContactNumber(contact.jid)
-            const subtitle = formatContactNumber(contact.jid)
+          {isLoading ? (
+            <View style={styles.skeletonList}>
+              <View style={styles.skeletonRow} />
+              <View style={styles.skeletonRow} />
+              <View style={styles.skeletonRow} />
+            </View>
+          ) : error ? (
+            <View style={styles.stateBox}>
+              <Text style={styles.errorText}>{toApiError(error).message}</Text>
+            </View>
+          ) : sortedAndFiltered.length === 0 ? (
+            <View style={styles.stateBox}>
+              <Text style={styles.emptyText}>
+                {contacts.length === 0 ? 'No contacts synced.' : 'No matching contacts found.'}
+              </Text>
+            </View>
+          ) : (
+            <FlatList
+              data={sortedAndFiltered}
+              keyExtractor={(contact) => contact.jid}
+              style={styles.listView}
+              contentContainerStyle={styles.listContent}
+              keyboardShouldPersistTaps="handled"
+              ItemSeparatorComponent={() => <View style={styles.rowDivider} />}
+              renderItem={({ item: contact }) => {
+                const title = contact.name?.trim() || formatContactNumber(contact.jid)
+                const subtitle = formatContactNumber(contact.jid)
 
-            return (
-              <TouchableOpacity
-                style={styles.contactRow}
-                onPress={() => handleOpenChat(contact.jid)}
-                activeOpacity={0.75}
-              >
-                <View style={styles.contactRowLeft}>
-                  <ContactAvatarRow jid={contact.jid} name={title} deviceId={device} />
-                  <View style={styles.contactMeta}>
-                    <Text style={styles.contactName} numberOfLines={1}>
-                      {title}
-                    </Text>
-                    <Text style={styles.contactNumber} numberOfLines={1}>
-                      {subtitle}
-                    </Text>
-                  </View>
-                </View>
-                <MessageSquare size={18} color="#25d366" strokeWidth={2} />
-              </TouchableOpacity>
-            )
-          }}
-        />
-      )}
+                return (
+                  <TouchableOpacity
+                    style={styles.contactRow}
+                    onPress={() => handleOpenChat(contact.jid)}
+                    activeOpacity={0.75}
+                  >
+                    <View style={styles.contactRowLeft}>
+                      <ContactAvatarRow jid={contact.jid} name={title} deviceId={device} />
+                      <View style={styles.contactMeta}>
+                        <Text style={styles.contactName} numberOfLines={1}>
+                          {title}
+                        </Text>
+                        <Text style={styles.contactNumber} numberOfLines={1}>
+                          {subtitle}
+                        </Text>
+                      </View>
+                    </View>
+                    <MessageSquare size={18} color="#25d366" strokeWidth={2} />
+                  </TouchableOpacity>
+                )
+              }}
+            />
+          )}
+        </View>
+      </DpScaleView>
     </View>
   )
 }
@@ -292,6 +301,16 @@ const styles = StyleSheet.create({
   screenRoot: {
     flex: 1,
     backgroundColor: '#0b141a',
+    overflow: 'hidden',
+  },
+  scaleFrame: {
+    flex: 1,
+  },
+  innerFlex: {
+    flex: 1,
+  },
+  pageBody: {
+    flex: 1,
     paddingHorizontal: 14,
     paddingTop: 14,
     paddingBottom: 16,
