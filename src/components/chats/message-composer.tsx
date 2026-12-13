@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ComponentRef, type RefObject } from 'react'
 import {
   ActivityIndicator,
+  Keyboard,
+  Platform,
   StyleSheet,
   Text,
   TextInput,
@@ -66,8 +68,27 @@ export function MessageComposer({
   const [showSchedule, setShowSchedule] = useState(false)
   const [showTray, setShowTray] = useState(false)
   const [inputHeight, setInputHeight] = useState<number>(42)
+  const [keyboardHeight, setKeyboardHeight] = useState<number>(0)
 
   const canAttach = isAttachFlagActive(attachEnabled)
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow'
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide'
+
+    const onShow = Keyboard.addListener(showEvent, (e) => {
+      const h = e.endCoordinates?.height ?? 0
+      setKeyboardHeight(h > 0 ? h : 0)
+    })
+    const onHide = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0)
+    })
+
+    return () => {
+      onShow.remove()
+      onHide.remove()
+    }
+  }, [])
 
   useEffect(() => {
     if (!canAttach && showTray) {
@@ -104,9 +125,15 @@ export function MessageComposer({
   }
 
   const hasText = draft.trim().length > 0
+  const keyboardLiftPad = keyboardHeight > 0 ? keyboardHeight + 4 : 0
 
   return (
-    <View style={styles.root}>
+    <View
+      style={[
+        styles.root,
+        keyboardLiftPad > 0 ? { paddingBottom: keyboardLiftPad } : null,
+      ]}
+    >
       <View style={styles.composerWrap}>
         {showSchedule ? (
           <View style={styles.scheduleDrawer}>
@@ -118,6 +145,7 @@ export function MessageComposer({
           <View style={styles.inputRow}>
             <TextInput
               ref={textInputRef}
+              maxFontSizeMultiplier={1.15}
               style={[
                 styles.input,
                 { height: Math.min(Math.max(42, inputHeight), COMPOSER_MAX_HEIGHT_PX) },
@@ -147,7 +175,10 @@ export function MessageComposer({
               onPress={() => setShowSchedule((prev) => !prev)}
               activeOpacity={0.75}
             >
-              <Text style={[styles.replyChipText, showSchedule && styles.replyChipTextOpen]}>
+              <Text
+                maxFontSizeMultiplier={1.15}
+                style={[styles.replyChipText, showSchedule && styles.replyChipTextOpen]}
+              >
                 My reply
               </Text>
             </TouchableOpacity>
