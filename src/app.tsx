@@ -931,7 +931,7 @@ export function AppView() {
         <ContactPage
           onBack={handleBackToChats}
           onSelectContact={handleSelectContact}
-          onNavigate={handleLoaderNavigate}
+          onNavigate={handleNavigate}
         />
       ) : route === 'account' ? (
         <AccountPage
@@ -974,3 +974,4 @@ const styles = StyleSheet.create({
 })
 
 export default AppView
+
