@@ -17,7 +17,7 @@ import { useScheduleDraft } from '../../features/send/use-schedule-draft'
 
 const COMPOSER_MAX_HEIGHT_PX = 256
 
-// 1 = inabonyezeka, 0 = haibonyezeki
+// 1 = inafungua tray, 0 = haifungui tray (muonekano unabaki wa kawaida)
 export const ATTACH_ENABLED: 0 | 1 = 0
 
 type ScheduleDraftValue = ReturnType<typeof useScheduleDraft>['draft']
@@ -164,17 +164,16 @@ export function MessageComposer({
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={[styles.toolBtn, !canAttach && styles.toolBtnDisabled]}
-                disabled={!canAttach}
+                style={styles.toolBtn}
                 onPress={handleAttachClick}
-                activeOpacity={canAttach ? 0.75 : 1}
+                activeOpacity={0.75}
                 accessibilityRole="button"
                 accessibilityLabel="Attach"
                 accessibilityState={{ disabled: !canAttach }}
               >
                 <Paperclip
                   size={19}
-                  color={!canAttach ? '#4b5961' : showTray ? '#25d366' : '#8696a0'}
+                  color={canAttach && showTray ? '#25d366' : '#8696a0'}
                   strokeWidth={2}
                 />
               </TouchableOpacity>
@@ -308,9 +307,6 @@ const styles = StyleSheet.create({
     borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  toolBtnDisabled: {
-    opacity: 0.45,
   },
   sendBtn: {
     width: 38,
