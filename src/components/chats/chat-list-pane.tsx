@@ -20,6 +20,7 @@ import {
   type ChatInfo,
 } from '../../api/chat'
 import { getUserAvatar } from '../../api/user'
+import { DpScaleView } from './layout/dp-scale'
 import { chatListQueryKey } from '../../features/chat/device-scope'
 import { chatDisplayName, senderDisplayName } from '../../features/chat/display-name'
 import { useNetInfoOnline } from '../../hooks/use-net-info-online'
@@ -777,73 +778,77 @@ export function ConnectedChatList({
 
   return (
     <View style={styles.root}>
-      {showSearch || search.length > 0 || hasMedia ? (
-        <View style={styles.filterBox}>
-          <View style={styles.searchWrap}>
-            <Search size={15} color="#8696a0" strokeWidth={2} />
-            <TextInput
-              style={styles.searchInput}
-              placeholder="Search chats & groups"
-              placeholderTextColor="#8696a0"
-              value={search}
-              onChangeText={setSearch}
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-          </View>
-          <View style={styles.switchRow}>
-            <Switch
-              value={hasMedia}
-              onValueChange={setHasMedia}
-              trackColor={{ false: '#2a3942', true: 'rgba(37, 211, 102, 0.45)' }}
-              thumbColor={hasMedia ? '#25d366' : '#8696a0'}
-            />
-            <Text style={styles.switchLabel}>Media only</Text>
-          </View>
-        </View>
-      ) : null}
-
-      <ScrollView style={styles.listScroll} keyboardShouldPersistTaps="handled">
-        {!viewingArchived && activeAndArchived.archived.length > 0 ? (
-          <TouchableOpacity
-            style={styles.archivedRow}
-            onPress={() => onOpenArchived?.()}
-            activeOpacity={0.75}
-          >
-            <View style={styles.archivedLeft}>
-              <Archive size={16} color="#8696a0" strokeWidth={2} />
-              <Text style={styles.archivedLabel}>Archived</Text>
+      <DpScaleView style={styles.scaleFrame}>
+        <View style={styles.innerContent}>
+          {showSearch || search.length > 0 || hasMedia ? (
+            <View style={styles.filterBox}>
+              <View style={styles.searchWrap}>
+                <Search size={15} color="#8696a0" strokeWidth={2} />
+                <TextInput
+                  style={styles.searchInput}
+                  placeholder="Search chats & groups"
+                  placeholderTextColor="#8696a0"
+                  value={search}
+                  onChangeText={setSearch}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+              </View>
+              <View style={styles.switchRow}>
+                <Switch
+                  value={hasMedia}
+                  onValueChange={setHasMedia}
+                  trackColor={{ false: '#2a3942', true: 'rgba(37, 211, 102, 0.45)' }}
+                  thumbColor={hasMedia ? '#25d366' : '#8696a0'}
+                />
+                <Text style={styles.switchLabel}>Media only</Text>
+              </View>
             </View>
-            <Text style={styles.archivedCount}>{activeAndArchived.archived.length}</Text>
-          </TouchableOpacity>
-        ) : null}
+          ) : null}
 
-        {query.isLoading && !query.data ? (
-          <ChatListSkeleton count={12} />
-        ) : visibleChats.length === 0 ? (
-          <Text style={styles.emptyText}>
-            {viewingArchived ? 'No archived chats' : 'No active chats yet'}
-          </Text>
-        ) : (
-          visibleChats.map((chat) => (
-            <ChatListRow
-              key={chat.jid}
-              chat={chat}
-              deviceId={deviceId}
-              isActive={isSameChatJid(selectedJid, chat.jid)}
-              isMarkedRead={Boolean(readJids[chat.jid])}
-              localUnreadCount={lookupLocalUnreadForJid(localUnread, chat.jid)}
-              freshIncomingAt={lookupFreshIncomingForJid(freshIncomingMap, chat.jid)}
-              nowMs={nowMs}
-              isSelected={selectedSet.has(chat.jid)}
-              isPinned={Boolean(pinnedMap[chat.jid])}
-              selectionMode={selectionMode}
-              onSelect={handleSelectChat}
-              onToggleSelect={(jid) => onToggleSelect?.(jid)}
-            />
-          ))
-        )}
-      </ScrollView>
+          <ScrollView style={styles.listScroll} keyboardShouldPersistTaps="handled">
+            {!viewingArchived && activeAndArchived.archived.length > 0 ? (
+              <TouchableOpacity
+                style={styles.archivedRow}
+                onPress={() => onOpenArchived?.()}
+                activeOpacity={0.75}
+              >
+                <View style={styles.archivedLeft}>
+                  <Archive size={16} color="#8696a0" strokeWidth={2} />
+                  <Text style={styles.archivedLabel}>Archived</Text>
+                </View>
+                <Text style={styles.archivedCount}>{activeAndArchived.archived.length}</Text>
+              </TouchableOpacity>
+            ) : null}
+
+            {query.isLoading && !query.data ? (
+              <ChatListSkeleton count={12} />
+            ) : visibleChats.length === 0 ? (
+              <Text style={styles.emptyText}>
+                {viewingArchived ? 'No archived chats' : 'No active chats yet'}
+              </Text>
+            ) : (
+              visibleChats.map((chat) => (
+                <ChatListRow
+                  key={chat.jid}
+                  chat={chat}
+                  deviceId={deviceId}
+                  isActive={isSameChatJid(selectedJid, chat.jid)}
+                  isMarkedRead={Boolean(readJids[chat.jid])}
+                  localUnreadCount={lookupLocalUnreadForJid(localUnread, chat.jid)}
+                  freshIncomingAt={lookupFreshIncomingForJid(freshIncomingMap, chat.jid)}
+                  nowMs={nowMs}
+                  isSelected={selectedSet.has(chat.jid)}
+                  isPinned={Boolean(pinnedMap[chat.jid])}
+                  selectionMode={selectionMode}
+                  onSelect={handleSelectChat}
+                  onToggleSelect={(jid) => onToggleSelect?.(jid)}
+                />
+              ))
+            )}
+          </ScrollView>
+        </View>
+      </DpScaleView>
     </View>
   )
 }
@@ -853,6 +858,15 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 0,
     backgroundColor: '#0b141a',
+    overflow: 'hidden',
+  },
+  scaleFrame: {
+    flex: 1,
+    minHeight: 0,
+  },
+  innerContent: {
+    flex: 1,
+    minHeight: 0,
     gap: 6,
   },
   filterBox: {
