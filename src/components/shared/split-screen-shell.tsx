@@ -26,7 +26,7 @@ TextComponent.defaultProps = {
 
 export const SPLIT_SCREEN_MIN_DP = 500
 
-interface SplitScreenShellProps {
+export interface SplitScreenShellProps {
   leftHeader: ReactNode
   leftBody: ReactNode
   leftBottomNav?: ReactNode
@@ -103,6 +103,7 @@ export function SplitScreenShell({
   const androidBottomPad =
     Platform.OS === 'android' && keyboardHeight > 0 ? keyboardHeight + 6 : 0
 
+  // SINGLE PAGE DETAIL (< 500dp)
   if (!layoutMetrics.isDualScreen && showSingleDetail && rightContent) {
     return (
       <View
@@ -163,6 +164,7 @@ export function SplitScreenShell({
     )
   }
 
+  // SPLIT SCREEN (>= 500dp) AU SINGLE PAGE LIST (< 500dp)
   return (
     <View style={styles.screenRoot}>
       <View
