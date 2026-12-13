@@ -1,17 +1,26 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native'
+import {
+  StyleSheet,
+  View,
+  type LayoutChangeEvent,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native'
 
 export const DP_DESIGN_WIDTH = 600
+export const DP_MIN_SCALE = 0.72
 
 export interface DpScaleViewProps {
   children: ReactNode
   designWidth?: number
+  minScale?: number
   style?: StyleProp<ViewStyle>
 }
 
 export function DpScaleView({
   children,
   designWidth = DP_DESIGN_WIDTH,
+  minScale = DP_MIN_SCALE,
   style,
 }: DpScaleViewProps) {
   const [size, setSize] = useState({ width: 0, height: 0 })
@@ -27,13 +36,14 @@ export function DpScaleView({
     if (size.width <= 0 || size.height <= 0 || designWidth <= 0) {
       return { scale: 1, baseWidth: size.width, baseHeight: size.height }
     }
-    const scale = Math.min(1, size.width / designWidth)
+    const rawScale = size.width / designWidth
+    const scale = Math.min(1, Math.max(minScale, rawScale))
     return {
       scale,
       baseWidth: size.width / scale,
       baseHeight: size.height / scale,
     }
-  }, [size.width, size.height, designWidth])
+  }, [size.width, size.height, designWidth, minScale])
 
   const shouldScale = metrics.scale < 0.999 && size.width > 0 && size.height > 0
 
