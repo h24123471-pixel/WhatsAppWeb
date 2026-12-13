@@ -9,6 +9,7 @@ import {
 } from 'react-native'
 import { useQueryClient } from '@tanstack/react-query'
 import {
+  ArrowLeft,
   MessageSquarePlus,
   Sparkles,
 } from 'lucide-react-native'
@@ -21,8 +22,9 @@ import {
 import { WhatsAppBottomNav, type WhatsAppNavTab } from '../components/shared/whatsapp-bottom-nav'
 import { ChatsHeaderBar } from '../components/shared/chats-header-bar'
 import { SplitScreenShell } from '../components/shared/split-screen-shell'
-import { ConnectedChatList } from '../components/chats/chat-list-pane'
+import { ChatAvatar, ConnectedChatList } from '../components/chats/chat-list-pane'
 import { ConnectedMessageView } from '../components/chats/message-pane'
+import { ChatControls } from '../features/chat/chat-controls'
 import { chatDisplayName } from '../features/chat/display-name'
 import { selectedChatForDevice, type ChatSelection } from '../features/chat/device-scope'
 import { DeviceGuard, useSelectedDevice } from '../hooks/use-device-guard'
@@ -280,6 +282,28 @@ export default function ChatsPage({
     ([jid, count]) => (count ?? 0) > 0 && jid !== selected?.jid,
   ).length
 
+  const singleChatHeader = selected ? (
+    <View style={styles.singleChatBar}>
+      <TouchableOpacity
+        style={styles.backIconBtn}
+        onPress={() => setMobileChatOpen(false)}
+        activeOpacity={0.75}
+        accessibilityRole="button"
+        accessibilityLabel="Back to chats"
+      >
+        <ArrowLeft size={18} color="#e9edef" strokeWidth={2} />
+      </TouchableOpacity>
+
+      <ChatAvatar chat={selected} deviceId={device} size={34} />
+
+      <Text maxFontSizeMultiplier={1.15} style={styles.singleChatTitle} numberOfLines={1}>
+        {chatDisplayName(selected)}
+      </Text>
+
+      <ChatControls chat={selected} />
+    </View>
+  ) : undefined
+
   const leftHeader = (
     <ChatsHeaderBar
       deviceId={device}
@@ -362,6 +386,7 @@ export default function ChatsPage({
       chat={selected}
       deviceId={device}
       onOpenActiveChats={handleOpenActiveChats}
+      hideHeaderBar={mobileChatOpen}
     />
   ) : (
     <View style={styles.emptyConversation}>
@@ -377,8 +402,7 @@ export default function ChatsPage({
       leftBody={leftBody}
       rightContent={rightContent}
       showSingleDetail={mobileChatOpen && Boolean(selected)}
-      singleDetailTitle={selected ? chatDisplayName(selected) : undefined}
-      onBackSingleDetail={() => setMobileChatOpen(false)}
+      singleDetailHeader={singleChatHeader}
       leftBottomNav={
         <WhatsAppBottomNav
           activeTab="chats"
@@ -396,6 +420,23 @@ const styles = StyleSheet.create({
     backgroundColor: '#0b141a',
     paddingHorizontal: 14,
     paddingVertical: 24,
+  },
+  singleChatBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    backgroundColor: '#111b21',
+  },
+  backIconBtn: {
+    padding: 4,
+  },
+  singleChatTitle: {
+    flex: 1,
+    fontSize: 15.5,
+    fontWeight: '600',
+    color: '#e9edef',
   },
   chatListScroll: {
     flex: 1,
