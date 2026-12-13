@@ -27,7 +27,7 @@ import {
   UserCheck,
 } from 'lucide-react-native'
 import type { AppRoute } from '../app'
-import { DpScaleView } from '../layout/dp-scale'
+import { DpScaleView } from '../components/layout/dp-scale'
 import { AvatarForm } from '../features/account/avatar-form'
 import { BusinessProfileForm } from '../features/account/business-profile-form'
 import { ChangeAvatarForm } from '../features/account/change-avatar-form'
