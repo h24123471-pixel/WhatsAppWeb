@@ -10,7 +10,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { ChatInfo } from './api/chat'
 import type { RegistryDevice } from './api/types'
-import { DpScaleView } from './components/layout/dp-scale'
 import { LoginCodeDialog } from './features/session/login-code-dialog'
 import { LoginQrDialog } from './features/session/login-qr-dialog'
 import {
@@ -907,63 +906,61 @@ export function AppView() {
 
   return (
     <View style={styles.container}>
-      <DpScaleView style={styles.scaleFrame}>
-        {route === 'loader' ? (
-          <LodPage onNavigate={handleLoaderNavigate} />
-        ) : route === 'qr' ? (
-          <LoginQrDialog
-            device={activeDevice}
-            onNavigatePhonePairing={() => setRoute('phone')}
-            onLoginSuccess={() => setRoute('chats')}
-            onFeedback={handleFeedback}
-          />
-        ) : route === 'phone' ? (
-          <LoginCodeDialog
-            device={activeDevice}
-            onNavigateQrLogin={() => setRoute('qr')}
-            onLoginSuccess={() => setRoute('chats')}
-            onFeedback={handleFeedback}
-          />
-        ) : route === 'updates' ? (
-          <UpdatesPage onNavigateTab={handleNavigateTab} />
-        ) : route === 'calls' ? (
-          <CallsPage onNavigateTab={handleNavigateTab} />
-        ) : route === 'contact' ? (
-          <ContactPage
-            onBack={handleBackToChats}
-            onSelectContact={handleSelectContact}
-            onNavigate={handleNavigate}
-          />
-        ) : route === 'account' ? (
-          <AccountPage
-            onBack={() => setRoute('settings')}
-            onNavigate={handleNavigate}
-          />
-        ) : route === 'settings' ? (
-          <SettingsPage
-            onBack={handleBackToChats}
-            onOpenAccount={() => setRoute('account')}
-            onOpenDevices={() => setRoute('qr')}
-            onLogout={() => setRoute('loader')}
-            onNavigate={handleNavigate}
-          />
-        ) : route === 'scheduled' ? (
-          <ScheduledPage
-            onBack={handleBackToChats}
-            onNavigate={handleNavigate}
-          />
-        ) : (
-          <ChatsPage
-            initialJid={selectedChatJid}
-            localUnread={localUnread}
-            onClearUnread={clearBadge}
-            onNavigate={handleNavigate}
-            onOpenContact={handleOpenContact}
-            onSelectChat={handleSelectChat}
-            onNavigateTab={handleNavigateTab}
-          />
-        )}
-      </DpScaleView>
+      {route === 'loader' ? (
+        <LodPage onNavigate={handleLoaderNavigate} />
+      ) : route === 'qr' ? (
+        <LoginQrDialog
+          device={activeDevice}
+          onNavigatePhonePairing={() => setRoute('phone')}
+          onLoginSuccess={() => setRoute('chats')}
+          onFeedback={handleFeedback}
+        />
+      ) : route === 'phone' ? (
+        <LoginCodeDialog
+          device={activeDevice}
+          onNavigateQrLogin={() => setRoute('qr')}
+          onLoginSuccess={() => setRoute('chats')}
+          onFeedback={handleFeedback}
+        />
+      ) : route === 'updates' ? (
+        <UpdatesPage onNavigateTab={handleNavigateTab} />
+      ) : route === 'calls' ? (
+        <CallsPage onNavigateTab={handleNavigateTab} />
+      ) : route === 'contact' ? (
+        <ContactPage
+          onBack={handleBackToChats}
+          onSelectContact={handleSelectContact}
+          onNavigate={handleNavigate}
+        />
+      ) : route === 'account' ? (
+        <AccountPage
+          onBack={() => setRoute('settings')}
+          onNavigate={handleNavigate}
+        />
+      ) : route === 'settings' ? (
+        <SettingsPage
+          onBack={handleBackToChats}
+          onOpenAccount={() => setRoute('account')}
+          onOpenDevices={() => setRoute('qr')}
+          onLogout={() => setRoute('loader')}
+          onNavigate={handleNavigate}
+        />
+      ) : route === 'scheduled' ? (
+        <ScheduledPage
+          onBack={handleBackToChats}
+          onNavigate={handleNavigate}
+        />
+      ) : (
+        <ChatsPage
+          initialJid={selectedChatJid}
+          localUnread={localUnread}
+          onClearUnread={clearBadge}
+          onNavigate={handleNavigate}
+          onOpenContact={handleOpenContact}
+          onSelectChat={handleSelectChat}
+          onNavigateTab={handleNavigateTab}
+        />
+      )}
     </View>
   )
 }
@@ -972,10 +969,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#0b141a',
-    overflow: 'hidden',
-  },
-  scaleFrame: {
-    flex: 1,
   },
 })
 
