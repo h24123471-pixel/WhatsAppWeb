@@ -1,5 +1,14 @@
-import { useState } from 'react'
-import { Image, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { useEffect, useState } from 'react'
+import {
+  Image,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  useWindowDimensions,
+  View,
+} from 'react-native'
+import { ArrowLeft } from 'lucide-react-native'
 import type { ChatInfo } from '../api/chat'
 import type { NewsletterMetadata } from '../api/newsletter'
 import { BroadcastStatusSection } from '../components/updates/broadcast-status-section'
@@ -8,7 +17,8 @@ import {
   NewsletterChannelSection,
 } from '../components/updates/newsletter-channel-section'
 import { WhatsAppBottomNav, type WhatsAppNavTab } from '../components/shared/whatsapp-bottom-nav'
-import { SplitScreenShell } from '../components/shared/split-screen-shell'
+import { SplitScreenShell, SPLIT_SCREEN_MIN_DP } from '../components/shared/split-screen-shell'
+import { chatDisplayName } from '../features/chat/display-name'
 import { selectedChatForDevice, type ChatSelection } from '../features/chat/device-scope'
 import { DeviceGuard, useSelectedDevice } from '../hooks/use-device-guard'
 import { useDeviceAvatar } from '../hooks/use-device-avatar'
@@ -33,7 +43,9 @@ function ProfileAvatar({ deviceId }: { deviceId: string }) {
           resizeMode="cover"
         />
       ) : (
-        <Text style={styles.profileAvatarText}>{initial}</Text>
+        <Text maxFontSizeMultiplier={1.15} style={styles.profileAvatarText}>
+          {initial}
+        </Text>
       )}
     </View>
   )
@@ -41,10 +53,23 @@ function ProfileAvatar({ deviceId }: { deviceId: string }) {
 
 export default function UpdatesPage({ onNavigateTab }: UpdatesPageProps) {
   const device = useSelectedDevice()
+  const { width } = useWindowDimensions()
+  const safeWidth = width > 0 ? width : 360
+  const isDualScreen = safeWidth >= SPLIT_SCREEN_MIN_DP
+
   const [selection, setSelection] = useState<ChatSelection | null>(null)
   const [selectedMeta, setSelectedMeta] = useState<NewsletterMetadata | undefined>(undefined)
+  const [mobileChannelOpen, setMobileChannelOpen] = useState(false)
 
   const selectedChannel = selectedChatForDevice(selection, device)
+
+  useEffect(() => {
+    if (isDualScreen) {
+      setMobileChannelOpen(false)
+    } else if (!selectedChannel) {
+      setMobileChannelOpen(false)
+    }
+  }, [isDualScreen, selectedChannel])
 
   if (!device) {
     return (
@@ -57,11 +82,53 @@ export default function UpdatesPage({ onNavigateTab }: UpdatesPageProps) {
   const handleSelectChannel = (chat: ChatInfo, meta?: NewsletterMetadata) => {
     setSelection({ deviceId: device, chat })
     setSelectedMeta(meta)
+    if (!isDualScreen) {
+      setMobileChannelOpen(true)
+    }
+  }
+
+  if (!isDualScreen && mobileChannelOpen && selectedChannel) {
+    return (
+      <View style={styles.singleScreenRoot}>
+        <View style={styles.singleCard}>
+          <View style={styles.mobileChannelHeader}>
+            <TouchableOpacity
+              style={styles.backBtn}
+              onPress={() => setMobileChannelOpen(false)}
+              activeOpacity={0.75}
+              accessibilityRole="button"
+              accessibilityLabel="Back to updates"
+            >
+              <ArrowLeft size={18} color="#e9edef" strokeWidth={2} />
+            </TouchableOpacity>
+            <Text maxFontSizeMultiplier={1.15} style={styles.mobileChannelTitle} numberOfLines={1}>
+              {chatDisplayName(selectedChannel)}
+            </Text>
+          </View>
+
+          <View style={styles.mobileChannelBody}>
+            <ChannelDetailPane
+              key={`${device}:${selectedChannel.jid}`}
+              chat={selectedChannel}
+              meta={selectedMeta}
+              deviceId={device}
+            />
+          </View>
+        </View>
+
+        <View style={styles.singleBottomNavWrap}>
+          <WhatsAppBottomNav
+            activeTab="updates"
+            onSelectTab={(tab) => onNavigateTab?.(tab)}
+          />
+        </View>
+      </View>
+    )
   }
 
   const leftHeader = (
     <View style={styles.headerBar}>
-      <Text style={styles.brandTitle} numberOfLines={2}>
+      <Text maxFontSizeMultiplier={1.15} style={styles.brandTitle} numberOfLines={2}>
         {'Whatsapp\nUpdates'}
       </Text>
       <ProfileAvatar deviceId={device} />
@@ -96,7 +163,7 @@ export default function UpdatesPage({ onNavigateTab }: UpdatesPageProps) {
     />
   ) : (
     <View style={styles.emptyDetail}>
-      <Text style={styles.emptyDetailText}>
+      <Text maxFontSizeMultiplier={1.15} style={styles.emptyDetailText}>
         Select a channel from the left or view a status
       </Text>
     </View>
@@ -104,6 +171,7 @@ export default function UpdatesPage({ onNavigateTab }: UpdatesPageProps) {
 
   return (
     <SplitScreenShell
+      forceDualScreen={isDualScreen}
       leftHeader={leftHeader}
       leftBody={leftBody}
       leftBottomNav={
@@ -123,6 +191,53 @@ const styles = StyleSheet.create({
     backgroundColor: '#0b141a',
     paddingHorizontal: 14,
     paddingVertical: 24,
+  },
+  singleScreenRoot: {
+    flex: 1,
+    backgroundColor: '#0b141a',
+    paddingHorizontal: 8,
+    paddingTop: 10,
+    paddingBottom: 10,
+    gap: 8,
+  },
+  singleCard: {
+    flex: 1,
+    minHeight: 0,
+    backgroundColor: '#111b21',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#222e35',
+    overflow: 'hidden',
+  },
+  singleBottomNavWrap: {
+    borderRadius: 14,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#222e35',
+    backgroundColor: '#111b21',
+  },
+  mobileChannelHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    backgroundColor: '#111b21',
+    borderBottomWidth: 1,
+    borderBottomColor: '#222e35',
+  },
+  backBtn: {
+    padding: 4,
+  },
+  mobileChannelTitle: {
+    flex: 1,
+    fontSize: 15.5,
+    fontWeight: '700',
+    color: '#e9edef',
+  },
+  mobileChannelBody: {
+    flex: 1,
+    minHeight: 0,
   },
   headerBar: {
     flexDirection: 'row',
