@@ -93,7 +93,8 @@ export function SplitScreenShell({
         ? Math.min(Math.max(Math.round(safeWidth * 0.46), 250), 380)
         : undefined,
       outerPadH: Math.round(8 * dpScale),
-      outerPadV: Math.round(10 * dpScale),
+      outerPadTop: Math.round(12 * dpScale),
+      outerPadBottom: Math.round(10 * dpScale),
       paneGap: Math.round(10 * dpScale),
       bodyPad: Math.round(8 * dpScale),
       bodyGap: Math.round(8 * dpScale),
@@ -111,8 +112,8 @@ export function SplitScreenShell({
           styles.screenRoot,
           {
             paddingHorizontal: layoutMetrics.outerPadH,
-            paddingTop: layoutMetrics.outerPadV,
-            paddingBottom: layoutMetrics.outerPadV,
+            paddingTop: layoutMetrics.outerPadTop,
+            paddingBottom: layoutMetrics.outerPadBottom,
             gap: layoutMetrics.bodyGap,
           },
         ]}
@@ -173,8 +174,8 @@ export function SplitScreenShell({
           {
             flexDirection: layoutMetrics.isDualScreen ? 'row' : 'column',
             paddingHorizontal: layoutMetrics.outerPadH,
-            paddingTop: layoutMetrics.outerPadV,
-            paddingBottom: layoutMetrics.outerPadV,
+            paddingTop: layoutMetrics.outerPadTop,
+            paddingBottom: layoutMetrics.outerPadBottom,
             gap: layoutMetrics.paneGap,
           },
         ]}
