@@ -12,7 +12,7 @@ import {
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, MessageSquare, Search, X } from 'lucide-react-native'
 import type { AppRoute } from '../app'
-import { DpScaleView } from '../layout/dp-scale'
+import { DpScaleView } from '../components/layout/dp-scale'
 import { listContacts, getUserAvatar } from '../api/user'
 import { DeviceGuard, useSelectedDevice } from '../hooks/use-device-guard'
 import { toApiError } from '../lib/api-error'
