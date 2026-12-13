@@ -10,7 +10,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { ChatInfo } from './api/chat'
 import type { RegistryDevice } from './api/types'
-import { DpScaleView } from './components/shared/dp-scale'
+import { DpScaleView } from './components/layout/dp-scale'
 import { LoginCodeDialog } from './features/session/login-code-dialog'
 import { LoginQrDialog } from './features/session/login-qr-dialog'
 import {
