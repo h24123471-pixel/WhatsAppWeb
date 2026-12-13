@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native'
 import Svg, { Path } from 'react-native-svg'
 import * as devicesApi from '../api/devices'
 import type { RegistryDevice } from '../api/types'
-import { DpScaleView } from '../layout/dp-scale'
+import { DpScaleView } from '../components/layout/dp-scale'
 import { useConnection } from '../stores/connection'
 import { hasStoredPairedSession, useDeviceStore } from '../stores/device'
 
