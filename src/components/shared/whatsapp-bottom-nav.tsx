@@ -1,6 +1,5 @@
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+Import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { CircleDot, MessageSquare, Phone } from 'lucide-react-native'
-import { DpScaleView } from '../layout/dp-scale'
 
 export type WhatsAppNavTab = 'chats' | 'updates' | 'calls'
 
@@ -50,55 +49,45 @@ export function WhatsAppBottomNav({
   }
 
   return (
-    <View style={styles.navRoot}>
-      <DpScaleView style={styles.scaleFrame}>
-        <View style={styles.navBar} accessibilityRole="tablist">
-          {NAV_ITEMS.map((tab) => {
-            const isActive = activeTab === tab.id
+    <View style={styles.navBar} accessibilityRole="tablist">
+      {NAV_ITEMS.map((tab) => {
+        const isActive = activeTab === tab.id
 
-            return (
-              <TouchableOpacity
-                key={tab.id}
-                style={styles.tabItem}
-                onPress={() => handlePress(tab)}
-                activeOpacity={0.75}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: isActive }}
-                accessibilityLabel={tab.label}
-              >
-                <View style={[styles.iconPill, isActive && styles.iconPillActive]}>
-                  <NavTabIcon id={tab.id} isActive={isActive} />
-                </View>
-                <Text
-                  style={[styles.label, isActive && styles.labelActive]}
-                  numberOfLines={1}
-                  ellipsizeMode="tail"
-                >
-                  {tab.label}
-                </Text>
-              </TouchableOpacity>
-            )
-          })}
-        </View>
-      </DpScaleView>
+        return (
+          <TouchableOpacity
+            key={tab.id}
+            style={styles.tabItem}
+            onPress={() => handlePress(tab)}
+            activeOpacity={0.75}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: isActive }}
+            accessibilityLabel={tab.label}
+          >
+            <View style={[styles.iconPill, isActive && styles.iconPillActive]}>
+              <NavTabIcon id={tab.id} isActive={isActive} />
+            </View>
+            <Text
+              style={[styles.label, isActive && styles.labelActive]}
+              numberOfLines={1}
+              ellipsizeMode="tail"
+            >
+              {tab.label}
+            </Text>
+          </TouchableOpacity>
+        )
+      })}
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  navRoot: {
-    backgroundColor: '#111b21',
-    borderTopWidth: 1,
-    borderTopColor: '#222e35',
-    overflow: 'hidden',
-  },
-  scaleFrame: {
-    width: '100%',
-  },
   navBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-around',
+    backgroundColor: '#111b21',
+    borderTopWidth: 1,
+    borderTopColor: '#222e35',
     paddingTop: 6,
     paddingBottom: 8,
     paddingHorizontal: 4,
