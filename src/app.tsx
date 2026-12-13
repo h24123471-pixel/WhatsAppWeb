@@ -931,7 +931,7 @@ export function AppView() {
         <ContactPage
           onBack={handleBackToChats}
           onSelectContact={handleSelectContact}
-          onNavigate={handleNavigate}
+          onNavigate={handleLoaderNavigate}
         />
       ) : route === 'account' ? (
         <AccountPage
