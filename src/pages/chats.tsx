@@ -5,6 +5,7 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native'
 import { useQueryClient } from '@tanstack/react-query'
@@ -27,9 +28,10 @@ import {
 } from '../api/chat'
 import { WhatsAppBottomNav, type WhatsAppNavTab } from '../components/shared/whatsapp-bottom-nav'
 import { ProfileMenu } from '../components/shared/profile-menu'
-import { SplitScreenShell } from '../components/shared/split-screen-shell'
+import { SplitScreenShell, SPLIT_SCREEN_MIN_DP } from '../components/shared/split-screen-shell'
 import { ConnectedChatList } from '../components/chats/chat-list-pane'
 import { ConnectedMessageView } from '../components/chats/message-pane'
+import { chatDisplayName } from '../features/chat/display-name'
 import { selectedChatForDevice, type ChatSelection } from '../features/chat/device-scope'
 import { DeviceGuard, useSelectedDevice } from '../hooks/use-device-guard'
 import { useNetInfoOnline } from '../hooks/use-net-info-online'
@@ -60,6 +62,10 @@ export default function ChatsPage({
   const queryClient = useQueryClient()
   const device = useSelectedDevice()
   const networkOnline = useNetInfoOnline()
+  const { width } = useWindowDimensions()
+  const safeWidth = width > 0 ? width : 360
+  const isDualScreen = safeWidth >= SPLIT_SCREEN_MIN_DP
+
   const [selection, setSelection] = useState<ChatSelection | null>(null)
   const [showSearch, setShowSearch] = useState(false)
   const [selectedJids, setSelectedJids] = useState<string[]>([])
@@ -68,8 +74,17 @@ export default function ChatsPage({
   const [viewingArchived, setViewingArchived] = useState(false)
   const [archivedCount, setArchivedCount] = useState(0)
   const [isActing, setIsActing] = useState(false)
+  const [mobileChatOpen, setMobileChatOpen] = useState(false)
 
   const selected = selectedChatForDevice(selection, device)
+
+  useEffect(() => {
+    if (isDualScreen) {
+      setMobileChatOpen(false)
+    } else if (!selected) {
+      setMobileChatOpen(false)
+    }
+  }, [isDualScreen, selected])
 
   useEffect(() => {
     if (!device) {
@@ -78,10 +93,12 @@ export default function ChatsPage({
       setSelectedJids([])
       setViewingArchived(false)
       setArchivedCount(0)
+      setMobileChatOpen(false)
       return
     }
     setSelectedJids([])
     setViewingArchived(false)
+    setMobileChatOpen(false)
   }, [device])
 
   useEffect(() => {
@@ -112,15 +129,19 @@ export default function ChatsPage({
       if (!device) return
       onClearUnread?.(chat.jid)
       setSelection({ deviceId: device, chat })
+      if (!isDualScreen) {
+        setMobileChatOpen(true)
+      }
       onSelectChat?.(chat)
     },
-    [device, onClearUnread, onSelectChat],
+    [device, isDualScreen, onClearUnread, onSelectChat],
   )
 
   const handleOpenActiveChats = useCallback(() => {
     setSelectedJids([])
     setViewingArchived(false)
     setShowSearch(false)
+    setMobileChatOpen(false)
     onNavigateTab?.('chats')
   }, [onNavigateTab])
 
@@ -228,6 +249,7 @@ export default function ChatsPage({
       })
       if (selected && selectedJids.includes(selected.jid)) {
         setSelection(null)
+        setMobileChatOpen(false)
       }
       notifyUser(nextArchived ? 'Chat archived' : 'Chat unarchived')
       refreshChatsQueries()
@@ -274,6 +296,37 @@ export default function ChatsPage({
     ([jid, count]) => (count ?? 0) > 0 && jid !== selected?.jid,
   ).length
 
+  if (!isDualScreen && mobileChatOpen && selected) {
+    return (
+      <View style={styles.singleScreenRoot}>
+        <View style={styles.singleCard}>
+          <View style={styles.mobileChatHeader}>
+            <TouchableOpacity
+              style={styles.backBtn}
+              onPress={() => setMobileChatOpen(false)}
+              activeOpacity={0.75}
+              accessibilityRole="button"
+              accessibilityLabel="Back to chats"
+            >
+              <ArrowLeft size={18} color="#e9edef" strokeWidth={2} />
+            </TouchableOpacity>
+            <Text maxFontSizeMultiplier={1.15} style={styles.mobileChatTitle} numberOfLines={1}>
+              {chatDisplayName(selected)}
+            </Text>
+          </View>
+          <View style={styles.mobileChatBody}>
+            <ConnectedMessageView
+              key={`${device}:${selected.jid}`}
+              chat={selected}
+              deviceId={device}
+              onOpenActiveChats={handleOpenActiveChats}
+            />
+          </View>
+        </View>
+      </View>
+    )
+  }
+
   const leftHeader = isSelectionMode ? (
     <View style={styles.headerBar}>
       <View style={styles.headerLeft}>
@@ -286,7 +339,9 @@ export default function ChatsPage({
         >
           <ArrowLeft size={16} color="#e9edef" strokeWidth={2} />
         </TouchableOpacity>
-        <Text style={styles.selectionCountText}>{selectedJids.length}</Text>
+        <Text maxFontSizeMultiplier={1.15} style={styles.selectionCountText}>
+          {selectedJids.length}
+        </Text>
       </View>
 
       <View style={styles.headerActions}>
@@ -355,7 +410,7 @@ export default function ChatsPage({
         >
           <ArrowLeft size={16} color="#e9edef" strokeWidth={2} />
         </TouchableOpacity>
-        <Text style={styles.brandTitleSingle} numberOfLines={1}>
+        <Text maxFontSizeMultiplier={1.15} style={styles.brandTitleSingle} numberOfLines={1}>
           Archived
         </Text>
       </View>
@@ -379,7 +434,7 @@ export default function ChatsPage({
     </View>
   ) : (
     <View style={styles.headerBar}>
-      <Text style={styles.brandTitle} numberOfLines={2}>
+      <Text maxFontSizeMultiplier={1.15} style={styles.brandTitle} numberOfLines={2}>
         {'Whatsapp\nMessages'}
       </Text>
       <View style={styles.headerActions}>
@@ -449,7 +504,7 @@ export default function ChatsPage({
           accessibilityRole="button"
         >
           <MessageSquarePlus size={15} color="#0b141a" strokeWidth={2.2} />
-          <Text style={styles.startChatText} numberOfLines={1}>
+          <Text maxFontSizeMultiplier={1.15} style={styles.startChatText} numberOfLines={1}>
             Start chat
           </Text>
         </TouchableOpacity>
@@ -466,7 +521,7 @@ export default function ChatsPage({
     />
   ) : (
     <View style={styles.emptyConversation}>
-      <Text style={styles.emptyConversationText}>
+      <Text maxFontSizeMultiplier={1.15} style={styles.emptyConversationText}>
         Select a conversation from the list on the left
       </Text>
     </View>
@@ -474,6 +529,7 @@ export default function ChatsPage({
 
   return (
     <SplitScreenShell
+      forceDualScreen={isDualScreen}
       leftHeader={leftHeader}
       leftBody={leftBody}
       leftBottomNav={
@@ -494,6 +550,45 @@ const styles = StyleSheet.create({
     backgroundColor: '#0b141a',
     paddingHorizontal: 14,
     paddingVertical: 24,
+  },
+  singleScreenRoot: {
+    flex: 1,
+    backgroundColor: '#0b141a',
+    paddingHorizontal: 8,
+    paddingTop: 10,
+    paddingBottom: 10,
+  },
+  singleCard: {
+    flex: 1,
+    minHeight: 0,
+    backgroundColor: '#111b21',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#222e35',
+    overflow: 'hidden',
+  },
+  mobileChatHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    backgroundColor: '#111b21',
+    borderBottomWidth: 1,
+    borderBottomColor: '#222e35',
+  },
+  backBtn: {
+    padding: 4,
+  },
+  mobileChatTitle: {
+    flex: 1,
+    fontSize: 15.5,
+    fontWeight: '700',
+    color: '#e9edef',
+  },
+  mobileChatBody: {
+    flex: 1,
+    minHeight: 0,
   },
   headerBar: {
     flexDirection: 'row',
