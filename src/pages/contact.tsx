@@ -1,298 +1,212 @@
-import { useMemo, useState } from 'react'
-import {
-  FlatList,
-  Image,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native'
-import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, MessageSquare, Search, X } from 'lucide-react-native'
-import type { AppRoute } from '../app'
-import { DpScaleView } from '../components/layout/dp-scale'
-import { listContacts, getUserAvatar } from '../api/user'
-import { DeviceGuard, useSelectedDevice } from '../hooks/use-device-guard'
-import { toApiError } from '../lib/api-error'
-import { connectionPlaceholder, trackedQueryFn, usePrivateQuery } from '../lib/private-query'
+import { useCallback, useEffect, useRef } from 'react'
+import { StyleSheet, Text, View } from 'react-native'
+import Svg, { Path } from 'react-native-svg'
+import * as devicesApi from '../api/devices'
+import type { RegistryDevice } from '../api/types'
 import { useConnection } from '../stores/connection'
+import { hasStoredPairedSession, useDeviceStore } from '../stores/device'
 
-// Ukubwa wa maandishi (ongeza au punguza namba hizi upendavyo)
-const FONT_PAGE_TITLE = 19
-const FONT_PAGE_SUBTITLE = 13.5
-const FONT_SECTION_LABEL = 13.5
-const FONT_CONTACT_NAME = 16
-const FONT_CONTACT_NUMBER = 13.5
-const FONT_SEARCH_INPUT = 15.5
-const FONT_AVATAR_INITIAL = 18
-
-const AVATAR_PALETTE = [
-  { bg: '#81c784', color: '#0a3312' },
-  { bg: '#ce93d8', color: '#2d0b36' },
-  { bg: '#ffb74d', color: '#3d2200' },
-  { bg: '#ff8a65', color: '#3b1005' },
-  { bg: '#ffd54f', color: '#3b2c00' },
-  { bg: '#e57373', color: '#3b0a0a' },
-  { bg: '#4fc3f7', color: '#062c3d' },
-  { bg: '#a1887f', color: '#2b1b17' },
-]
-
-function avatarStyleFor(seed: string) {
-  let hash = 0
-  for (let i = 0; i < seed.length; i += 1) {
-    hash = (hash * 31 + seed.charCodeAt(i)) >>> 0
-  }
-  const item = AVATAR_PALETTE[hash % AVATAR_PALETTE.length]
-  return { backgroundColor: item.bg, color: item.color }
+function generateAutoDeviceId(): string {
+  const randomPart = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`
+  return `dev-${randomPart.slice(0, 12)}`
 }
 
-function ContactAvatarRow({
-  jid,
-  name,
-  deviceId,
-}: {
-  jid: string
-  name: string
-  deviceId: string
-}) {
-  const connectionId = useConnection((state) => state.connectionId)
-  const avatarQuery = useQuery({
-    queryKey: ['contact-page-avatar', deviceId, jid, connectionId],
-    queryFn: trackedQueryFn(connectionId, () => getUserAvatar({ phone: jid }, deviceId)),
-    enabled: connectionId !== null && Boolean(jid),
-    retry: false,
-    staleTime: 5 * 60_000,
-    placeholderData:
-      connectionPlaceholder<Awaited<ReturnType<typeof getUserAvatar>>>(connectionId),
+function asRecord(value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  return value as Record<string, unknown>
+}
+
+function isDeviceLinked(dev: unknown): boolean {
+  const record = asRecord(dev)
+  if (!record) return false
+  return Boolean(
+    record.logged_in === true ||
+      record.is_logged_in === true ||
+      record.connected === true ||
+      record.state === 'logged_in' ||
+      record.state === 'connected',
+  )
+}
+
+function extractDeviceMeta(dev: RegistryDevice) {
+  const record = asRecord(dev)
+  const id = String(record?.id ?? record?.device_id ?? '').trim()
+  const jid = typeof record?.jid === 'string' ? record.jid : undefined
+  const displayName =
+    typeof record?.name === 'string'
+      ? record.name
+      : typeof record?.display_name === 'string'
+        ? record.display_name
+        : typeof record?.push_name === 'string'
+          ? record.push_name
+          : undefined
+  const phone = typeof record?.phone === 'string' ? record.phone : undefined
+  return { id, jid, displayName, phone }
+}
+
+async function checkDeviceIsLoggedIn(deviceId: string): Promise<boolean | null> {
+  try {
+    const status = await devicesApi.deviceStatus(deviceId)
+    return isDeviceLinked(status)
+  } catch {
+    return null
+  }
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms)
   })
+}
 
-  const palette = avatarStyleFor(jid)
-  const avatarUrl = avatarQuery.data?.url
-  const initial = (name || jid || '?').trim().slice(0, 1).toUpperCase()
+async function waitForStoreHydration(): Promise<void> {
+  const maxWaitMs = 1500
+  const start = Date.now()
+  while (Date.now() - start < maxWaitMs) {
+    const connReady = useConnection.getState().hasHydrated
+    const devReady = useDeviceStore.getState().hasHydrated
+    if (connReady && devReady) return
+    await delay(40)
+  }
+}
 
+function WhatsAppSplashMark() {
   return (
-    <View style={[styles.avatarCircle, { backgroundColor: palette.backgroundColor }]}>
-      {avatarUrl ? (
-        <Image source={{ uri: avatarUrl }} style={styles.avatarImage} resizeMode="cover" />
-      ) : (
-        <Text style={[styles.avatarFallbackText, { color: palette.color }]}>{initial}</Text>
-      )}
+    <View style={styles.markBadge}>
+      <Svg width={44} height={44} viewBox="0 0 48 48" fill="none">
+        <Path
+          d="M24 4C12.95 4 4 12.95 4 24c0 3.53.92 6.85 2.53 9.73L4 44l10.55-2.48C17.34 43.09 20.57 44 24 44c11.05 0 20-8.95 20-20S35.05 4 24 4zm0 36.5c-3.05 0-5.91-.82-8.38-2.25l-.6-.36-6.26 1.47 1.5-6.1-.39-.62A16.43 16.43 0 0 1 7.5 24c0-9.1 7.4-16.5 16.5-16.5S40.5 14.9 40.5 24 33.1 40.5 24 40.5z"
+          fill="#0b141a"
+        />
+        <Path
+          d="M33.1 28.4c-.5-.25-2.95-1.46-3.41-1.62-.46-.17-.79-.25-1.12.25-.33.5-1.29 1.62-1.58 1.95-.29.33-.58.37-1.08.12-.5-.25-2.11-.78-4.02-2.48-1.49-1.33-2.49-2.97-2.78-3.47-.29-.5-.03-.77.22-1.02.22-.22.5-.58.75-.87.25-.29.33-.5.5-.83.17-.33.08-.62-.04-.87-.12-.25-1.12-2.7-1.54-3.7-.4-.97-.81-.84-1.12-.85h-.96c-.33 0-.87.12-1.33.62-.46.5-1.75 1.71-1.75 4.17s1.79 4.83 2.04 5.17c.25.33 3.53 5.39 8.55 7.56 1.19.52 2.13.82 2.85 1.05 1.2.38 2.29.33 3.15.2.96-.14 2.95-1.21 3.37-2.37.42-1.17.42-2.17.29-2.37-.12-.21-.46-.33-.96-.58z"
+          fill="#0b141a"
+        />
+      </Svg>
     </View>
   )
 }
 
-function normalizeSortKey(contact: { name?: string; jid: string }): string {
-  const rawName = (contact.name || '').trim()
-  if (rawName) return rawName
-  return contact.jid.split('@')[0]?.split(':')[0] || contact.jid
+interface LodaProps {
+  onNavigate?: (route: '/chats' | '/login/qr') => void
 }
 
-function formatContactNumber(jid: string): string {
-  const userPart = jid.split('@')[0]?.split(':')[0] || ''
-  if (!userPart) return jid
-  return userPart.startsWith('+') ? userPart : `+${userPart}`
-}
+export default function Loda({ onNavigate }: LodaProps) {
+  const selectDevice = useDeviceStore((s) => s.selectDevice)
+  const markDevicePaired = useDeviceStore((s) => s.markDevicePaired)
+  const markDeviceUnpaired = useDeviceStore((s) => s.markDeviceUnpaired)
+  const bootConnection = useConnection((s) => s.boot)
+  const setNetworkOnline = useConnection((s) => s.setNetworkOnline)
 
-interface ContactPageProps {
-  onBack?: () => void
-  onSelectContact?: (jid: string) => void
-  onNavigate?: (route: AppRoute) => void
-}
+  const startedRef = useRef(false)
+  const mountedRef = useRef(true)
 
-export default function ContactPage({ onBack, onSelectContact, onNavigate }: ContactPageProps) {
-  const device = useSelectedDevice()
-  const [searchOpen, setSearchOpen] = useState(false)
-  const [search, setSearch] = useState('')
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
-  const { data, isLoading, error } = usePrivateQuery({
-    queryKey: ['contacts', device],
-    queryFn: listContacts,
-    enabled: !!device,
-  })
+  const runLoader = useCallback(async () => {
+    if (startedRef.current) return
+    startedRef.current = true
 
-  const contacts = data?.data ?? []
+    try {
+      await waitForStoreHydration()
+      if (!mountedRef.current) return
 
-  const sortedAndFiltered = useMemo(() => {
-    const sorted = [...contacts].sort((a, b) => {
-      const keyA = normalizeSortKey(a)
-      const keyB = normalizeSortKey(b)
-      const cmp = keyA.localeCompare(keyB, undefined, { sensitivity: 'base' })
-      if (cmp !== 0) return cmp
-      return a.jid.localeCompare(b.jid)
-    })
+      await bootConnection()
+      if (!mountedRef.current) return
 
-    const q = search.trim().toLowerCase()
-    if (!q) return sorted
-
-    return sorted.filter((contact) => {
-      const name = (contact.name || '').toLowerCase()
-      const numberLabel = formatContactNumber(contact.jid).toLowerCase()
-      return (
-        name.includes(q) ||
-        numberLabel.includes(q) ||
-        contact.jid.toLowerCase().includes(q)
+      const deviceState = useDeviceStore.getState()
+      const storedPaired = hasStoredPairedSession(
+        deviceState.pairedDevices,
+        deviceState.selectedDeviceId,
       )
-    })
-  }, [contacts, search])
 
-  const handleBack = () => {
-    if (onBack) {
-      onBack()
-      return
+      // 1. Kama simu HII tayari ilishaunganisha akaunti yake awali, ingia /chats moja kwa moja
+      if (storedPaired?.id) {
+        selectDevice(storedPaired.id)
+
+        // Hakiki hali ya kifaa chake pekee (SIYO kuvuta vifaa vyote vya seva)
+        void (async () => {
+          const statusResult = await checkDeviceIsLoggedIn(storedPaired.id)
+          if (!mountedRef.current) return
+          if (statusResult !== null) {
+            setNetworkOnline(true)
+            if (statusResult === true) {
+              markDevicePaired(storedPaired.id)
+            } else {
+              markDeviceUnpaired(storedPaired.id)
+            }
+          } else {
+            setNetworkOnline(false)
+          }
+        })()
+
+        await delay(250)
+        if (!mountedRef.current) return
+        onNavigate?.('/chats')
+        return
+      }
+
+      // 2. Kama simu HII ni mpya (haijawahi ku-link):
+      // Tumia ID iliyowahi kutengenezwa kwenye simu hii pekee, AU tengeneza mpya kabisa.
+      // USIVUTE vifaa kutoka kwenye seva!
+      let targetDeviceId = deviceState.selectedDeviceId?.trim() || null
+      if (!targetDeviceId) {
+        targetDeviceId = generateAutoDeviceId()
+      }
+
+      try {
+        const created = await devicesApi.addDevice({ device_id: targetDeviceId })
+        if (!mountedRef.current) return
+        setNetworkOnline(true)
+        if (created) {
+          const meta = extractDeviceMeta(created)
+          if (meta.id) targetDeviceId = meta.id
+        }
+      } catch {
+        // Kama tayari ilishasajiliwa kwenye seva kwa ID hii au mtandao uko chini, endelea nayo
+      }
+
+      selectDevice(targetDeviceId)
+      await delay(250)
+      if (!mountedRef.current) return
+      onNavigate?.('/login/qr')
+    } catch {
+      if (!mountedRef.current) return
+      const fallbackDeviceId =
+        useDeviceStore.getState().selectedDeviceId || generateAutoDeviceId()
+      selectDevice(fallbackDeviceId)
+      await delay(250)
+      if (!mountedRef.current) return
+      onNavigate?.('/login/qr')
     }
-    onNavigate?.('chats')
-  }
+  }, [
+    bootConnection,
+    markDevicePaired,
+    markDeviceUnpaired,
+    onNavigate,
+    selectDevice,
+    setNetworkOnline,
+  ])
 
-  const handleOpenChat = (jid: string) => {
-    if (onSelectContact) {
-      onSelectContact(jid)
-      return
-    }
-    onNavigate?.('chats')
-  }
-
-  if (!device) {
-    return (
-      <View style={styles.screenRoot}>
-        <DpScaleView style={styles.scaleFrame}>
-          <ScrollView style={styles.innerFlex} contentContainerStyle={styles.guardContent}>
-            <DeviceGuard />
-          </ScrollView>
-        </DpScaleView>
-      </View>
-    )
-  }
+  useEffect(() => {
+    void runLoader()
+  }, [runLoader])
 
   return (
     <View style={styles.screenRoot}>
-      <DpScaleView style={styles.scaleFrame}>
-        <View style={styles.pageBody}>
-          <View style={styles.topBar}>
-            <View style={styles.topLeft}>
-              <TouchableOpacity
-                style={styles.iconBtn}
-                onPress={handleBack}
-                activeOpacity={0.75}
-                accessibilityRole="button"
-                accessibilityLabel="Back"
-              >
-                <ArrowLeft size={18} color="#e9edef" strokeWidth={2} />
-              </TouchableOpacity>
-              <View style={styles.headerTitles}>
-                <Text style={styles.pageTitle} numberOfLines={1}>
-                  Select contact
-                </Text>
-                <Text style={styles.pageSubtitle} numberOfLines={1}>
-                  {search.trim()
-                    ? `${sortedAndFiltered.length} of ${contacts.length} contacts`
-                    : `${contacts.length} contacts`}
-                </Text>
-              </View>
-            </View>
+      <View style={styles.centerWrap}>
+        <WhatsAppSplashMark />
+      </View>
 
-            <TouchableOpacity
-              style={styles.iconBtn}
-              onPress={() => {
-                setSearchOpen((prev) => {
-                  if (prev) setSearch('')
-                  return !prev
-                })
-              }}
-              activeOpacity={0.75}
-              accessibilityRole="button"
-              accessibilityLabel="Toggle search"
-            >
-              {searchOpen ? (
-                <X size={18} color="#e9edef" strokeWidth={2} />
-              ) : (
-                <Search size={18} color="#e9edef" strokeWidth={2} />
-              )}
-            </TouchableOpacity>
-          </View>
-
-          {searchOpen ? (
-            <View style={styles.searchWrap}>
-              <Search size={16} color="#8696a0" strokeWidth={2} />
-              <TextInput
-                style={styles.searchInput}
-                value={search}
-                onChangeText={setSearch}
-                placeholder="Search name or number..."
-                placeholderTextColor="#8696a0"
-                autoFocus
-                autoCorrect={false}
-              />
-              {search ? (
-                <TouchableOpacity
-                  style={styles.clearSearchBtn}
-                  onPress={() => setSearch('')}
-                  activeOpacity={0.75}
-                  accessibilityRole="button"
-                  accessibilityLabel="Clear search"
-                >
-                  <X size={16} color="#8696a0" strokeWidth={2} />
-                </TouchableOpacity>
-              ) : null}
-            </View>
-          ) : null}
-
-          <Text style={styles.sectionLabel}>Contacts on WhatsApp</Text>
-
-          {isLoading ? (
-            <View style={styles.skeletonList}>
-              <View style={styles.skeletonRow} />
-              <View style={styles.skeletonRow} />
-              <View style={styles.skeletonRow} />
-            </View>
-          ) : error ? (
-            <View style={styles.stateBox}>
-              <Text style={styles.errorText}>{toApiError(error).message}</Text>
-            </View>
-          ) : sortedAndFiltered.length === 0 ? (
-            <View style={styles.stateBox}>
-              <Text style={styles.emptyText}>
-                {contacts.length === 0 ? 'No contacts synced.' : 'No matching contacts found.'}
-              </Text>
-            </View>
-          ) : (
-            <FlatList
-              data={sortedAndFiltered}
-              keyExtractor={(contact) => contact.jid}
-              style={styles.listView}
-              contentContainerStyle={styles.listContent}
-              keyboardShouldPersistTaps="handled"
-              ItemSeparatorComponent={() => <View style={styles.rowDivider} />}
-              renderItem={({ item: contact }) => {
-                const title = contact.name?.trim() || formatContactNumber(contact.jid)
-                const subtitle = formatContactNumber(contact.jid)
-
-                return (
-                  <TouchableOpacity
-                    style={styles.contactRow}
-                    onPress={() => handleOpenChat(contact.jid)}
-                    activeOpacity={0.75}
-                  >
-                    <View style={styles.contactRowLeft}>
-                      <ContactAvatarRow jid={contact.jid} name={title} deviceId={device} />
-                      <View style={styles.contactMeta}>
-                        <Text style={styles.contactName} numberOfLines={1}>
-                          {title}
-                        </Text>
-                        <Text style={styles.contactNumber} numberOfLines={1}>
-                          {subtitle}
-                        </Text>
-                      </View>
-                    </View>
-                    <MessageSquare size={18} color="#25d366" strokeWidth={2} />
-                  </TouchableOpacity>
-                )
-              }}
-            />
-          )}
-        </View>
-      </DpScaleView>
+      <View style={styles.footerWrap}>
+        <Text style={styles.fromLabel}>from</Text>
+        <Text style={styles.brandLabel}>Apex</Text>
+      </View>
     </View>
   )
 }
@@ -301,176 +215,39 @@ const styles = StyleSheet.create({
   screenRoot: {
     flex: 1,
     backgroundColor: '#0b141a',
-    overflow: 'hidden',
-  },
-  scaleFrame: {
-    flex: 1,
-  },
-  innerFlex: {
-    flex: 1,
-  },
-  pageBody: {
-    flex: 1,
-    paddingHorizontal: 14,
-    paddingTop: 14,
-    paddingBottom: 16,
-    gap: 10,
-  },
-  guardContent: {
-    flexGrow: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 24,
-  },
-  topBar: {
-    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingBottom: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#222e35',
-    gap: 8,
+    justifyContent: 'center',
+    paddingHorizontal: 24,
   },
-  topLeft: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    minWidth: 0,
-  },
-  iconBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: '#111b21',
-    borderWidth: 1,
-    borderColor: '#222e35',
+  centerWrap: {
     alignItems: 'center',
     justifyContent: 'center',
   },
-  headerTitles: {
-    flex: 1,
-    minWidth: 0,
-    gap: 2,
+  markBadge: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: '#25d366',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  pageTitle: {
-    fontSize: FONT_PAGE_TITLE,
-    fontWeight: '600',
+  footerWrap: {
+    position: 'absolute',
+    bottom: 36,
+    alignItems: 'center',
+    gap: 1,
+  },
+  fromLabel: {
+    fontSize: 12,
+    lineHeight: 16,
+    color: '#8696a0',
+    fontWeight: '400',
+  },
+  brandLabel: {
+    fontSize: 17,
+    lineHeight: 22,
     color: '#e9edef',
-  },
-  pageSubtitle: {
-    fontSize: FONT_PAGE_SUBTITLE,
-    color: '#8696a0',
-  },
-  searchWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#2a3942',
-    backgroundColor: '#111b21',
-    paddingHorizontal: 10,
-    height: 44,
-    gap: 8,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: FONT_SEARCH_INPUT,
-    color: '#e9edef',
-    paddingVertical: 4,
-  },
-  clearSearchBtn: {
-    padding: 4,
-  },
-  sectionLabel: {
-    fontSize: FONT_SECTION_LABEL,
-    fontWeight: '600',
-    color: '#8696a0',
-    paddingHorizontal: 4,
-  },
-  skeletonList: {
-    gap: 8,
-  },
-  skeletonRow: {
-    height: 58,
-    borderRadius: 12,
-    backgroundColor: '#111b21',
-    borderWidth: 1,
-    borderColor: '#222e35',
-  },
-  stateBox: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 32,
-  },
-  errorText: {
-    fontSize: 14.5,
-    color: '#f15c6d',
-    textAlign: 'center',
-  },
-  emptyText: {
-    fontSize: 14.5,
-    color: '#8696a0',
-    textAlign: 'center',
-  },
-  listView: {
-    flex: 1,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#222e35',
-    backgroundColor: '#111b21',
-  },
-  listContent: {
-    paddingVertical: 4,
-  },
-  rowDivider: {
-    height: 1,
-    backgroundColor: '#222e35',
-    marginHorizontal: 12,
-  },
-  contactRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    gap: 12,
-  },
-  contactRowLeft: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    minWidth: 0,
-  },
-  avatarCircle: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  avatarImage: {
-    width: '100%',
-    height: '100%',
-  },
-  avatarFallbackText: {
-    fontSize: FONT_AVATAR_INITIAL,
     fontWeight: '700',
-  },
-  contactMeta: {
-    flex: 1,
-    minWidth: 0,
-    gap: 2,
-  },
-  contactName: {
-    fontSize: FONT_CONTACT_NAME,
-    fontWeight: '500',
-    color: '#e9edef',
-  },
-  contactNumber: {
-    fontSize: FONT_CONTACT_NUMBER,
-    color: '#8696a0',
+    letterSpacing: 0.2,
   },
 })
