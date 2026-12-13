@@ -27,7 +27,7 @@ import {
   X,
 } from 'lucide-react-native'
 import type { AppRoute } from '../app'
-import { DpScaleView } from '../layout/dp-scale'
+import { DpScaleView } from '../components/layout/dp-scale'
 import {
   listSchedules,
   pauseSchedule,
