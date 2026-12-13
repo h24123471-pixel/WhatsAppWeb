@@ -5,12 +5,10 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
-  useWindowDimensions,
   View,
 } from 'react-native'
 import { useQueryClient } from '@tanstack/react-query'
 import {
-  ArrowLeft,
   MessageSquarePlus,
   Sparkles,
 } from 'lucide-react-native'
@@ -22,7 +20,7 @@ import {
 } from '../api/chat'
 import { WhatsAppBottomNav, type WhatsAppNavTab } from '../components/shared/whatsapp-bottom-nav'
 import { ChatsHeaderBar } from '../components/shared/chats-header-bar'
-import { SplitScreenShell, SPLIT_SCREEN_MIN_DP } from '../components/shared/split-screen-shell'
+import { SplitScreenShell } from '../components/shared/split-screen-shell'
 import { ConnectedChatList } from '../components/chats/chat-list-pane'
 import { ConnectedMessageView } from '../components/chats/message-pane'
 import { chatDisplayName } from '../features/chat/display-name'
@@ -56,9 +54,6 @@ export default function ChatsPage({
   const queryClient = useQueryClient()
   const device = useSelectedDevice()
   const networkOnline = useNetInfoOnline()
-  const { width } = useWindowDimensions()
-  const safeWidth = width > 0 ? width : 360
-  const isDualScreen = safeWidth >= SPLIT_SCREEN_MIN_DP
 
   const [selection, setSelection] = useState<ChatSelection | null>(null)
   const [showSearch, setShowSearch] = useState(false)
@@ -73,12 +68,10 @@ export default function ChatsPage({
   const selected = selectedChatForDevice(selection, device)
 
   useEffect(() => {
-    if (isDualScreen) {
-      setMobileChatOpen(false)
-    } else if (!selected) {
+    if (!selected) {
       setMobileChatOpen(false)
     }
-  }, [isDualScreen, selected])
+  }, [selected])
 
   useEffect(() => {
     if (!device) {
@@ -123,12 +116,10 @@ export default function ChatsPage({
       if (!device) return
       onClearUnread?.(chat.jid)
       setSelection({ deviceId: device, chat })
-      if (!isDualScreen) {
-        setMobileChatOpen(true)
-      }
+      setMobileChatOpen(true)
       onSelectChat?.(chat)
     },
-    [device, isDualScreen, onClearUnread, onSelectChat],
+    [device, onClearUnread, onSelectChat],
   )
 
   const handleOpenActiveChats = useCallback(() => {
@@ -289,37 +280,6 @@ export default function ChatsPage({
     ([jid, count]) => (count ?? 0) > 0 && jid !== selected?.jid,
   ).length
 
-  if (!isDualScreen && mobileChatOpen && selected) {
-    return (
-      <View style={styles.singleScreenRoot}>
-        <View style={styles.singleCard}>
-          <View style={styles.mobileChatHeader}>
-            <TouchableOpacity
-              style={styles.backBtn}
-              onPress={() => setMobileChatOpen(false)}
-              activeOpacity={0.75}
-              accessibilityRole="button"
-              accessibilityLabel="Back to chats"
-            >
-              <ArrowLeft size={18} color="#e9edef" strokeWidth={2} />
-            </TouchableOpacity>
-            <Text maxFontSizeMultiplier={1.15} style={styles.mobileChatTitle} numberOfLines={1}>
-              {chatDisplayName(selected)}
-            </Text>
-          </View>
-          <View style={styles.mobileChatBody}>
-            <ConnectedMessageView
-              key={`${device}:${selected.jid}`}
-              chat={selected}
-              deviceId={device}
-              onOpenActiveChats={handleOpenActiveChats}
-            />
-          </View>
-        </View>
-      </View>
-    )
-  }
-
   const leftHeader = (
     <ChatsHeaderBar
       deviceId={device}
@@ -413,9 +373,12 @@ export default function ChatsPage({
 
   return (
     <SplitScreenShell
-      forceDualScreen={isDualScreen}
       leftHeader={leftHeader}
       leftBody={leftBody}
+      rightContent={rightContent}
+      showSingleDetail={mobileChatOpen && Boolean(selected)}
+      singleDetailTitle={selected ? chatDisplayName(selected) : undefined}
+      onBackSingleDetail={() => setMobileChatOpen(false)}
       leftBottomNav={
         <WhatsAppBottomNav
           activeTab="chats"
@@ -423,7 +386,6 @@ export default function ChatsPage({
           onSelectTab={(tab) => onNavigateTab?.(tab)}
         />
       }
-      rightContent={rightContent}
     />
   )
 }
@@ -434,45 +396,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#0b141a',
     paddingHorizontal: 14,
     paddingVertical: 24,
-  },
-  singleScreenRoot: {
-    flex: 1,
-    backgroundColor: '#0b141a',
-    paddingHorizontal: 8,
-    paddingTop: 10,
-    paddingBottom: 10,
-  },
-  singleCard: {
-    flex: 1,
-    minHeight: 0,
-    backgroundColor: '#111b21',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#222e35',
-    overflow: 'hidden',
-  },
-  mobileChatHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
-    backgroundColor: '#111b21',
-    borderBottomWidth: 1,
-    borderBottomColor: '#222e35',
-  },
-  backBtn: {
-    padding: 4,
-  },
-  mobileChatTitle: {
-    flex: 1,
-    fontSize: 15.5,
-    fontWeight: '700',
-    color: '#e9edef',
-  },
-  mobileChatBody: {
-    flex: 1,
-    minHeight: 0,
   },
   chatListScroll: {
     flex: 1,
