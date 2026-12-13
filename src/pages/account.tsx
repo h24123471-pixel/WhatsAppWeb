@@ -27,7 +27,6 @@ import {
   UserCheck,
 } from 'lucide-react-native'
 import type { AppRoute } from '../app'
-import { DpScaleView } from '../components/shared/dp-scale'
 import { AvatarForm } from '../features/account/avatar-form'
 import { BusinessProfileForm } from '../features/account/business-profile-form'
 import { ChangeAvatarForm } from '../features/account/change-avatar-form'
@@ -337,16 +336,12 @@ export default function AccountPage({
 
   if (!selectedDeviceId) {
     return (
-      <View style={styles.screenRoot}>
-        <DpScaleView style={styles.scaleContainer}>
-          <ScrollView
-            style={styles.innerScroll}
-            contentContainerStyle={styles.guardScrollContent}
-          >
-            <DeviceGuard />
-          </ScrollView>
-        </DpScaleView>
-      </View>
+      <ScrollView
+        style={styles.screenRoot}
+        contentContainerStyle={styles.guardScrollContent}
+      >
+        <DeviceGuard />
+      </ScrollView>
     )
   }
 
@@ -355,194 +350,190 @@ export default function AccountPage({
   const isOnline = Boolean(connectionId || activeDevice)
 
   return (
-    <View style={styles.screenRoot}>
-      <DpScaleView style={styles.scaleContainer}>
-        <ScrollView
-          style={styles.innerScroll}
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
+    <ScrollView
+      style={styles.screenRoot}
+      contentContainerStyle={styles.scrollContent}
+      keyboardShouldPersistTaps="handled"
+    >
+      {/* Top Bar */}
+      <View style={styles.topBar}>
+        <TouchableOpacity
+          style={styles.iconCircleBtn}
+          onPress={handleBack}
+          activeOpacity={0.75}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
         >
-          {/* Top Bar */}
-          <View style={styles.topBar}>
-            <TouchableOpacity
-              style={styles.iconCircleBtn}
-              onPress={handleBack}
-              activeOpacity={0.75}
-              accessibilityRole="button"
-              accessibilityLabel="Back"
-            >
-              <ArrowLeft size={19} color="#e9edef" strokeWidth={2} />
-            </TouchableOpacity>
+          <ArrowLeft size={19} color="#e9edef" strokeWidth={2} />
+        </TouchableOpacity>
 
-            <TouchableOpacity
-              style={styles.syncBtn}
-              onPress={handleSyncAccount}
-              activeOpacity={0.75}
-              accessibilityRole="button"
-              accessibilityLabel="Refresh account"
-            >
-              {synced ? (
-                <>
-                  <Check size={15} color="#25d366" strokeWidth={2.4} />
-                  <Text style={styles.syncedText}>Synced</Text>
-                </>
-              ) : devicesFetching ? (
-                <>
-                  <ActivityIndicator size="small" color="#25d366" />
-                  <Text style={styles.syncText}>Sync</Text>
-                </>
-              ) : (
-                <>
-                  <RefreshCw size={14} color="#8696a0" strokeWidth={2} />
-                  <Text style={styles.syncText}>Sync</Text>
-                </>
-              )}
-            </TouchableOpacity>
-          </View>
-
-          {/* Centered Profile Identity */}
-          <View style={styles.identitySection}>
-            <AccountCenterAvatar device={activeDevice} />
-            <Text style={styles.identityName} numberOfLines={1}>
-              {displayName}
-            </Text>
-            <Text style={styles.identitySubtitle} numberOfLines={1}>
-              {subtitle}
-            </Text>
-
-            <View style={styles.statusPill}>
-              <View
-                style={[
-                  styles.statusDot,
-                  isOnline ? styles.statusDotOnline : styles.statusDotStandby,
-                ]}
-              />
-              <Text
-                style={[
-                  styles.statusLabel,
-                  isOnline ? styles.statusLabelOnline : styles.statusLabelStandby,
-                ]}
-              >
-                {isOnline ? 'Active Session' : 'Standby'}
-              </Text>
-            </View>
-          </View>
-
-          {/* Main Tabs: My Account & Lookup */}
-          <View style={styles.tabBar}>
-            <TouchableOpacity
-              style={[styles.tabBtn, tab === 'account' && styles.tabBtnActive]}
-              onPress={() => setTab('account')}
-              activeOpacity={0.75}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: tab === 'account' }}
-            >
-              <User
-                size={15}
-                color={tab === 'account' ? '#0b141a' : '#8696a0'}
-                strokeWidth={2.2}
-              />
-              <Text style={[styles.tabText, tab === 'account' && styles.tabTextActive]}>
-                My account
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.tabBtn, tab === 'lookup' && styles.tabBtnActive]}
-              onPress={() => setTab('lookup')}
-              activeOpacity={0.75}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: tab === 'lookup' }}
-            >
-              <Search
-                size={15}
-                color={tab === 'lookup' ? '#0b141a' : '#8696a0'}
-                strokeWidth={2.2}
-              />
-              <Text style={[styles.tabText, tab === 'lookup' && styles.tabTextActive]}>
-                Lookup
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          {tab === 'account' ? (
-            <View style={styles.tabStack}>
-              <MyProfileCard />
-
-              <SectionCard title="Change avatar" description="Update your own profile picture.">
-                <ChangeAvatarForm />
-              </SectionCard>
-
-              <SectionCard title="Change push name" description="Update your WhatsApp display name.">
-                <PushnameForm />
-              </SectionCard>
-
-              <SectionCard title="My privacy" description="Your current privacy settings.">
-                <PrivacyView />
-              </SectionCard>
-
-              <View style={styles.menuGroupCard}>
-                <TouchableOpacity
-                  style={styles.menuRow}
-                  onPress={handleOpenDevices}
-                  activeOpacity={0.75}
-                >
-                  <View style={styles.menuRowLeft}>
-                    <Smartphone size={18} color="#25d366" strokeWidth={2} />
-                    <View style={styles.menuTextCol}>
-                      <Text style={styles.menuTitle}>Linked devices</Text>
-                      <Text style={styles.menuSub} numberOfLines={1}>
-                        {devices?.length
-                          ? `${devices.length} device${devices.length > 1 ? 's' : ''} registered`
-                          : 'Switch or manage connected devices'}
-                      </Text>
-                    </View>
-                  </View>
-                  <ChevronRight size={18} color="#8696a0" strokeWidth={2} />
-                </TouchableOpacity>
-
-                <View style={styles.rowDivider} />
-
-                <TouchableOpacity
-                  style={styles.menuRow}
-                  onPress={handleOpenSettings}
-                  activeOpacity={0.75}
-                >
-                  <View style={styles.menuRowLeft}>
-                    <Settings size={18} color="#8696a0" strokeWidth={2} />
-                    <View style={styles.menuTextCol}>
-                      <Text style={styles.menuTitle}>App & server settings</Text>
-                      <Text style={styles.menuSub} numberOfLines={1}>
-                        Server URL, appearance, cache & metrics
-                      </Text>
-                    </View>
-                  </View>
-                  <ChevronRight size={18} color="#8696a0" strokeWidth={2} />
-                </TouchableOpacity>
-
-                <View style={styles.rowDivider} />
-
-                <TouchableOpacity
-                  style={styles.menuRow}
-                  onPress={handleLogout}
-                  activeOpacity={0.75}
-                >
-                  <View style={styles.menuRowLeft}>
-                    <LogOut size={18} color="#f15c6d" strokeWidth={2} />
-                    <Text style={styles.dangerTitle}>Disconnect & logout</Text>
-                  </View>
-                </TouchableOpacity>
-              </View>
-            </View>
+        <TouchableOpacity
+          style={styles.syncBtn}
+          onPress={handleSyncAccount}
+          activeOpacity={0.75}
+          accessibilityRole="button"
+          accessibilityLabel="Refresh account"
+        >
+          {synced ? (
+            <>
+              <Check size={15} color="#25d366" strokeWidth={2.4} />
+              <Text style={styles.syncedText}>Synced</Text>
+            </>
+          ) : devicesFetching ? (
+            <>
+              <ActivityIndicator size="small" color="#25d366" />
+              <Text style={styles.syncText}>Sync</Text>
+            </>
           ) : (
-            <View style={styles.tabStack}>
-              <RecipientBar showStatus={false} />
-              <LookupPanel />
-            </View>
+            <>
+              <RefreshCw size={14} color="#8696a0" strokeWidth={2} />
+              <Text style={styles.syncText}>Sync</Text>
+            </>
           )}
-        </ScrollView>
-      </DpScaleView>
-    </View>
+        </TouchableOpacity>
+      </View>
+
+      {/* Centered Profile Identity */}
+      <View style={styles.identitySection}>
+        <AccountCenterAvatar device={activeDevice} />
+        <Text style={styles.identityName} numberOfLines={1}>
+          {displayName}
+        </Text>
+        <Text style={styles.identitySubtitle} numberOfLines={1}>
+          {subtitle}
+        </Text>
+
+        <View style={styles.statusPill}>
+          <View
+            style={[
+              styles.statusDot,
+              isOnline ? styles.statusDotOnline : styles.statusDotStandby,
+            ]}
+          />
+          <Text
+            style={[
+              styles.statusLabel,
+              isOnline ? styles.statusLabelOnline : styles.statusLabelStandby,
+            ]}
+          >
+            {isOnline ? 'Active Session' : 'Standby'}
+          </Text>
+        </View>
+      </View>
+
+      {/* Main Tabs: My Account & Lookup */}
+      <View style={styles.tabBar}>
+        <TouchableOpacity
+          style={[styles.tabBtn, tab === 'account' && styles.tabBtnActive]}
+          onPress={() => setTab('account')}
+          activeOpacity={0.75}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: tab === 'account' }}
+        >
+          <User
+            size={15}
+            color={tab === 'account' ? '#0b141a' : '#8696a0'}
+            strokeWidth={2.2}
+          />
+          <Text style={[styles.tabText, tab === 'account' && styles.tabTextActive]}>
+            My account
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.tabBtn, tab === 'lookup' && styles.tabBtnActive]}
+          onPress={() => setTab('lookup')}
+          activeOpacity={0.75}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: tab === 'lookup' }}
+        >
+          <Search
+            size={15}
+            color={tab === 'lookup' ? '#0b141a' : '#8696a0'}
+            strokeWidth={2.2}
+          />
+          <Text style={[styles.tabText, tab === 'lookup' && styles.tabTextActive]}>
+            Lookup
+          </Text>
+        </TouchableOpacity>
+      </View>
+
+      {tab === 'account' ? (
+        <View style={styles.tabStack}>
+          <MyProfileCard />
+
+          <SectionCard title="Change avatar" description="Update your own profile picture.">
+            <ChangeAvatarForm />
+          </SectionCard>
+
+          <SectionCard title="Change push name" description="Update your WhatsApp display name.">
+            <PushnameForm />
+          </SectionCard>
+
+          <SectionCard title="My privacy" description="Your current privacy settings.">
+            <PrivacyView />
+          </SectionCard>
+
+          <View style={styles.menuGroupCard}>
+            <TouchableOpacity
+              style={styles.menuRow}
+              onPress={handleOpenDevices}
+              activeOpacity={0.75}
+            >
+              <View style={styles.menuRowLeft}>
+                <Smartphone size={18} color="#25d366" strokeWidth={2} />
+                <View style={styles.menuTextCol}>
+                  <Text style={styles.menuTitle}>Linked devices</Text>
+                  <Text style={styles.menuSub} numberOfLines={1}>
+                    {devices?.length
+                      ? `${devices.length} device${devices.length > 1 ? 's' : ''} registered`
+                      : 'Switch or manage connected devices'}
+                  </Text>
+                </View>
+              </View>
+              <ChevronRight size={18} color="#8696a0" strokeWidth={2} />
+            </TouchableOpacity>
+
+            <View style={styles.rowDivider} />
+
+            <TouchableOpacity
+              style={styles.menuRow}
+              onPress={handleOpenSettings}
+              activeOpacity={0.75}
+            >
+              <View style={styles.menuRowLeft}>
+                <Settings size={18} color="#8696a0" strokeWidth={2} />
+                <View style={styles.menuTextCol}>
+                  <Text style={styles.menuTitle}>App & server settings</Text>
+                  <Text style={styles.menuSub} numberOfLines={1}>
+                    Server URL, appearance, cache & metrics
+                  </Text>
+                </View>
+              </View>
+              <ChevronRight size={18} color="#8696a0" strokeWidth={2} />
+            </TouchableOpacity>
+
+            <View style={styles.rowDivider} />
+
+            <TouchableOpacity
+              style={styles.menuRow}
+              onPress={handleLogout}
+              activeOpacity={0.75}
+            >
+              <View style={styles.menuRowLeft}>
+                <LogOut size={18} color="#f15c6d" strokeWidth={2} />
+                <Text style={styles.dangerTitle}>Disconnect & logout</Text>
+              </View>
+            </TouchableOpacity>
+          </View>
+        </View>
+      ) : (
+        <View style={styles.tabStack}>
+          <RecipientBar showStatus={false} />
+          <LookupPanel />
+        </View>
+      )}
+    </ScrollView>
   )
 }
 
@@ -550,13 +541,6 @@ const styles = StyleSheet.create({
   screenRoot: {
     flex: 1,
     backgroundColor: '#0b141a',
-    overflow: 'hidden',
-  },
-  scaleContainer: {
-    flex: 1,
-  },
-  innerScroll: {
-    flex: 1,
   },
   scrollContent: {
     paddingHorizontal: 14,
@@ -741,156 +725,4 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
     borderColor: '#222e35',
-    backgroundColor: '#111b21',
-    overflow: 'hidden',
-  },
-  menuRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 14,
-    paddingVertical: 13,
-    gap: 10,
-  },
-  menuRowLeft: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    minWidth: 0,
-  },
-  menuTextCol: {
-    flex: 1,
-    minWidth: 0,
-    gap: 2,
-  },
-  menuTitle: {
-    fontSize: MENU_TITLE_TEXT,
-    fontWeight: '500',
-    color: '#e9edef',
-  },
-  menuSub: {
-    fontSize: MENU_SUB_TEXT,
-    color: '#8696a0',
-  },
-  dangerTitle: {
-    fontSize: MENU_TITLE_TEXT,
-    fontWeight: '600',
-    color: '#f15c6d',
-  },
-  rowDivider: {
-    height: 1,
-    backgroundColor: '#222e35',
-  },
-  lookupStack: {
-    gap: 12,
-  },
-  lookupChipsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#222e35',
-    backgroundColor: '#111b21',
-    padding: 8,
-  },
-  lookupChip: {
-    flexGrow: 1,
-    minWidth: 120,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    borderRadius: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-  },
-  lookupChipActive: {
-    backgroundColor: '#25d366',
-  },
-  lookupChipText: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: '#8696a0',
-  },
-  lookupChipTextActive: {
-    color: '#0b141a',
-    fontWeight: '600',
-  },
-  mobilePickerGroup: {
-    gap: 6,
-  },
-  pickerLabel: {
-    fontSize: 12.5,
-    color: '#8696a0',
-  },
-  pickerTrigger: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#2a3942',
-    backgroundColor: '#111b21',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  pickerTriggerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  pickerTriggerText: {
-    fontSize: 14.5,
-    color: '#e9edef',
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(11, 20, 26, 0.75)',
-    justifyContent: 'center',
-    padding: 16,
-  },
-  modalSheet: {
-    alignSelf: 'center',
-    width: '100%',
-    maxWidth: 340,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#2a3942',
-    backgroundColor: '#111b21',
-    padding: 12,
-    gap: 6,
-  },
-  modalTitle: {
-    fontSize: 14.5,
-    fontWeight: '600',
-    color: '#25d366',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  modalOption: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 10,
-  },
-  modalOptionActive: {
-    backgroundColor: '#202c33',
-  },
-  modalOptionLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  modalOptionText: {
-    fontSize: 14.5,
-    color: '#e9edef',
-  },
-  modalOptionTextActive: {
-    color: '#25d366',
-    fontWeight: '600',
-  },
-})
+    backgroundColor:
