@@ -46,11 +46,11 @@ const PAGE_SIZE = 25
 // ============================================================================
 // UKUBWA WA MAANDISHI (FONT SIZE SCALE) — Badilisha namba hizi unavyotaka
 // ============================================================================
-const PAGE_TITLE_TEXT = 25
-const PAGE_SUBTITLE_TEXT = 14.5
+const PAGE_TITLE_TEXT = 24
+const PAGE_SUBTITLE_TEXT = 14
 const ITEM_TITLE_TEXT = 18
 const ITEM_DESC_TEXT = 15
-const DETAIL_LABEL_TEXT = 14
+const DETAIL_LABEL_TEXT = 13.5
 const DETAIL_VALUE_TEXT = 14.5
 
 const STATUS_FILTERS: { value: ScheduleStatus | 'all'; label: string }[] = [
@@ -330,8 +330,12 @@ function ScheduleListView({
             <ArrowLeft size={19} color="#e9edef" strokeWidth={2} />
           </TouchableOpacity>
           <View style={styles.headerTextCol}>
-            <Text style={styles.pageTitle}>Scheduled</Text>
-            <Text style={styles.pageSubtitle}>Delayed & recurring messages</Text>
+            <Text style={styles.pageTitle} numberOfLines={1}>
+              Scheduled
+            </Text>
+            <Text style={styles.pageSubtitle} numberOfLines={1}>
+              Delayed & recurring messages
+            </Text>
           </View>
         </View>
 
@@ -351,30 +355,35 @@ function ScheduleListView({
       </View>
 
       {/* Status Filter Pills */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.filterPillsRow}
-      >
-        {STATUS_FILTERS.map((filter) => {
-          const active = status === filter.value
-          return (
-            <TouchableOpacity
-              key={filter.value}
-              style={[styles.filterPill, active && styles.filterPillActive]}
-              onPress={() => {
-                setStatus(filter.value)
-                setOffset(0)
-              }}
-              activeOpacity={0.75}
-            >
-              <Text style={[styles.filterPillText, active && styles.filterPillTextActive]}>
-                {filter.label}
-              </Text>
-            </TouchableOpacity>
-          )
-        })}
-      </ScrollView>
+      <View style={styles.filterStripWrap}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.filterPillsRow}
+        >
+          {STATUS_FILTERS.map((filter) => {
+            const active = status === filter.value
+            return (
+              <TouchableOpacity
+                key={filter.value}
+                style={[styles.filterPill, active && styles.filterPillActive]}
+                onPress={() => {
+                  setStatus(filter.value)
+                  setOffset(0)
+                }}
+                activeOpacity={0.75}
+              >
+                <Text
+                  style={[styles.filterPillText, active && styles.filterPillTextActive]}
+                  numberOfLines={1}
+                >
+                  {filter.label}
+                </Text>
+              </TouchableOpacity>
+            )
+          })}
+        </ScrollView>
+      </View>
 
       {/* Search & Message Type Filter */}
       <View style={styles.controlsRow}>
@@ -387,7 +396,7 @@ function ScheduleListView({
               setSearch(text)
               setOffset(0)
             }}
-            placeholder="Search recipient or message"
+            placeholder="Search recipient"
             placeholderTextColor="#8696a0"
             autoCorrect={false}
           />
@@ -587,18 +596,26 @@ const styles = StyleSheet.create({
     fontSize: PAGE_SUBTITLE_TEXT,
     color: '#8696a0',
   },
+  filterStripWrap: {
+    minHeight: 38,
+    justifyContent: 'center',
+  },
   filterPillsRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     gap: 8,
     paddingVertical: 2,
   },
   filterPill: {
-    borderRadius: 999,
+    height: 36,
+    flexShrink: 0,
+    borderRadius: 18,
     backgroundColor: '#111b21',
     borderWidth: 1,
     borderColor: '#222e35',
     paddingHorizontal: 14,
-    paddingVertical: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   filterPillActive: {
     backgroundColor: '#25d366',
@@ -622,8 +639,8 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    height: 44,
-    borderRadius: 22,
+    height: 42,
+    borderRadius: 21,
     borderWidth: 1,
     borderColor: '#2a3942',
     backgroundColor: '#111b21',
@@ -637,14 +654,14 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   typeSelectBtn: {
-    height: 44,
-    minWidth: 120,
-    maxWidth: 150,
+    height: 42,
+    minWidth: 126,
+    maxWidth: 165,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 6,
-    borderRadius: 22,
+    borderRadius: 21,
     borderWidth: 1,
     borderColor: '#2a3942',
     backgroundColor: '#111b21',
