@@ -325,7 +325,7 @@ export default function ChatsPage({
   )
 
   const leftBody = (
-    <>
+    <View style={styles.leftBodyWrap}>
       <ScrollView
         style={styles.chatListScroll}
         contentContainerStyle={styles.chatListScrollContent}
@@ -377,7 +377,7 @@ export default function ChatsPage({
           </Text>
         </TouchableOpacity>
       </View>
-    </>
+    </View>
   )
 
   const rightContent = selected ? (
@@ -403,6 +403,10 @@ export default function ChatsPage({
       rightContent={rightContent}
       showSingleDetail={mobileChatOpen && Boolean(selected)}
       singleDetailHeader={singleChatHeader}
+      cardConfig={{
+        cardBorderWidth: 0,
+        cardBorderRadius: 0,
+      }}
       leftBottomNav={
         <WhatsAppBottomNav
           activeTab="chats"
@@ -438,19 +442,26 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#e9edef',
   },
+  leftBodyWrap: {
+    flex: 1,
+    minHeight: 0,
+    position: 'relative',
+  },
   chatListScroll: {
     flex: 1,
     minHeight: 0,
   },
   chatListScrollContent: {
-    paddingBottom: 6,
+    paddingBottom: 86,
   },
   fabRow: {
+    position: 'absolute',
+    right: 12,
+    bottom: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'flex-end',
     gap: 8,
-    paddingTop: 2,
     flexWrap: 'wrap',
   },
   searchFab: {
