@@ -1,8 +1,5 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import {
-  Keyboard,
-  KeyboardAvoidingView,
-  Platform,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -58,25 +55,6 @@ export function SplitScreenShell({
   showBottomNavInSingleDetail = false,
 }: SplitScreenShellProps) {
   const { width } = useWindowDimensions()
-  const [keyboardHeight, setKeyboardHeight] = useState(0)
-
-  useEffect(() => {
-    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow'
-    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide'
-
-    const onShow = Keyboard.addListener(showEvent, (e) => {
-      const h = e.endCoordinates?.height ?? 0
-      setKeyboardHeight(h > 0 ? h : 0)
-    })
-    const onHide = Keyboard.addListener(hideEvent, () => {
-      setKeyboardHeight(0)
-    })
-
-    return () => {
-      onShow.remove()
-      onHide.remove()
-    }
-  }, [])
 
   const layoutMetrics = useMemo(() => {
     const safeWidth = width > 0 ? width : 360
@@ -101,9 +79,6 @@ export function SplitScreenShell({
     }
   }, [width, forceDualScreen])
 
-  const androidBottomPad =
-    Platform.OS === 'android' && keyboardHeight > 0 ? keyboardHeight + 6 : 0
-
   // SINGLE PAGE DETAIL (< 500dp)
   if (!layoutMetrics.isDualScreen && showSingleDetail && rightContent) {
     return (
@@ -118,45 +93,36 @@ export function SplitScreenShell({
           },
         ]}
       >
-        <KeyboardAvoidingView
-          style={[
-            styles.singleDetailFlex,
-            androidBottomPad > 0 ? { paddingBottom: androidBottomPad } : null,
-          ]}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          enabled={Platform.OS === 'ios'}
-        >
-          <View style={styles.detailCard}>
-            {singleDetailHeader ? (
-              <View style={styles.headerWrap}>{singleDetailHeader}</View>
-            ) : onBackSingleDetail || singleDetailTitle ? (
-              <View style={styles.singleDetailBar}>
-                {onBackSingleDetail ? (
-                  <TouchableOpacity
-                    style={styles.backBtn}
-                    onPress={onBackSingleDetail}
-                    activeOpacity={0.75}
-                    accessibilityRole="button"
-                    accessibilityLabel="Back"
-                  >
-                    <ArrowLeft size={18} color="#e9edef" strokeWidth={2} />
-                  </TouchableOpacity>
-                ) : null}
-                {singleDetailTitle ? (
-                  <Text
-                    maxFontSizeMultiplier={1.15}
-                    style={styles.singleDetailTitle}
-                    numberOfLines={1}
-                  >
-                    {singleDetailTitle}
-                  </Text>
-                ) : null}
-              </View>
-            ) : null}
+        <View style={styles.detailCard}>
+          {singleDetailHeader ? (
+            <View style={styles.headerWrap}>{singleDetailHeader}</View>
+          ) : onBackSingleDetail || singleDetailTitle ? (
+            <View style={styles.singleDetailBar}>
+              {onBackSingleDetail ? (
+                <TouchableOpacity
+                  style={styles.backBtn}
+                  onPress={onBackSingleDetail}
+                  activeOpacity={0.75}
+                  accessibilityRole="button"
+                  accessibilityLabel="Back"
+                >
+                  <ArrowLeft size={18} color="#e9edef" strokeWidth={2} />
+                </TouchableOpacity>
+              ) : null}
+              {singleDetailTitle ? (
+                <Text
+                  maxFontSizeMultiplier={1.15}
+                  style={styles.singleDetailTitle}
+                  numberOfLines={1}
+                >
+                  {singleDetailTitle}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
 
-            <View style={styles.singleDetailBody}>{rightContent}</View>
-          </View>
-        </KeyboardAvoidingView>
+          <View style={styles.singleDetailBody}>{rightContent}</View>
+        </View>
 
         {showBottomNavInSingleDetail && leftBottomNav ? (
           <View style={styles.leftBottomNavWrap}>{leftBottomNav}</View>
@@ -180,7 +146,6 @@ export function SplitScreenShell({
           },
         ]}
       >
-        {/* PANE YA KUSHOTO / SINGLE PAGE: Haipandishwi na keyboard */}
         <View
           style={[
             styles.leftPane,
@@ -218,18 +183,10 @@ export function SplitScreenShell({
           ) : null}
         </View>
 
-        {/* PANE YA KULIA: Inaonekana tu kuanzia 500dp */}
         {layoutMetrics.isDualScreen ? (
-          <KeyboardAvoidingView
-            style={[
-              styles.rightPane,
-              androidBottomPad > 0 ? { paddingBottom: androidBottomPad } : null,
-            ]}
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-            enabled={Platform.OS === 'ios'}
-          >
+          <View style={styles.rightPane}>
             <View style={styles.detailCard}>{rightContent}</View>
-          </KeyboardAvoidingView>
+          </View>
         ) : null}
       </View>
     </View>
@@ -275,11 +232,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#111b21',
   },
   rightPane: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 0,
-  },
-  singleDetailFlex: {
     flex: 1,
     minWidth: 0,
     minHeight: 0,
