@@ -803,7 +803,11 @@ export function ConnectedChatList({
         </View>
       ) : null}
 
-      <ScrollView style={styles.listScroll} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        style={styles.listScroll}
+        contentContainerStyle={styles.listScrollContent}
+        keyboardShouldPersistTaps="handled"
+      >
         {!viewingArchived && activeAndArchived.archived.length > 0 ? (
           <TouchableOpacity
             style={styles.archivedRow}
@@ -888,6 +892,9 @@ const styles = StyleSheet.create({
   },
   listScroll: {
     flex: 1,
+  },
+  listScrollContent: {
+    paddingBottom: 88,
   },
   archivedRow: {
     flexDirection: 'row',
