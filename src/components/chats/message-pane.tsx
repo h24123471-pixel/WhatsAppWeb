@@ -343,13 +343,24 @@ function dayKey(timestamp: string): string {
   return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`
 }
 
-function repliedToId(message: MessageInfo): string | undefined {
-  if (!message.context_metadata) return undefined
-  try {
-    return (JSON.parse(message.context_metadata) as { replied_to_id?: string }).replied_to_id
-  } catch {
-    return undefined
+function repliedToId(message: MessageInfo, localMap?: Record<string, string>): string | undefined {
+  if (message.context_metadata) {
+    try {
+      const parsed = JSON.parse(message.context_metadata) as {
+        replied_to_id?: string
+        reply_to_id?: string
+        reply_message_id?: string
+      }
+      const fromMeta = parsed.replied_to_id || parsed.reply_to_id || parsed.reply_message_id
+      if (fromMeta) return fromMeta
+    } catch {
+      // Ignore invalid JSON
+    }
   }
+  if (message.id && localMap?.[message.id]) {
+    return localMap[message.id]
+  }
+  return undefined
 }
 
 function AnimatedBubbleEntrance({
@@ -660,6 +671,8 @@ export function ConnectedMessageView({
   const needsInitialBottomSnapRef = useRef<boolean>(true)
   const isNearBottomRef = useRef<boolean>(true)
   const [newlyArrivedIds, setNewlyArrivedIds] = useState<Set<string>>(() => new Set())
+  const [localReplyByMsgId, setLocalReplyByMsgId] = useState<Record<string, string>>({})
+  const pendingReplyQueueRef = useRef<string[]>([])
 
   const [search] = useState('')
   const [mediaOnly] = useState(false)
@@ -757,6 +770,8 @@ export function ConnectedMessageView({
     setNewlyArrivedIds(new Set())
     setActivePopup(null)
     setReplyTargetId(null)
+    setLocalReplyByMsgId({})
+    pendingReplyQueueRef.current = []
   }, [chat.jid])
 
   useEffect(() => {
@@ -780,6 +795,18 @@ export function ConnectedMessageView({
             next.add(incomingMessage.id)
             return next
           })
+          if (incomingMessage.is_from_me && pendingReplyQueueRef.current.length > 0) {
+            const queuedTarget = pendingReplyQueueRef.current.shift()
+            if (queuedTarget) {
+              incomingMessage.context_metadata = JSON.stringify({
+                replied_to_id: queuedTarget,
+              })
+              setLocalReplyByMsgId((prev) => ({
+                ...prev,
+                [incomingMessage.id]: queuedTarget,
+              }))
+            }
+          }
         }
         queryClient.setQueryData<ChatMessagesQueryData | undefined>(queryKey, (old) =>
           upsertMessageIntoCache(old, incomingMessage),
@@ -883,17 +910,25 @@ export function ConnectedMessageView({
         phone: chat.jid,
         message,
         ...scheduleDraft,
-        ...(repliedId ? { context_metadata: JSON.stringify({ replied_to_id: repliedId }) } : {}),
-      } as Parameters<typeof sendText>[0]),
+        ...(repliedId ? { reply_message_id: repliedId } : {}),
+      }),
     {
       successMessage: (r) => (r.schedule_id ? r.status : 'Message sent'),
       onSuccess: (response, variables) => {
         const { message: sentMessage, repliedId } = variables
         if (!response?.schedule_id) {
           const optimisticId =
-            (response as { message_id?: string; id?: string } | undefined)?.message_id ||
+            response?.message_id ||
             (response as { id?: string } | undefined)?.id ||
             `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+
+          if (repliedId) {
+            setLocalReplyByMsgId((prev) => ({
+              ...prev,
+              [optimisticId]: repliedId,
+            }))
+            pendingReplyQueueRef.current.push(repliedId)
+          }
 
           const optimisticMsg: MessageInfo = {
             id: optimisticId,
@@ -935,7 +970,7 @@ export function ConnectedMessageView({
   )
 
   const replyTarget = (message: MessageInfo) => {
-    const id = repliedToId(message)
+    const id = repliedToId(message, localReplyByMsgId)
     return id === undefined ? undefined : (messagesById.get(id) ?? null)
   }
 
