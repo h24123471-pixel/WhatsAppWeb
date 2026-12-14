@@ -54,13 +54,27 @@ const THEME_OPTIONS: { value: ThemeMode; label: string }[] = [
   { value: 'system', label: 'System' },
 ]
 
+function resolveWhatsAppProfileName(device?: {
+  display_name?: string
+  jid?: string
+}): string {
+  const cleanDisplay = device?.display_name?.trim()
+  if (cleanDisplay) return cleanDisplay
+
+  const jidPart = device?.jid?.split('@')[0]?.split(':')[0]?.trim()
+  if (jidPart) return jidPart
+
+  return 'WhatsApp'
+}
+
 function SettingsAvatar({
   device,
 }: {
   device?: { id: string; display_name?: string; jid?: string }
 }) {
   const avatar = useDeviceAvatar(device as never)
-  const initial = (device?.display_name || device?.jid || 'P').trim().slice(0, 1).toUpperCase()
+  const label = resolveWhatsAppProfileName(device)
+  const initial = label.trim().slice(0, 1).toUpperCase() || 'W'
 
   return (
     <View style={styles.avatarCircle}>
@@ -191,8 +205,8 @@ export default function SettingsPage({
     storage: 'Storage & cache',
   }
 
-  const displayName = activeDevice?.display_name || selectedDeviceId || 'Connected Account'
-  const deviceSubtitle = activeDevice?.jid || activeDevice?.id || selectedDeviceId || ''
+  const displayName = resolveWhatsAppProfileName(activeDevice)
+  const deviceSubtitle = activeDevice?.jid || ''
 
   return (
     <ScrollView
