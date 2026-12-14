@@ -906,10 +906,7 @@ export function ConnectedMessageView({
             data={messages}
             keyExtractor={(item, idx) => item.id || `${item.timestamp}-${idx}`}
             style={styles.listView}
-            contentContainerStyle={[
-              styles.listContent,
-              { paddingBottom: Math.max(paneBounds.composerHeight + 12, 76) },
-            ]}
+            contentContainerStyle={styles.listContent}
             keyboardShouldPersistTaps="handled"
             onScroll={handleListScroll}
             scrollEventThrottle={16}
@@ -1041,10 +1038,6 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   composeOverlay: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
     backgroundColor: 'transparent',
   },
   centerLoading: {
@@ -1066,10 +1059,12 @@ const styles = StyleSheet.create({
   },
   listView: {
     flex: 1,
+    minHeight: 0,
   },
   listContent: {
     paddingHorizontal: 10,
-    paddingVertical: 12,
+    paddingTop: 12,
+    paddingBottom: 6,
     gap: 10,
   },
   itemGroup: {
