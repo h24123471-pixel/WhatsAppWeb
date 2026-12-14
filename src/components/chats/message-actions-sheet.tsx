@@ -13,6 +13,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import {
   CheckCheck,
   ChevronDown,
+  CornerUpLeft,
   CornerUpRight,
   Pencil,
   Plus,
@@ -47,6 +48,7 @@ const POPUP_SAFE_MARGIN = 10
 const POPUP_DEFAULT_WIDTH = 256
 
 export type MessageActionKind =
+  | 'reply'
   | 'react'
   | 'update'
   | 'forward'
@@ -223,7 +225,7 @@ export function RightPaneMessagePopup({
 }) {
   const [measured, setMeasured] = useState({
     width: POPUP_DEFAULT_WIDTH,
-    height: 360,
+    height: 390,
   })
 
   if (!popup) return null
@@ -327,6 +329,19 @@ export function RightPaneMessagePopup({
               </View>
 
               <View style={styles.divider} />
+
+              <TouchableOpacity
+                style={styles.actionRow}
+                onPress={() => pickAction('reply')}
+                activeOpacity={0.75}
+              >
+                <View style={styles.actionIconSlot}>
+                  <CornerUpLeft size={16} color="#25d366" strokeWidth={2} />
+                </View>
+                <Text style={styles.actionLabel} numberOfLines={1}>
+                  Reply
+                </Text>
+              </TouchableOpacity>
 
               <TouchableOpacity
                 style={styles.actionRow}
@@ -671,12 +686,14 @@ export function useMessageActions({
   patches,
   setPatches,
   setEditingMessageId,
+  onReplyMessage,
 }: {
   chatJid: string
   deviceId: string
   patches: Record<string, LocalMessagePatch>
   setPatches: Dispatch<SetStateAction<Record<string, LocalMessagePatch>>>
   setEditingMessageId: Dispatch<SetStateAction<string | null>>
+  onReplyMessage?: (messageId: string) => void
 }) {
   const queryClient = useQueryClient()
   const [customReactMessageId, setCustomReactMessageId] = useState<string | null>(null)
@@ -808,6 +825,10 @@ export function useMessageActions({
     messageId: string,
     isDeleted = false,
   ) => {
+    if (action === 'reply') {
+      onReplyMessage?.(messageId)
+      return
+    }
     if (action === 'react') {
       setCustomReactMessageId(messageId)
       return
