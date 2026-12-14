@@ -6,6 +6,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ArrowLeft } from 'lucide-react-native'
 
 type TextWithDefaultProps = typeof Text & {
@@ -55,6 +56,7 @@ export function SplitScreenShell({
   showBottomNavInSingleDetail = false,
 }: SplitScreenShellProps) {
   const { width } = useWindowDimensions()
+  const insets = useSafeAreaInsets()
 
   const layoutMetrics = useMemo(() => {
     const safeWidth = width > 0 ? width : 360
@@ -64,6 +66,7 @@ export function SplitScreenShell({
         : safeWidth >= SPLIT_SCREEN_MIN_DP
 
     const dpScale = Math.min(Math.max(safeWidth / 360, 0.9), 1.2)
+    const statusBarClearance = Math.max(insets.top, 28)
 
     return {
       isDualScreen,
@@ -71,13 +74,13 @@ export function SplitScreenShell({
         ? Math.min(Math.max(Math.round(safeWidth * 0.46), 250), 380)
         : undefined,
       outerPadH: Math.round(8 * dpScale),
-      outerPadTop: Math.round(12 * dpScale),
-      outerPadBottom: Math.round(10 * dpScale),
+      outerPadTop: statusBarClearance + Math.round(6 * dpScale),
+      outerPadBottom: Math.max(insets.bottom, Math.round(10 * dpScale)),
       paneGap: Math.round(10 * dpScale),
       bodyPad: Math.round(8 * dpScale),
       bodyGap: Math.round(8 * dpScale),
     }
-  }, [width, forceDualScreen])
+  }, [width, forceDualScreen, insets.top, insets.bottom])
 
   // SINGLE PAGE DETAIL (< 500dp)
   if (!layoutMetrics.isDualScreen && showSingleDetail && rightContent) {
