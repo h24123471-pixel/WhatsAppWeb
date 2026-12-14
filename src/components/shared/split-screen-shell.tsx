@@ -41,9 +41,9 @@ export const DEFAULT_SHELL_CARD_CONFIG: ShellCardStyleConfig = {
   cardBackgroundColor: '#111b21',
   cardBorderColor: '#222e35',
   cardBorderWidth: 1,
-  cardBorderRadius: 16,
-  headerBackgroundColor: '#111b21',
-  bodyBackgroundColor: '#0b141a',
+  cardBorderRadius: 18,
+  headerBackgroundColor: '#0b141a',
+  bodyBackgroundColor: '#111b21',
 }
 
 interface SplitScreenCardContextValue {
@@ -163,29 +163,34 @@ export function SplitScreenShell({
       leftPaneWidth: isDualScreen
         ? Math.min(Math.max(Math.round(safeWidth * 0.46), 250), 380)
         : undefined,
-      outerPadH: Math.round(8 * dpScale),
+      outerPadH: isDualScreen ? Math.round(8 * dpScale) : 0,
       outerPadTop: statusBarClearance + Math.round(6 * dpScale),
-      outerPadBottom: Math.max(insets.bottom, Math.round(10 * dpScale)),
+      outerPadBottom: Math.max(insets.bottom, Math.round(8 * dpScale)),
       paneGap: Math.round(10 * dpScale),
       bodyPad: Math.round(8 * dpScale),
       bodyGap: Math.round(8 * dpScale),
+      topCornerRadius: mergedCardConfig.cardBorderRadius,
     }
-  }, [width, forceDualScreen, insets.top, insets.bottom])
+  }, [width, forceDualScreen, insets.top, insets.bottom, mergedCardConfig.cardBorderRadius])
 
-  const dynamicCardStyle: ViewStyle = {
+  const detailCardStyle: ViewStyle = {
     backgroundColor: mergedCardConfig.cardBackgroundColor,
     borderColor: mergedCardConfig.cardBorderColor,
     borderWidth: mergedCardConfig.cardBorderWidth,
     borderRadius: mergedCardConfig.cardBorderRadius,
   }
 
-  const dynamicHeaderWrap: ViewStyle = {
-    backgroundColor: mergedCardConfig.headerBackgroundColor,
-    borderBottomColor: mergedCardConfig.cardBorderColor,
-  }
-
-  const dynamicBodyStyle: ViewStyle = {
+  const listTopCornerStyle: ViewStyle = {
     backgroundColor: mergedCardConfig.bodyBackgroundColor,
+    borderTopLeftRadius: layoutMetrics.topCornerRadius,
+    borderTopRightRadius: layoutMetrics.topCornerRadius,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+    borderTopWidth: mergedCardConfig.cardBorderWidth > 0 ? mergedCardConfig.cardBorderWidth : 1,
+    borderTopColor: mergedCardConfig.cardBorderColor,
+    borderLeftWidth: 0,
+    borderRightWidth: 0,
+    borderBottomWidth: 0,
     padding: layoutMetrics.bodyPad,
     gap: layoutMetrics.bodyGap,
   }
@@ -197,18 +202,18 @@ export function SplitScreenShell({
           styles.screenRoot,
           {
             backgroundColor: mergedCardConfig.screenBackgroundColor,
-            paddingHorizontal: layoutMetrics.outerPadH,
+            paddingHorizontal: Math.round(8 * Math.min(Math.max(width / 360, 0.9), 1.2)),
             paddingTop: layoutMetrics.outerPadTop,
             paddingBottom: layoutMetrics.outerPadBottom,
             gap: layoutMetrics.bodyGap,
           },
         ]}
       >
-        <View style={[styles.detailCard, dynamicCardStyle]}>
+        <View style={[styles.detailCard, detailCardStyle]}>
           {singleDetailHeader ? (
-            <View style={[styles.headerWrap, dynamicHeaderWrap]}>{singleDetailHeader}</View>
+            <View style={styles.headerWrap}>{singleDetailHeader}</View>
           ) : onBackSingleDetail || singleDetailTitle ? (
-            <View style={[styles.singleDetailBar, dynamicHeaderWrap]}>
+            <View style={styles.singleDetailBar}>
               {onBackSingleDetail ? (
                 <TouchableOpacity
                   style={styles.backBtn}
@@ -236,7 +241,7 @@ export function SplitScreenShell({
         </View>
 
         {showBottomNavInSingleDetail && leftBottomNav ? (
-          <View style={[styles.leftBottomNavWrap, dynamicCardStyle]}>{leftBottomNav}</View>
+          <View>{leftBottomNav}</View>
         ) : null}
       </View>
     ) : (
@@ -271,23 +276,32 @@ export function SplitScreenShell({
                     width: '100%',
                     flex: 1,
                     minHeight: 0,
-                    gap: layoutMetrics.bodyGap,
                   },
             ]}
           >
-            <View style={[styles.listCard, dynamicCardStyle]}>
-              <View style={[styles.headerWrap, dynamicHeaderWrap]}>{leftHeader}</View>
-              <View style={[styles.listBody, dynamicBodyStyle]}>{leftBody}</View>
+            <View
+              style={[
+                styles.listContainer,
+                layoutMetrics.isDualScreen ? detailCardStyle : null,
+              ]}
+            >
+              <View
+                style={[
+                  styles.headerWrap,
+                  { backgroundColor: mergedCardConfig.headerBackgroundColor },
+                ]}
+              >
+                {leftHeader}
+              </View>
+              <View style={[styles.listBody, listTopCornerStyle]}>{leftBody}</View>
             </View>
 
-            {leftBottomNav ? (
-              <View style={[styles.leftBottomNavWrap, dynamicCardStyle]}>{leftBottomNav}</View>
-            ) : null}
+            {leftBottomNav ? <View>{leftBottomNav}</View> : null}
           </View>
 
           {layoutMetrics.isDualScreen ? (
             <View style={styles.rightPane}>
-              <View style={[styles.detailCard, dynamicCardStyle]}>{rightContent}</View>
+              <View style={[styles.detailCard, detailCardStyle]}>{rightContent}</View>
             </View>
           ) : null}
         </View>
@@ -312,20 +326,17 @@ const styles = StyleSheet.create({
   leftPane: {
     minHeight: 0,
   },
-  listCard: {
+  listContainer: {
     flex: 1,
     minHeight: 0,
     overflow: 'hidden',
   },
   headerWrap: {
-    borderBottomWidth: 1,
+    backgroundColor: '#0b141a',
   },
   listBody: {
     flex: 1,
     minHeight: 0,
-  },
-  leftBottomNavWrap: {
-    overflow: 'hidden',
   },
   rightPane: {
     flex: 1,
@@ -343,7 +354,9 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 12,
     paddingVertical: 11,
+    backgroundColor: '#111b21',
     borderBottomWidth: 1,
+    borderBottomColor: '#222e35',
   },
   backBtn: {
     padding: 4,
