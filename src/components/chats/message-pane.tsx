@@ -40,7 +40,7 @@ import {
   type LocalMessagePatch,
   type PanePopupBounds,
 } from './message-actions-sheet'
-import { MessageComposer } from './message-composer'
+import { MessageComposer, type ComposerReplyTarget } from './message-composer'
 import { chatMessagesQueryKey } from '../../features/chat/device-scope'
 import { chatDisplayName, senderDisplayName } from '../../features/chat/display-name'
 import { FormattedText } from '../../features/chat/formatted-text'
@@ -266,6 +266,7 @@ function upsertMessageIntoCache(
             media_type: incoming.media_type || item.media_type,
             sender_display_name: incoming.sender_display_name || item.sender_display_name,
             timestamp: incoming.timestamp || item.timestamp,
+            context_metadata: incoming.context_metadata || item.context_metadata,
           }
         : item,
     )
@@ -658,6 +659,7 @@ export function ConnectedMessageView({
   const [search] = useState('')
   const [mediaOnly] = useState(false)
   const [draft, setDraft] = useState('')
+  const [replyTargetId, setReplyTargetId] = useState<string | null>(null)
   const [patches, setPatches] = useState<Record<string, LocalMessagePatch>>({})
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null)
   const [activePopup, setActivePopup] = useState<ActiveMessagePopupState | null>(null)
@@ -668,6 +670,13 @@ export function ConnectedMessageView({
   })
   const { draft: scheduleDraft, patch: patchSchedule, reset: resetSchedule } = useScheduleDraft()
 
+  const handleReplyMessage = useCallback((messageId: string) => {
+    setReplyTargetId(messageId)
+    requestAnimationFrame(() => {
+      messageInputRef.current?.focus()
+    })
+  }, [])
+
   const { handleQuickReact, handleSaveEdit, handleSelectAction, actionModals } =
     useMessageActions({
       chatJid: chat.jid,
@@ -675,6 +684,7 @@ export function ConnectedMessageView({
       patches,
       setPatches,
       setEditingMessageId,
+      onReplyMessage: handleReplyMessage,
     })
 
   const filters = useMemo(() => ({ search, mediaOnly, offset: 0 }), [search, mediaOnly])
@@ -741,6 +751,7 @@ export function ConnectedMessageView({
     isNearBottomRef.current = true
     setNewlyArrivedIds(new Set())
     setActivePopup(null)
+    setReplyTargetId(null)
   }, [chat.jid])
 
   useEffect(() => {
@@ -800,6 +811,26 @@ export function ConnectedMessageView({
   const displayTitle = chatDisplayName(resolvedChat)
   const isGroup = isGroupJid(resolvedChat.jid)
 
+  const composerReplyTarget = useMemo<ComposerReplyTarget | null>(() => {
+    if (!replyTargetId) return null
+    const sourceMsg = messagesById.get(replyTargetId)
+    if (!sourceMsg) return null
+    const authorLabel = sourceMsg.is_from_me ? 'You' : formatSenderLabel(sourceMsg)
+    const previewText =
+      patches[sourceMsg.id]?.editedText ??
+      (sourceMsg.content || sourceMsg.media_type || 'Message')
+    const accentColor = sourceMsg.is_from_me
+      ? '#25d366'
+      : senderColorFor(sourceMsg.sender_jid || authorLabel)
+
+    return {
+      id: sourceMsg.id,
+      authorLabel,
+      previewText,
+      accentColor,
+    }
+  }, [messagesById, patches, replyTargetId])
+
   const handleJumpToQuoted = useCallback(
     (targetId: string) => {
       const targetIndex = messages.findIndex((item) => item.id === targetId)
@@ -842,10 +873,17 @@ export function ConnectedMessageView({
   }, [chat.jid, messages, scrollToLatestBottom])
 
   const sendMutation = useActionMutation(
-    (message: string) => sendText({ phone: chat.jid, message, ...scheduleDraft }),
+    ({ message, repliedId }: { message: string; repliedId?: string }) =>
+      sendText({
+        phone: chat.jid,
+        message,
+        ...scheduleDraft,
+        ...(repliedId ? { context_metadata: JSON.stringify({ replied_to_id: repliedId }) } : {}),
+      } as Parameters<typeof sendText>[0]),
     {
       successMessage: (r) => (r.schedule_id ? r.status : 'Message sent'),
-      onSuccess: (response, sentMessage) => {
+      onSuccess: (response, variables) => {
+        const { message: sentMessage, repliedId } = variables
         if (!response?.schedule_id) {
           const optimisticId =
             (response as { message_id?: string; id?: string } | undefined)?.message_id ||
@@ -863,6 +901,9 @@ export function ConnectedMessageView({
             filename: '',
             url: '',
             file_length: 0,
+            ...(repliedId
+              ? { context_metadata: JSON.stringify({ replied_to_id: repliedId }) }
+              : {}),
           }
 
           seenMessageIdsRef.current.add(optimisticId)
@@ -879,6 +920,7 @@ export function ConnectedMessageView({
         isNearBottomRef.current = true
         scrollToLatestBottom(true)
         setDraft('')
+        setReplyTargetId(null)
         resetSchedule()
         void queryClient.invalidateQueries({
           queryKey: ['chat-messages', deviceId, chat.jid],
@@ -1018,10 +1060,17 @@ export function ConnectedMessageView({
           <MessageComposer
             draft={draft}
             onDraftChange={setDraft}
-            onSendMessage={(trimmed) => sendMutation.mutate(trimmed)}
+            onSendMessage={(trimmed) =>
+              sendMutation.mutate({
+                message: trimmed,
+                repliedId: replyTargetId ?? undefined,
+              })
+            }
             isSending={sendMutation.isPending}
             scheduleDraft={scheduleDraft}
             onPatchSchedule={patchSchedule}
+            replyTarget={composerReplyTarget}
+            onCancelReply={() => setReplyTargetId(null)}
             inputRef={messageInputRef}
           />
         </View>
