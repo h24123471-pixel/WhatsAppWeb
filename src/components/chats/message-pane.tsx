@@ -621,7 +621,12 @@ function MessageBubble({
         </View>
 
         {hasReactions ? (
-          <View style={styles.reactionsPill}>
+          <View
+            style={[
+              styles.reactionsPill,
+              message.is_from_me ? styles.reactionsPillOutgoing : styles.reactionsPillIncoming,
+            ]}
+          >
             {allEmojis.map((emoji) => (
               <Text maxFontSizeMultiplier={1.15} key={emoji} style={styles.reactionEmoji}>
                 {emoji}
@@ -1191,7 +1196,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   msgRowWithReaction: {
-    marginBottom: 12,
+    marginBottom: 14,
   },
   senderAvatar: {
     width: 28,
@@ -1295,8 +1300,7 @@ const styles = StyleSheet.create({
   },
   reactionsPill: {
     position: 'absolute',
-    bottom: -13,
-    right: 10,
+    bottom: -14,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
@@ -1306,7 +1310,14 @@ const styles = StyleSheet.create({
     backgroundColor: '#202c33',
     paddingHorizontal: 7,
     paddingVertical: 2,
-    elevation: 2,
+    elevation: 3,
+    zIndex: 4,
+  },
+  reactionsPillOutgoing: {
+    right: 10,
+  },
+  reactionsPillIncoming: {
+    left: 10,
   },
   reactionEmoji: {
     fontSize: 13.5,
