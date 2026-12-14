@@ -38,8 +38,8 @@ import { useConnection } from '../stores/connection'
 // ============================================================================
 // UKUBWA WA MAANDISHI (FONT SIZE SCALE) — Badilisha namba hizi unavyotaka
 // ============================================================================
-const PROFILE_NAME_TEXT = 26
-const PROFILE_SUBTITLE_TEXT = 15
+const PROFILE_NAME_TEXT = 22
+const PROFILE_SUBTITLE_TEXT = 14.5
 const ITEM_TITLE_TEXT = 18.5
 const ITEM_DESC_TEXT = 14.5
 const DETAIL_LABEL_TEXT = 15
@@ -54,7 +54,7 @@ const THEME_OPTIONS: { value: ThemeMode; label: string }[] = [
   { value: 'system', label: 'System' },
 ]
 
-function SettingsCenterAvatar({
+function SettingsAvatar({
   device,
 }: {
   device?: { id: string; display_name?: string; jid?: string }
@@ -63,15 +63,15 @@ function SettingsCenterAvatar({
   const initial = (device?.display_name || device?.jid || 'P').trim().slice(0, 1).toUpperCase()
 
   return (
-    <View style={styles.centerAvatar}>
+    <View style={styles.avatarCircle}>
       {avatar.data?.url ? (
         <Image
           source={{ uri: avatar.data.url }}
-          style={styles.centerAvatarImage}
+          style={styles.avatarImage}
           resizeMode="cover"
         />
       ) : (
-        <Text style={styles.centerAvatarFallback}>{initial}</Text>
+        <Text style={styles.avatarFallback}>{initial}</Text>
       )}
     </View>
   )
@@ -97,7 +97,6 @@ export default function SettingsPage({
   const { data: devices } = useDevices()
   const { data: info, isLoading: infoLoading, error: infoError } = useAppInfo()
 
-  const baseUrl = useConnection((state) => state.baseUrl)
   const username = useConnection((state) => state.username)
   const connect = useConnection((state) => state.connect)
   const disconnect = useConnection((state) => state.disconnect)
@@ -108,7 +107,7 @@ export default function SettingsPage({
   )
 
   const [section, setSection] = useState<SettingsSection>('overview')
-  const [serverDraft, setServerDraft] = useState(baseUrl ?? '')
+  const [serverDraft, setServerDraft] = useState('')
   const [serverSaved, setServerSaved] = useState(false)
   const [cacheCleared, setCacheCleared] = useState(false)
   const [theme, setTheme] = useState<ThemeMode>('dark')
@@ -118,10 +117,6 @@ export default function SettingsPage({
 
   const serverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const cacheTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  useEffect(() => {
-    setServerDraft(baseUrl ?? '')
-  }, [baseUrl])
 
   useEffect(() => {
     return () => {
@@ -188,7 +183,7 @@ export default function SettingsPage({
   }
 
   const sectionTitle: Record<SettingsSection, string> = {
-    overview: '',
+    overview: 'Settings',
     connection: 'Connection & server',
     metrics: 'Server health',
     appearance: 'Appearance',
@@ -208,35 +203,35 @@ export default function SettingsPage({
       {/* Top Bar */}
       <View style={styles.topBar}>
         <TouchableOpacity
-          style={styles.iconCircleBtn}
+          style={styles.backBtn}
           onPress={handleBack}
           activeOpacity={0.75}
           accessibilityRole="button"
           accessibilityLabel="Back"
         >
-          <ArrowLeft size={19} color="#e9edef" strokeWidth={2} />
+          <ArrowLeft size={21} color="#e9edef" strokeWidth={2} />
         </TouchableOpacity>
 
-        {section !== 'overview' ? (
-          <Text style={styles.topBarTitle} numberOfLines={1}>
-            {sectionTitle[section]}
-          </Text>
-        ) : null}
+        <Text style={styles.topBarTitle} numberOfLines={1}>
+          {sectionTitle[section]}
+        </Text>
       </View>
 
-      {/* OVERVIEW: Centered Profile + Plain List */}
+      {/* OVERVIEW: Left Avatar + Right Profile Info + Plain List */}
       {section === 'overview' ? (
         <View style={styles.overviewStack}>
-          <View style={styles.profileSection}>
-            <SettingsCenterAvatar device={activeDevice} />
-            <Text style={styles.profileName} numberOfLines={1}>
-              {displayName}
-            </Text>
-            {deviceSubtitle ? (
-              <Text style={styles.profileSubtitle} numberOfLines={1}>
-                {deviceSubtitle}
+          <View style={styles.profileRow}>
+            <SettingsAvatar device={activeDevice} />
+            <View style={styles.profileTextCol}>
+              <Text style={styles.profileName} numberOfLines={1}>
+                {displayName}
               </Text>
-            ) : null}
+              {deviceSubtitle ? (
+                <Text style={styles.profileSubtitle} numberOfLines={1}>
+                  {deviceSubtitle}
+                </Text>
+              ) : null}
+            </View>
           </View>
 
           <View style={styles.listCard}>
@@ -283,7 +278,7 @@ export default function SettingsPage({
               <View style={styles.itemTextCol}>
                 <Text style={styles.itemTitle}>Connection & server</Text>
                 <Text style={styles.itemDesc} numberOfLines={1}>
-                  {baseUrl || 'Server URL, auth username & /app/info'}
+                  Server configuration, auth username & /app/info
                 </Text>
               </View>
             </TouchableOpacity>
@@ -374,13 +369,13 @@ export default function SettingsPage({
       {/* SUB-VIEW 1: CONNECTION & SERVER */}
       {section === 'connection' ? (
         <View style={styles.sectionCard}>
-          <Text style={styles.detailLabel}>Backend Base URL</Text>
+          <Text style={styles.detailLabel}>Backend Server</Text>
           <View style={styles.urlRow}>
             <TextInput
               style={styles.urlInput}
               value={serverDraft}
               onChangeText={setServerDraft}
-              placeholder="https://your-backend-url.up.railway.app"
+              placeholder="Enter backend endpoint"
               placeholderTextColor="#8696a0"
               autoCapitalize="none"
               autoCorrect={false}
@@ -591,55 +586,54 @@ const styles = StyleSheet.create({
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 14,
+    paddingVertical: 4,
   },
-  iconCircleBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#111b21',
-    borderWidth: 1,
-    borderColor: '#222e35',
+  backBtn: {
+    padding: 4,
     alignItems: 'center',
     justifyContent: 'center',
   },
   topBarTitle: {
     flex: 1,
-    fontSize: ITEM_TITLE_TEXT,
+    fontSize: 20,
     fontWeight: '600',
     color: '#e9edef',
   },
   overviewStack: {
-    gap: 18,
+    gap: 16,
   },
-  profileSection: {
+  profileRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingTop: 4,
-    gap: 4,
+    gap: 14,
+    paddingHorizontal: 4,
+    paddingVertical: 4,
   },
-  centerAvatar: {
-    width: 92,
-    height: 92,
-    borderRadius: 46,
+  profileTextCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  avatarCircle: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
     backgroundColor: '#202c33',
-    borderWidth: 2,
-    borderColor: '#25d366',
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
   },
-  centerAvatarImage: {
+  avatarImage: {
     width: '100%',
     height: '100%',
   },
-  centerAvatarFallback: {
-    fontSize: 32,
+  avatarFallback: {
+    fontSize: 24,
     fontWeight: '700',
     color: '#e9edef',
   },
   profileName: {
-    marginTop: 8,
     fontSize: PROFILE_NAME_TEXT,
     fontWeight: '600',
     color: '#e9edef',
