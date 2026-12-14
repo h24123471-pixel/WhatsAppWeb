@@ -9,7 +9,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native'
-import { Camera, Mic, Paperclip, Send, Smile } from 'lucide-react-native'
+import { Camera, Mic, Paperclip, Send, Smile, X } from 'lucide-react-native'
 import {
   ComposerAttachmentTray,
   type ComposerTrayActionId,
@@ -21,6 +21,13 @@ const COMPOSER_MAX_HEIGHT_PX = 256
 
 // 1 = inafungua tray, 0 = haifungui tray (muonekano unabaki wa kawaida)
 export const ATTACH_ENABLED: 0 | 1 = 0
+
+export interface ComposerReplyTarget {
+  id: string
+  authorLabel: string
+  previewText: string
+  accentColor?: string
+}
 
 type ScheduleDraftValue = ReturnType<typeof useScheduleDraft>['draft']
 type SchedulePatchFn = ReturnType<typeof useScheduleDraft>['patch']
@@ -35,6 +42,8 @@ interface MessageComposerProps {
   onPatchSchedule: SchedulePatchFn
   inputRef?: RefObject<TextInputHandle | null>
   attachEnabled?: 0 | 1 | boolean
+  replyTarget?: ComposerReplyTarget | null
+  onCancelReply?: () => void
   onOpenEmoji?: () => void
   onAttachFile?: () => void
   onOpenCamera?: () => void
@@ -57,6 +66,8 @@ export function MessageComposer({
   onPatchSchedule,
   inputRef,
   attachEnabled,
+  replyTarget,
+  onCancelReply,
   onOpenEmoji,
   onAttachFile,
   onOpenCamera,
@@ -126,6 +137,7 @@ export function MessageComposer({
 
   const hasText = draft.trim().length > 0
   const keyboardLiftPad = keyboardHeight > 0 ? keyboardHeight + 4 : 0
+  const replyAccent = replyTarget?.accentColor || '#25d366'
 
   return (
     <View
@@ -142,6 +154,42 @@ export function MessageComposer({
         ) : null}
 
         <View style={styles.composerCard}>
+          {replyTarget ? (
+            <View
+              style={[
+                styles.replyBar,
+                { borderLeftColor: replyAccent },
+              ]}
+            >
+              <View style={styles.replyBarTextCol}>
+                <Text
+                  maxFontSizeMultiplier={1.15}
+                  style={[styles.replyBarAuthor, { color: replyAccent }]}
+                  numberOfLines={1}
+                >
+                  {replyTarget.authorLabel}
+                </Text>
+                <Text
+                  maxFontSizeMultiplier={1.15}
+                  style={styles.replyBarBody}
+                  numberOfLines={2}
+                >
+                  {replyTarget.previewText}
+                </Text>
+              </View>
+
+              <TouchableOpacity
+                style={styles.replyCloseBtn}
+                onPress={onCancelReply}
+                activeOpacity={0.75}
+                accessibilityRole="button"
+                accessibilityLabel="Cancel reply"
+              >
+                <X size={16} color="#8696a0" strokeWidth={2.2} />
+              </TouchableOpacity>
+            </View>
+          ) : null}
+
           <View style={styles.inputRow}>
             <TextInput
               ref={textInputRef}
@@ -283,9 +331,41 @@ const styles = StyleSheet.create({
     borderColor: '#2a3942',
     backgroundColor: '#202c33',
     paddingHorizontal: 12,
-    paddingTop: 6,
+    paddingTop: 8,
     paddingBottom: 8,
     gap: 6,
+  },
+  replyBar: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 8,
+    borderLeftWidth: 4,
+    borderRadius: 10,
+    backgroundColor: 'rgba(11, 20, 26, 0.45)',
+    paddingLeft: 10,
+    paddingRight: 6,
+    paddingVertical: 7,
+  },
+  replyBarTextCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  replyBarAuthor: {
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  replyBarBody: {
+    fontSize: 13,
+    color: '#d1d7db',
+  },
+  replyCloseBtn: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   inputRow: {
     minHeight: 40,
