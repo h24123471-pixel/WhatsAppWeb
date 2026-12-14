@@ -1,10 +1,12 @@
-import { useMemo, type ReactNode } from 'react'
+import { createContext, useContext, useMemo, type ReactNode } from 'react'
 import {
   StyleSheet,
   Text,
   TouchableOpacity,
   useWindowDimensions,
   View,
+  type StyleProp,
+  type ViewStyle,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ArrowLeft } from 'lucide-react-native'
@@ -24,6 +26,63 @@ TextComponent.defaultProps = {
 
 export const SPLIT_SCREEN_MIN_DP = 500
 
+export interface ShellCardStyleConfig {
+  screenBackgroundColor: string
+  cardBackgroundColor: string
+  cardBorderColor: string
+  cardBorderWidth: number
+  cardBorderRadius: number
+  headerBackgroundColor: string
+  bodyBackgroundColor: string
+}
+
+export const DEFAULT_SHELL_CARD_CONFIG: ShellCardStyleConfig = {
+  screenBackgroundColor: '#0b141a',
+  cardBackgroundColor: '#111b21',
+  cardBorderColor: '#222e35',
+  cardBorderWidth: 1,
+  cardBorderRadius: 16,
+  headerBackgroundColor: '#111b21',
+  bodyBackgroundColor: '#0b141a',
+}
+
+interface SplitScreenCardContextValue {
+  config: ShellCardStyleConfig
+  forceShellCardStyle: boolean
+  resolveCardStyle: (localStyle?: StyleProp<ViewStyle>) => StyleProp<ViewStyle>
+}
+
+const SplitScreenCardContext = createContext<SplitScreenCardContextValue>({
+  config: DEFAULT_SHELL_CARD_CONFIG,
+  forceShellCardStyle: true,
+  resolveCardStyle: (localStyle) => [
+    {
+      backgroundColor: DEFAULT_SHELL_CARD_CONFIG.cardBackgroundColor,
+      borderColor: DEFAULT_SHELL_CARD_CONFIG.cardBorderColor,
+      borderWidth: DEFAULT_SHELL_CARD_CONFIG.cardBorderWidth,
+      borderRadius: DEFAULT_SHELL_CARD_CONFIG.cardBorderRadius,
+    },
+    localStyle,
+  ],
+})
+
+/**
+ * Hutumiwa na card yoyote ndani ya page ili ifuate muundo wa SplitScreenShell.
+ * Kama `forceShellCardStyle` ni true, style ya SplitScreenShell huwekwa mwisho ili ishinde ya ndani.
+ */
+export function useSplitScreenCardStyle(localStyle?: StyleProp<ViewStyle>): StyleProp<ViewStyle> {
+  const ctx = useContext(SplitScreenCardContext)
+  return useMemo(() => {
+    const shellCard: ViewStyle = {
+      backgroundColor: ctx.config.cardBackgroundColor,
+      borderColor: ctx.config.cardBorderColor,
+      borderWidth: ctx.config.cardBorderWidth,
+      borderRadius: ctx.config.cardBorderRadius,
+    }
+    return ctx.forceShellCardStyle ? [localStyle, shellCard] : [shellCard, localStyle]
+  }, [ctx.config, ctx.forceShellCardStyle, localStyle])
+}
+
 export interface SplitScreenShellProps {
   leftHeader: ReactNode
   leftBody: ReactNode
@@ -41,6 +100,10 @@ export interface SplitScreenShellProps {
   onBackSingleDetail?: () => void
   /** Huonyesha leftBottomNav hata kwenye single-page detail (< 500dp) */
   showBottomNavInSingleDetail?: boolean
+  /** Muundo wa card unaosimamiwa na SplitScreenShell kwa paji zote */
+  cardConfig?: Partial<ShellCardStyleConfig>
+  /** Ikibaki true (chaguo-msingi), muundo wa SplitScreenShell unashinda style ya ndani ya page */
+  forceShellCardStyle?: boolean
 }
 
 export function SplitScreenShell({
@@ -54,9 +117,36 @@ export function SplitScreenShell({
   singleDetailHeader,
   onBackSingleDetail,
   showBottomNavInSingleDetail = false,
+  cardConfig,
+  forceShellCardStyle = true,
 }: SplitScreenShellProps) {
   const { width } = useWindowDimensions()
   const insets = useSafeAreaInsets()
+
+  const mergedCardConfig = useMemo<ShellCardStyleConfig>(
+    () => ({
+      ...DEFAULT_SHELL_CARD_CONFIG,
+      ...cardConfig,
+    }),
+    [cardConfig],
+  )
+
+  const contextValue = useMemo<SplitScreenCardContextValue>(
+    () => ({
+      config: mergedCardConfig,
+      forceShellCardStyle,
+      resolveCardStyle: (localStyle) => {
+        const shellCard: ViewStyle = {
+          backgroundColor: mergedCardConfig.cardBackgroundColor,
+          borderColor: mergedCardConfig.cardBorderColor,
+          borderWidth: mergedCardConfig.cardBorderWidth,
+          borderRadius: mergedCardConfig.cardBorderRadius,
+        }
+        return forceShellCardStyle ? [localStyle, shellCard] : [shellCard, localStyle]
+      },
+    }),
+    [mergedCardConfig, forceShellCardStyle],
+  )
 
   const layoutMetrics = useMemo(() => {
     const safeWidth = width > 0 ? width : 360
@@ -82,13 +172,31 @@ export function SplitScreenShell({
     }
   }, [width, forceDualScreen, insets.top, insets.bottom])
 
-  // SINGLE PAGE DETAIL (< 500dp)
-  if (!layoutMetrics.isDualScreen && showSingleDetail && rightContent) {
-    return (
+  const dynamicCardStyle: ViewStyle = {
+    backgroundColor: mergedCardConfig.cardBackgroundColor,
+    borderColor: mergedCardConfig.cardBorderColor,
+    borderWidth: mergedCardConfig.cardBorderWidth,
+    borderRadius: mergedCardConfig.cardBorderRadius,
+  }
+
+  const dynamicHeaderWrap: ViewStyle = {
+    backgroundColor: mergedCardConfig.headerBackgroundColor,
+    borderBottomColor: mergedCardConfig.cardBorderColor,
+  }
+
+  const dynamicBodyStyle: ViewStyle = {
+    backgroundColor: mergedCardConfig.bodyBackgroundColor,
+    padding: layoutMetrics.bodyPad,
+    gap: layoutMetrics.bodyGap,
+  }
+
+  const content =
+    !layoutMetrics.isDualScreen && showSingleDetail && rightContent ? (
       <View
         style={[
           styles.screenRoot,
           {
+            backgroundColor: mergedCardConfig.screenBackgroundColor,
             paddingHorizontal: layoutMetrics.outerPadH,
             paddingTop: layoutMetrics.outerPadTop,
             paddingBottom: layoutMetrics.outerPadBottom,
@@ -96,11 +204,11 @@ export function SplitScreenShell({
           },
         ]}
       >
-        <View style={styles.detailCard}>
+        <View style={[styles.detailCard, dynamicCardStyle]}>
           {singleDetailHeader ? (
-            <View style={styles.headerWrap}>{singleDetailHeader}</View>
+            <View style={[styles.headerWrap, dynamicHeaderWrap]}>{singleDetailHeader}</View>
           ) : onBackSingleDetail || singleDetailTitle ? (
-            <View style={styles.singleDetailBar}>
+            <View style={[styles.singleDetailBar, dynamicHeaderWrap]}>
               {onBackSingleDetail ? (
                 <TouchableOpacity
                   style={styles.backBtn}
@@ -128,78 +236,74 @@ export function SplitScreenShell({
         </View>
 
         {showBottomNavInSingleDetail && leftBottomNav ? (
-          <View style={styles.leftBottomNavWrap}>{leftBottomNav}</View>
+          <View style={[styles.leftBottomNavWrap, dynamicCardStyle]}>{leftBottomNav}</View>
         ) : null}
       </View>
-    )
-  }
-
-  // SPLIT SCREEN (>= 500dp) AU SINGLE PAGE LIST (< 500dp)
-  return (
-    <View style={styles.screenRoot}>
+    ) : (
       <View
         style={[
-          styles.splitRow,
-          {
-            flexDirection: layoutMetrics.isDualScreen ? 'row' : 'column',
-            paddingHorizontal: layoutMetrics.outerPadH,
-            paddingTop: layoutMetrics.outerPadTop,
-            paddingBottom: layoutMetrics.outerPadBottom,
-            gap: layoutMetrics.paneGap,
-          },
+          styles.screenRoot,
+          { backgroundColor: mergedCardConfig.screenBackgroundColor },
         ]}
       >
         <View
           style={[
-            styles.leftPane,
-            layoutMetrics.isDualScreen
-              ? {
-                  width: layoutMetrics.leftPaneWidth,
-                  flexShrink: 0,
-                  gap: layoutMetrics.bodyGap,
-                }
-              : {
-                  width: '100%',
-                  flex: 1,
-                  minHeight: 0,
-                  gap: layoutMetrics.bodyGap,
-                },
+            styles.splitRow,
+            {
+              flexDirection: layoutMetrics.isDualScreen ? 'row' : 'column',
+              paddingHorizontal: layoutMetrics.outerPadH,
+              paddingTop: layoutMetrics.outerPadTop,
+              paddingBottom: layoutMetrics.outerPadBottom,
+              gap: layoutMetrics.paneGap,
+            },
           ]}
         >
-          <View style={styles.listCard}>
-            <View style={styles.headerWrap}>{leftHeader}</View>
-            <View
-              style={[
-                styles.listBody,
-                {
-                  padding: layoutMetrics.bodyPad,
-                  gap: layoutMetrics.bodyGap,
-                },
-              ]}
-            >
-              {leftBody}
+          <View
+            style={[
+              styles.leftPane,
+              layoutMetrics.isDualScreen
+                ? {
+                    width: layoutMetrics.leftPaneWidth,
+                    flexShrink: 0,
+                    gap: layoutMetrics.bodyGap,
+                  }
+                : {
+                    width: '100%',
+                    flex: 1,
+                    minHeight: 0,
+                    gap: layoutMetrics.bodyGap,
+                  },
+            ]}
+          >
+            <View style={[styles.listCard, dynamicCardStyle]}>
+              <View style={[styles.headerWrap, dynamicHeaderWrap]}>{leftHeader}</View>
+              <View style={[styles.listBody, dynamicBodyStyle]}>{leftBody}</View>
             </View>
+
+            {leftBottomNav ? (
+              <View style={[styles.leftBottomNavWrap, dynamicCardStyle]}>{leftBottomNav}</View>
+            ) : null}
           </View>
 
-          {leftBottomNav ? (
-            <View style={styles.leftBottomNavWrap}>{leftBottomNav}</View>
+          {layoutMetrics.isDualScreen ? (
+            <View style={styles.rightPane}>
+              <View style={[styles.detailCard, dynamicCardStyle]}>{rightContent}</View>
+            </View>
           ) : null}
         </View>
-
-        {layoutMetrics.isDualScreen ? (
-          <View style={styles.rightPane}>
-            <View style={styles.detailCard}>{rightContent}</View>
-          </View>
-        ) : null}
       </View>
-    </View>
+    )
+
+  return (
+    <SplitScreenCardContext.Provider value={contextValue}>
+      {content}
+    </SplitScreenCardContext.Provider>
   )
 }
 
 const styles = StyleSheet.create({
   screenRoot: {
     flex: 1,
-    backgroundColor: '#0b141a',
   },
   splitRow: {
     flex: 1,
@@ -211,28 +315,17 @@ const styles = StyleSheet.create({
   listCard: {
     flex: 1,
     minHeight: 0,
-    backgroundColor: '#111b21',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#222e35',
     overflow: 'hidden',
   },
   headerWrap: {
-    backgroundColor: '#111b21',
     borderBottomWidth: 1,
-    borderBottomColor: '#222e35',
   },
   listBody: {
     flex: 1,
     minHeight: 0,
-    backgroundColor: '#0b141a',
   },
   leftBottomNavWrap: {
-    borderRadius: 14,
     overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: '#222e35',
-    backgroundColor: '#111b21',
   },
   rightPane: {
     flex: 1,
@@ -242,10 +335,6 @@ const styles = StyleSheet.create({
   detailCard: {
     flex: 1,
     minHeight: 0,
-    backgroundColor: '#111b21',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#222e35',
     overflow: 'hidden',
   },
   singleDetailBar: {
@@ -254,9 +343,7 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 12,
     paddingVertical: 11,
-    backgroundColor: '#111b21',
     borderBottomWidth: 1,
-    borderBottomColor: '#222e35',
   },
   backBtn: {
     padding: 4,
