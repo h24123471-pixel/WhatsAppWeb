@@ -262,12 +262,10 @@ export function MessageComposer({
 
 const styles = StyleSheet.create({
   root: {
-    backgroundColor: '#0b141a',
+    backgroundColor: 'transparent',
   },
   composerWrap: {
-    backgroundColor: '#111b21',
-    borderTopWidth: 1,
-    borderTopColor: '#222e35',
+    backgroundColor: 'transparent',
     paddingHorizontal: 10,
     paddingVertical: 8,
     gap: 8,
@@ -276,7 +274,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     borderColor: '#222e35',
-    backgroundColor: '#0b141a',
+    backgroundColor: '#202c33',
     padding: 10,
   },
   composerCard: {
