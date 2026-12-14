@@ -21,7 +21,6 @@ import {
   RefreshCw,
   Search,
   Settings,
-  Smartphone,
   Store,
   User,
   UserCheck,
@@ -45,7 +44,6 @@ import { useConnection } from '../stores/connection'
 // UKUBWA WA MAANDISHI (FONT SIZE SCALE) — Badilisha namba hizi unavyotaka
 // ============================================================================
 const IDENTITY_NAME_TEXT = 21.5
-const IDENTITY_SUBTITLE_TEXT = 13.5
 const SECTION_TITLE_TEXT = 17
 const SECTION_DESC_TEXT = 13.5
 const MENU_TITLE_TEXT = 15.5
@@ -88,6 +86,19 @@ const lookups: LookupType[] = [
   },
 ]
 
+function resolveAccountLabel(device?: {
+  display_name?: string
+  jid?: string
+}): string {
+  const cleanDisplay = device?.display_name?.trim()
+  if (cleanDisplay) return cleanDisplay
+
+  const jidPart = device?.jid?.split('@')[0]?.split(':')[0]?.trim()
+  if (jidPart) return jidPart
+
+  return 'WhatsApp'
+}
+
 function LookupIcon({
   value,
   size = 15,
@@ -129,27 +140,26 @@ function SectionCard({
   )
 }
 
-function AccountCenterAvatar({
+function AccountAvatar({
   device,
 }: {
   device?: { id: string; display_name?: string; jid?: string }
 }) {
   const avatar = useDeviceAvatar(device as never)
-  const initial = (device?.display_name || device?.jid || 'A').trim().slice(0, 1).toUpperCase()
+  const label = resolveAccountLabel(device)
+  const initial = label.trim().slice(0, 1).toUpperCase() || 'W'
 
   return (
-    <View style={styles.centerAvatarRing}>
-      <View style={styles.centerAvatarInner}>
-        {avatar.data?.url ? (
-          <Image
-            source={{ uri: avatar.data.url }}
-            style={styles.centerAvatarImage}
-            resizeMode="cover"
-          />
-        ) : (
-          <Text style={styles.centerAvatarFallback}>{initial}</Text>
-        )}
-      </View>
+    <View style={styles.avatarCircle}>
+      {avatar.data?.url ? (
+        <Image
+          source={{ uri: avatar.data.url }}
+          style={styles.avatarImage}
+          resizeMode="cover"
+        />
+      ) : (
+        <Text style={styles.avatarFallback}>{initial}</Text>
+      )}
     </View>
   )
 }
@@ -262,7 +272,6 @@ interface AccountPageProps {
 
 export default function AccountPage({
   onBack,
-  onOpenDevices,
   onOpenSettings,
   onLogout,
   onNavigate,
@@ -271,7 +280,6 @@ export default function AccountPage({
   const selectedDeviceId = useSelectedDevice()
   const { data: devices, isFetching: devicesFetching } = useDevices()
 
-  const connectionId = useConnection((state) => state.connectionId)
   const disconnect = useConnection((state) => state.disconnect)
 
   const [tab, setTab] = useState<'account' | 'lookup'>('account')
@@ -297,14 +305,6 @@ export default function AccountPage({
       return
     }
     onNavigate?.('settings')
-  }
-
-  const handleOpenDevices = () => {
-    if (onOpenDevices) {
-      onOpenDevices()
-      return
-    }
-    onNavigate?.('qr')
   }
 
   const handleOpenSettings = () => {
@@ -345,9 +345,7 @@ export default function AccountPage({
     )
   }
 
-  const displayName = activeDevice?.display_name || selectedDeviceId || 'Connected Account'
-  const subtitle = activeDevice?.jid || activeDevice?.id || 'No active session'
-  const isOnline = Boolean(connectionId || activeDevice)
+  const displayName = resolveAccountLabel(activeDevice)
 
   return (
     <ScrollView
@@ -357,15 +355,20 @@ export default function AccountPage({
     >
       {/* Top Bar */}
       <View style={styles.topBar}>
-        <TouchableOpacity
-          style={styles.iconCircleBtn}
-          onPress={handleBack}
-          activeOpacity={0.75}
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-        >
-          <ArrowLeft size={19} color="#e9edef" strokeWidth={2} />
-        </TouchableOpacity>
+        <View style={styles.topBarLeft}>
+          <TouchableOpacity
+            style={styles.backBtn}
+            onPress={handleBack}
+            activeOpacity={0.75}
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+          >
+            <ArrowLeft size={21} color="#e9edef" strokeWidth={2} />
+          </TouchableOpacity>
+          <Text style={styles.topBarTitle} numberOfLines={1}>
+            Account
+          </Text>
+        </View>
 
         <TouchableOpacity
           style={styles.syncBtn}
@@ -393,30 +396,12 @@ export default function AccountPage({
         </TouchableOpacity>
       </View>
 
-      {/* Centered Profile Identity */}
-      <View style={styles.identitySection}>
-        <AccountCenterAvatar device={activeDevice} />
-        <Text style={styles.identityName} numberOfLines={1}>
-          {displayName}
-        </Text>
-        <Text style={styles.identitySubtitle} numberOfLines={1}>
-          {subtitle}
-        </Text>
-
-        <View style={styles.statusPill}>
-          <View
-            style={[
-              styles.statusDot,
-              isOnline ? styles.statusDotOnline : styles.statusDotStandby,
-            ]}
-          />
-          <Text
-            style={[
-              styles.statusLabel,
-              isOnline ? styles.statusLabelOnline : styles.statusLabelStandby,
-            ]}
-          >
-            {isOnline ? 'Active Session' : 'Standby'}
+      {/* Left Avatar + Right Profile Name */}
+      <View style={styles.identityRow}>
+        <AccountAvatar device={activeDevice} />
+        <View style={styles.identityTextCol}>
+          <Text style={styles.identityName} numberOfLines={1}>
+            {displayName}
           </Text>
         </View>
       </View>
@@ -475,27 +460,6 @@ export default function AccountPage({
           </SectionCard>
 
           <View style={styles.menuGroupCard}>
-            <TouchableOpacity
-              style={styles.menuRow}
-              onPress={handleOpenDevices}
-              activeOpacity={0.75}
-            >
-              <View style={styles.menuRowLeft}>
-                <Smartphone size={18} color="#25d366" strokeWidth={2} />
-                <View style={styles.menuTextCol}>
-                  <Text style={styles.menuTitle}>Linked devices</Text>
-                  <Text style={styles.menuSub} numberOfLines={1}>
-                    {devices?.length
-                      ? `${devices.length} device${devices.length > 1 ? 's' : ''} registered`
-                      : 'Switch or manage connected devices'}
-                  </Text>
-                </View>
-              </View>
-              <ChevronRight size={18} color="#8696a0" strokeWidth={2} />
-            </TouchableOpacity>
-
-            <View style={styles.rowDivider} />
-
             <TouchableOpacity
               style={styles.menuRow}
               onPress={handleOpenSettings}
@@ -557,23 +521,32 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 12,
   },
-  iconCircleBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#111b21',
-    borderWidth: 1,
-    borderColor: '#222e35',
+  topBarLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minWidth: 0,
+  },
+  backBtn: {
+    padding: 4,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  topBarTitle: {
+    flex: 1,
+    fontSize: 20,
+    fontWeight: '600',
+    color: '#e9edef',
   },
   syncBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    height: 38,
-    borderRadius: 19,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: '#111b21',
     borderWidth: 1,
     borderColor: '#222e35',
@@ -589,82 +562,39 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#25d366',
   },
-  identitySection: {
+  identityRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 6,
-    gap: 6,
+    gap: 14,
+    paddingHorizontal: 4,
+    paddingVertical: 4,
   },
-  centerAvatarRing: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    borderWidth: 2.5,
-    borderColor: '#25d366',
-    padding: 3,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#111b21',
+  identityTextCol: {
+    flex: 1,
+    minWidth: 0,
   },
-  centerAvatarInner: {
-    width: '100%',
-    height: '100%',
-    borderRadius: 44,
-    overflow: 'hidden',
+  avatarCircle: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
     backgroundColor: '#202c33',
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
-  centerAvatarImage: {
+  avatarImage: {
     width: '100%',
     height: '100%',
   },
-  centerAvatarFallback: {
-    fontSize: 32,
+  avatarFallback: {
+    fontSize: 24,
     fontWeight: '700',
     color: '#e9edef',
   },
   identityName: {
-    marginTop: 4,
     fontSize: IDENTITY_NAME_TEXT,
     fontWeight: '700',
     color: '#e9edef',
-  },
-  identitySubtitle: {
-    fontSize: IDENTITY_SUBTITLE_TEXT,
-    color: '#8696a0',
-  },
-  statusPill: {
-    marginTop: 4,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: '#222e35',
-    backgroundColor: '#111b21',
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-  },
-  statusDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  statusDotOnline: {
-    backgroundColor: '#25d366',
-  },
-  statusDotStandby: {
-    backgroundColor: '#fbbf24',
-  },
-  statusLabel: {
-    fontSize: 12.5,
-    fontWeight: '600',
-  },
-  statusLabelOnline: {
-    color: '#25d366',
-  },
-  statusLabelStandby: {
-    color: '#fbbf24',
   },
   tabBar: {
     flexDirection: 'row',
