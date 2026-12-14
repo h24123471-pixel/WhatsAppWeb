@@ -43,7 +43,7 @@ export const DEFAULT_SHELL_CARD_CONFIG: ShellCardStyleConfig = {
   cardBorderWidth: 1,
   cardBorderRadius: 18,
   headerBackgroundColor: '#0b141a',
-  bodyBackgroundColor: '#111b21',
+  bodyBackgroundColor: '#0b141a',
 }
 
 interface SplitScreenCardContextValue {
@@ -180,7 +180,7 @@ export function SplitScreenShell({
     borderRadius: mergedCardConfig.cardBorderRadius,
   }
 
-  const listTopCornerStyle: ViewStyle = {
+  const topOnlyBodyStyle: ViewStyle = {
     backgroundColor: mergedCardConfig.bodyBackgroundColor,
     borderTopLeftRadius: layoutMetrics.topCornerRadius,
     borderTopRightRadius: layoutMetrics.topCornerRadius,
@@ -191,8 +191,6 @@ export function SplitScreenShell({
     borderLeftWidth: 0,
     borderRightWidth: 0,
     borderBottomWidth: 0,
-    padding: layoutMetrics.bodyPad,
-    gap: layoutMetrics.bodyGap,
   }
 
   const content =
@@ -202,16 +200,20 @@ export function SplitScreenShell({
           styles.screenRoot,
           {
             backgroundColor: mergedCardConfig.screenBackgroundColor,
-            paddingHorizontal: Math.round(8 * Math.min(Math.max(width / 360, 0.9), 1.2)),
+            paddingHorizontal: 0,
             paddingTop: layoutMetrics.outerPadTop,
             paddingBottom: layoutMetrics.outerPadBottom,
-            gap: layoutMetrics.bodyGap,
           },
         ]}
       >
-        <View style={[styles.detailCard, detailCardStyle]}>
+        <View
+          style={[
+            styles.headerWrap,
+            { backgroundColor: mergedCardConfig.headerBackgroundColor },
+          ]}
+        >
           {singleDetailHeader ? (
-            <View style={styles.headerWrap}>{singleDetailHeader}</View>
+            singleDetailHeader
           ) : onBackSingleDetail || singleDetailTitle ? (
             <View style={styles.singleDetailBar}>
               {onBackSingleDetail ? (
@@ -236,9 +238,9 @@ export function SplitScreenShell({
               ) : null}
             </View>
           ) : null}
-
-          <View style={styles.singleDetailBody}>{rightContent}</View>
         </View>
+
+        <View style={[styles.singleDetailBody, topOnlyBodyStyle]}>{rightContent}</View>
 
         {showBottomNavInSingleDetail && leftBottomNav ? (
           <View>{leftBottomNav}</View>
@@ -293,7 +295,18 @@ export function SplitScreenShell({
               >
                 {leftHeader}
               </View>
-              <View style={[styles.listBody, listTopCornerStyle]}>{leftBody}</View>
+              <View
+                style={[
+                  styles.listBody,
+                  topOnlyBodyStyle,
+                  {
+                    padding: layoutMetrics.bodyPad,
+                    gap: layoutMetrics.bodyGap,
+                  },
+                ]}
+              >
+                {leftBody}
+              </View>
             </View>
 
             {leftBottomNav ? <View>{leftBottomNav}</View> : null}
@@ -354,9 +367,7 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 12,
     paddingVertical: 11,
-    backgroundColor: '#111b21',
-    borderBottomWidth: 1,
-    borderBottomColor: '#222e35',
+    backgroundColor: '#0b141a',
   },
   backBtn: {
     padding: 4,
@@ -370,5 +381,6 @@ const styles = StyleSheet.create({
   singleDetailBody: {
     flex: 1,
     minHeight: 0,
+    overflow: 'hidden',
   },
 })
