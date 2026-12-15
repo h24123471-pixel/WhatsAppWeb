@@ -1,13 +1,12 @@
 import {
   Platform,
   ScrollView,
-  StatusBar as RnStatusBar,
+  StatusBar,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native'
-import { StatusBar } from 'expo-status-bar'
 import type { RegistryDevice } from '../../api/types'
 
 export type FeedbackHandler = (message: string, variant: 'success' | 'error') => void
@@ -27,7 +26,7 @@ const BENEFITS = [
 ]
 
 const TOP_SAFE_OFFSET =
-  Platform.OS === 'android' ? (RnStatusBar.currentHeight ?? 24) + 12 : 48
+  Platform.OS === 'android' ? (StatusBar.currentHeight ?? 24) + 12 : 48
 
 export function LoginQrDialog({
   device,
@@ -50,7 +49,11 @@ export function LoginQrDialog({
 
   return (
     <View style={styles.screen}>
-      <StatusBar style="light" translucent={false} />
+      <StatusBar
+        barStyle="light-content"
+        backgroundColor="#0b141a"
+        translucent={false}
+      />
 
       <ScrollView
         style={styles.scrollView}
