@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
+  Clipboard,
   StyleSheet,
   Text,
   TextInput,
@@ -8,7 +9,7 @@ import {
   View,
 } from 'react-native'
 import { useQueryClient } from '@tanstack/react-query'
-import { Check, Copy, MoreVertical, Settings } from 'lucide-react-native'
+import { ChevronRight, MoreVertical, Settings } from 'lucide-react-native'
 import { deviceStatus, loginDeviceWithCode } from '../../api/devices'
 import type { RegistryDevice } from '../../api/types'
 import {
@@ -33,9 +34,8 @@ function getErrorMessage(error: unknown): string {
 }
 
 function formatGroupedPhone(dial: string, digits: string): string {
-  const cleanDial = dial.startsWith('+') ? dial : dial ? `+${dial}` : ''
   const groups = digits.match(/.{1,3}/g) ?? [digits]
-  return `${cleanDial} ${groups.join(' ')}`.trim()
+  return `${dial} ${groups.join(' ')}`.trim()
 }
 
 function isStatusLoggedIn(status: unknown): boolean {
@@ -50,19 +50,10 @@ function isStatusLoggedIn(status: unknown): boolean {
   )
 }
 
-function findCountryByDialDigits(rawDial: string): CountryOption | undefined {
-  const digits = rawDial.replace(/\D/g, '')
-  if (!digits) return undefined
-
-  const sorted = [...WORLD_COUNTRIES].sort(
-    (a, b) => b.dial.replace(/\D/g, '').length - a.dial.replace(/\D/g, '').length,
-  )
-  return sorted.find((c) => c.dial.replace(/\D/g, '') === digits)
-}
-
 export function LoginCodeDialog({
   device,
   onOpenChange,
+  onNavigateQrLogin,
   onLoginSuccess,
   onFeedback,
   onCopyCode,
@@ -77,15 +68,8 @@ export function LoginCodeDialog({
   const queryClient = useQueryClient()
   const markDevicePaired = useDeviceStore((s) => s.markDevicePaired)
   const selectDevice = useDeviceStore((s) => s.selectDevice)
-
-  const defaultCountry = useMemo(
+  const [selectedCountry, setSelectedCountry] = useState<CountryOption>(
     () => WORLD_COUNTRIES.find((c) => c.code === 'tz') ?? WORLD_COUNTRIES[0],
-    [],
-  )
-
-  const [selectedCountry, setSelectedCountry] = useState<CountryOption>(defaultCountry)
-  const [dialInput, setDialInput] = useState<string>(() =>
-    defaultCountry.dial.replace(/\D/g, ''),
   )
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const [phone, setPhone] = useState('')
@@ -97,6 +81,10 @@ export function LoginCodeDialog({
   const deviceId = device?.id?.trim() || null
   const succeededRef = useRef(false)
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const openQrLogin = useCallback(() => {
+    onNavigateQrLogin?.()
+  }, [onNavigateQrLogin])
 
   useEffect(() => {
     return () => {
@@ -110,14 +98,12 @@ export function LoginCodeDialog({
     if (!deviceId) return
     succeededRef.current = false
     setDropdownOpen(false)
-    setSelectedCountry(defaultCountry)
-    setDialInput(defaultCountry.dial.replace(/\D/g, ''))
     setPhone('')
     setSubmittedPhoneLabel('')
     setPairCode(null)
     setCopied(false)
     setPhoneError(null)
-  }, [deviceId, defaultCountry])
+  }, [deviceId])
 
   useEffect(() => {
     if (!deviceId || !pairCode) return
@@ -166,38 +152,13 @@ export function LoginCodeDialog({
     submittedPhoneLabel,
   ])
 
-  const handleSelectCountry = useCallback((country: CountryOption) => {
-    setSelectedCountry(country)
-    setDialInput(country.dial.replace(/\D/g, ''))
-    setDropdownOpen(false)
-    if (phoneError) setPhoneError(null)
-  }, [phoneError])
-
-  const handleDialChange = useCallback((text: string) => {
-    const cleanDigits = text.replace(/\D/g, '')
-    setDialInput(cleanDigits)
-    if (phoneError) setPhoneError(null)
-
-    const matched = findCountryByDialDigits(cleanDigits)
-    if (matched) {
-      setSelectedCountry(matched)
-    }
-  }, [phoneError])
-
   const onSubmit = useCallback(async () => {
     if (submitting) return
     if (!deviceId) {
       setPhoneError('Device session is not ready. Please reopen and try again.')
       return
     }
-
-    const dialDigits = dialInput.replace(/\D/g, '') || selectedCountry.dial.replace(/\D/g, '')
-    let digits = phone.replace(/\D/g, '').replace(/^0+/, '')
-
-    if (dialDigits && digits.startsWith(dialDigits) && digits.length > dialDigits.length + 4) {
-      digits = digits.slice(dialDigits.length)
-    }
-
+    const digits = phone.replace(/\D/g, '').replace(/^0+/, '')
     if (!digits || digits.length < 6) {
       setPhoneError('Please enter a valid phone number.')
       return
@@ -207,50 +168,42 @@ export function LoginCodeDialog({
     setDropdownOpen(false)
     setSubmitting(true)
     selectDevice(deviceId)
+    const dialDigits = selectedCountry.dial.replace(/\D/g, '')
     const fullPhone = `${dialDigits}${digits}`
 
     try {
       const response = await loginDeviceWithCode(deviceId, fullPhone)
-      setSubmittedPhoneLabel(formatGroupedPhone(dialDigits, digits))
+      setSubmittedPhoneLabel(formatGroupedPhone(selectedCountry.dial, digits))
       setPairCode(response.pair_code)
     } catch (err) {
       onFeedback?.(getErrorMessage(err), 'error')
     } finally {
       setSubmitting(false)
     }
-  }, [deviceId, submitting, dialInput, selectedCountry, phone, selectDevice, onFeedback])
-
-  const normalizedEightChars = useMemo(() => {
-    if (!pairCode) return null
-    const clean = pairCode.toUpperCase().replace(/[^A-Z0-9]/g, '')
-    if (clean.length < 8) return null
-    return clean.slice(0, 8)
-  }, [pairCode])
+  }, [deviceId, submitting, phone, selectedCountry, selectDevice, onFeedback])
 
   const codeChars = useMemo(() => {
     if (!pairCode) return []
-    if (normalizedEightChars) {
-      return normalizedEightChars.split('')
-    }
-    return pairCode
+    const clean = pairCode
       .toUpperCase()
       .replace(/[^A-Z0-9]/g, '')
-      .split('')
-  }, [normalizedEightChars, pairCode])
+      .padEnd(8, 'X')
+      .slice(0, 8)
+    return clean.split('')
+  }, [pairCode])
 
-  const hasEightCode = Boolean(normalizedEightChars)
-
-  const copyCode = useCallback(async () => {
-    if (!normalizedEightChars) return
-    const formatted = `${normalizedEightChars.slice(0, 4)}-${normalizedEightChars.slice(4, 8)}`
-    await onCopyCode?.(formatted)
-    onFeedback?.(`Copied code ${formatted}`, 'success')
+  const copyCode = async () => {
+    if (!pairCode) return
+    const cleanCode = codeChars.join('')
+    const codeToCopy = cleanCode.length === 8 ? cleanCode : pairCode.trim()
     setCopied(true)
+    Clipboard.setString(codeToCopy)
+    void onCopyCode?.(codeToCopy)
     if (copyTimerRef.current) {
       clearTimeout(copyTimerRef.current)
     }
     copyTimerRef.current = setTimeout(() => setCopied(false), 2_000)
-  }, [normalizedEightChars, onCopyCode, onFeedback])
+  }
 
   const handleEditPhone = () => {
     succeededRef.current = false
@@ -277,7 +230,7 @@ export function LoginCodeDialog({
               </Text>
             </View>
 
-            <View style={styles.codeSection}>
+            <View style={styles.codeBox}>
               <View style={styles.codeCard}>
                 {codeChars.slice(0, 4).map((ch, idx) => (
                   <View key={`left-${idx}`} style={styles.charTile}>
@@ -286,7 +239,7 @@ export function LoginCodeDialog({
                     </Text>
                   </View>
                 ))}
-                {codeChars.length > 4 ? <Text style={styles.dashText}>-</Text> : null}
+                <Text style={styles.dashText}>-</Text>
                 {codeChars.slice(4, 8).map((ch, idx) => (
                   <View key={`right-${idx}`} style={styles.charTile}>
                     <Text style={styles.charText} selectable>
@@ -296,22 +249,16 @@ export function LoginCodeDialog({
                 ))}
               </View>
 
-              {hasEightCode ? (
-                <TouchableOpacity
-                  style={[styles.copyBtn, copied && styles.copyBtnActive]}
-                  onPress={() => void copyCode()}
-                  activeOpacity={0.8}
-                  accessibilityRole="button"
-                  accessibilityLabel="Copy pairing code"
-                >
-                  {copied ? (
-                    <Check size={16} color="#0b141a" strokeWidth={2.4} />
-                  ) : (
-                    <Copy size={16} color="#0b141a" strokeWidth={2.2} />
-                  )}
-                  <Text style={styles.copyBtnText}>{copied ? 'Copied' : 'Copy'}</Text>
-                </TouchableOpacity>
-              ) : null}
+              <TouchableOpacity
+                style={[styles.copyBtn, copied && styles.copyBtnActive]}
+                onPress={() => void copyCode()}
+                activeOpacity={0.8}
+                accessibilityLabel="Copy pairing code"
+              >
+                <Text style={[styles.copyBtnText, copied && styles.copyBtnTextActive]}>
+                  {copied ? 'Copying' : 'Copy'}
+                </Text>
+              </TouchableOpacity>
             </View>
 
             <View style={styles.stepsList}>
@@ -358,9 +305,18 @@ export function LoginCodeDialog({
             </View>
 
             <View style={styles.codeFooterRow}>
+              <TouchableOpacity
+                style={styles.qrLinkBtn}
+                onPress={openQrLogin}
+                activeOpacity={0.75}
+              >
+                <Text style={styles.linkText}>Log in with QR code</Text>
+                <ChevronRight size={15} color="#25d366" strokeWidth={2.2} />
+              </TouchableOpacity>
+
               <View style={styles.waitingRow}>
                 <ActivityIndicator size="small" color="#25d366" />
-                <Text style={styles.waitingText}>{copied ? 'Code copied' : 'Waiting…'}</Text>
+                <Text style={styles.waitingText}>{copied ? 'Copying' : 'Waiting…'}</Text>
               </View>
             </View>
           </View>
@@ -376,25 +332,13 @@ export function LoginCodeDialog({
             <View style={styles.formFields}>
               <CountrySelect
                 value={selectedCountry}
-                onChange={handleSelectCountry}
+                onChange={setSelectedCountry}
                 open={dropdownOpen}
-                onOpenChange={(nextOpen) => setDropdownOpen(nextOpen)}
+                onOpenChange={setDropdownOpen}
               />
 
               <View style={styles.phoneInputRow}>
-                <Text style={styles.plusSign}>+</Text>
-                <TextInput
-                  style={styles.dialInput}
-                  value={dialInput}
-                  onChangeText={handleDialChange}
-                  placeholder="255"
-                  placeholderTextColor="#8696a0"
-                  keyboardType="number-pad"
-                  maxLength={4}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                />
-                <View style={styles.dialDivider} />
+                <Text style={styles.dialPrefix}>{selectedCountry.dial}</Text>
                 <TextInput
                   style={styles.phoneInput}
                   placeholder="Phone number"
@@ -421,6 +365,15 @@ export function LoginCodeDialog({
               >
                 {submitting ? <ActivityIndicator size="small" color="#0b141a" /> : null}
                 <Text style={styles.nextBtnText}>Next</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.qrLinkBtn}
+                onPress={openQrLogin}
+                activeOpacity={0.75}
+              >
+                <Text style={styles.linkText}>Log in with QR code</Text>
+                <ChevronRight size={15} color="#25d366" strokeWidth={2.2} />
               </TouchableOpacity>
 
               {phoneError ? <Text style={styles.errorText}>{phoneError}</Text> : null}
@@ -492,8 +445,8 @@ const styles = StyleSheet.create({
     color: '#25d366',
     textDecorationLine: 'underline',
   },
-  codeSection: {
-    gap: 10,
+  codeBox: {
+    gap: 8,
     marginBottom: 20,
   },
   codeCard: {
@@ -532,22 +485,25 @@ const styles = StyleSheet.create({
     paddingHorizontal: 2,
   },
   copyBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
+    alignSelf: 'center',
     borderRadius: 999,
-    backgroundColor: '#25d366',
-    paddingVertical: 10,
-    paddingHorizontal: 18,
+    borderWidth: 1,
+    borderColor: '#2a3942',
+    backgroundColor: '#202c33',
+    paddingVertical: 6,
+    paddingHorizontal: 14,
   },
   copyBtnActive: {
-    backgroundColor: '#20bd5a',
+    borderColor: 'rgba(37, 211, 102, 0.45)',
+    backgroundColor: 'rgba(37, 211, 102, 0.16)',
   },
   copyBtnText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#0b141a',
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#aebac1',
+  },
+  copyBtnTextActive: {
+    color: '#25d366',
   },
   stepsList: {
     gap: 10,
@@ -598,9 +554,20 @@ const styles = StyleSheet.create({
   codeFooterRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'flex-end',
+    justifyContent: 'space-between',
     gap: 12,
     paddingTop: 4,
+  },
+  qrLinkBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+  linkText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#25d366',
+    textDecorationLine: 'underline',
   },
   waitingRow: {
     flexDirection: 'row',
@@ -626,23 +593,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#0b141a',
     paddingHorizontal: 18,
   },
-  plusSign: {
+  dialPrefix: {
     fontSize: 15,
-    fontWeight: '600',
-    color: '#8696a0',
-  },
-  dialInput: {
-    minWidth: 38,
-    fontSize: 15,
-    fontWeight: '600',
+    fontWeight: '500',
     color: '#e9edef',
-    paddingVertical: 0,
-  },
-  dialDivider: {
-    width: 1,
-    height: 22,
-    backgroundColor: '#2a3942',
-    marginRight: 2,
   },
   phoneInput: {
     flex: 1,
