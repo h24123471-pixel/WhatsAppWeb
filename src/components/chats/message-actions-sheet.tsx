@@ -63,11 +63,14 @@ export interface LocalMessagePatch {
   starred?: boolean
   editedText?: string
   deleted?: boolean
+  deletedForMe?: boolean
+  deletedForAll?: boolean
 }
 
 export interface ActiveMessagePopupState {
   messageId: string
   isDeleted: boolean
+  canDeleteForAll: boolean
   anchorX: number
   anchorY: number
   anchorHeight: number
@@ -143,11 +146,13 @@ export function extractDeletedMessageIdsFromEvent(event: unknown): string[] {
 export function MessageBubbleDropdown({
   messageId,
   isDeleted,
+  canDeleteForAll,
   paneRef,
   onOpenPopup,
 }: {
   messageId: string
   isDeleted: boolean
+  canDeleteForAll: boolean
   paneRef: RefObject<ComponentRef<typeof View> | null>
   onOpenPopup: (state: ActiveMessagePopupState) => void
 }) {
@@ -166,6 +171,7 @@ export function MessageBubbleDropdown({
       onOpenPopup({
         messageId,
         isDeleted,
+        canDeleteForAll,
         anchorX: 120,
         anchorY: 140,
         anchorHeight: 24,
@@ -179,6 +185,7 @@ export function MessageBubbleDropdown({
         onOpenPopup({
           messageId,
           isDeleted,
+          canDeleteForAll,
           anchorX: x,
           anchorY: y,
           anchorHeight: h,
@@ -188,6 +195,7 @@ export function MessageBubbleDropdown({
         onOpenPopup({
           messageId,
           isDeleted,
+          canDeleteForAll,
           anchorX: 120,
           anchorY: 140,
           anchorHeight: 24,
@@ -439,7 +447,7 @@ export function RightPaneMessagePopup({
             </Text>
           </TouchableOpacity>
 
-          {!popup.isDeleted ? (
+          {!popup.isDeleted && popup.canDeleteForAll ? (
             <TouchableOpacity
               style={styles.actionRow}
               onPress={() => pickAction('delete for all')}
@@ -757,7 +765,7 @@ export function useMessageActions({
   const handleDeleteForMe = (messageId: string) => {
     setPatches((prev) => ({
       ...prev,
-      [messageId]: { ...(prev[messageId] ?? {}), deleted: true },
+      [messageId]: { ...(prev[messageId] ?? {}), deleted: true, deletedForMe: true },
     }))
     deleteMutation.mutate(messageId)
   }
@@ -765,7 +773,7 @@ export function useMessageActions({
   const handleDeleteForAll = (messageId: string) => {
     setPatches((prev) => ({
       ...prev,
-      [messageId]: { ...(prev[messageId] ?? {}), deleted: true },
+      [messageId]: { ...(prev[messageId] ?? {}), deletedForAll: true },
     }))
     revokeMutation.mutate(messageId)
   }
