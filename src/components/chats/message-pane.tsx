@@ -130,37 +130,6 @@ function pickFirstBoolean(records: Array<Record<string, unknown>>, keys: string[
   return false
 }
 
-function isGroupAdminFromChat(chat?: ChatInfo | null): boolean {
-  const rec = asRecord(chat)
-  if (!rec) return false
-
-  if (pickFirstBoolean([rec], ['is_admin', 'isAdmin', 'admin', 'is_super_admin', 'isSuperAdmin'])) {
-    return true
-  }
-
-  const role = pickFirstString([rec], ['role', 'member_role', 'participant_role']).toLowerCase()
-  if (role === 'admin' || role === 'superadmin' || role === 'super_admin' || role === 'owner') {
-    return true
-  }
-
-  const participants = Array.isArray(rec.participants) ? rec.participants : []
-  for (const p of participants) {
-    const pRec = asRecord(p)
-    if (!pRec) continue
-    const isSelf = pickFirstBoolean([pRec], ['is_me', 'isMe', 'self', 'is_self'])
-    if (!isSelf) continue
-    if (pickFirstBoolean([pRec], ['is_admin', 'isAdmin', 'admin', 'is_super_admin', 'isSuperAdmin'])) {
-      return true
-    }
-    const pRole = pickFirstString([pRec], ['role']).toLowerCase()
-    if (pRole === 'admin' || pRole === 'superadmin' || pRole === 'super_admin') {
-      return true
-    }
-  }
-
-  return false
-}
-
 function normalizeWsTimestamp(rawTs: number | null): string {
   if (!rawTs || !Number.isFinite(rawTs)) return new Date().toISOString()
   const ms = rawTs < 1_000_000_000_000 ? rawTs * 1000 : rawTs
@@ -495,7 +464,6 @@ function MessageBubble({
   quoted,
   deviceId,
   isGroup,
-  isGroupAdmin,
   patch,
   isEditing,
   paneRef,
@@ -508,7 +476,6 @@ function MessageBubble({
   quoted?: MessageInfo | null
   deviceId: string
   isGroup: boolean
-  isGroupAdmin: boolean
   patch?: LocalMessagePatch
   isEditing: boolean
   paneRef: React.RefObject<ComponentRef<typeof View> | null>
@@ -517,14 +484,7 @@ function MessageBubble({
   onOpenPopup: (state: ActiveMessagePopupState) => void
   onJumpToQuoted?: (targetId: string) => void
 }) {
-  const isDeleted =
-    Boolean(patch?.deleted) ||
-    Boolean(patch?.deletedForMe) ||
-    Boolean(patch?.deletedForAll) ||
-    isServerMessageDeleted(message)
-  const canDeleteForAll = isGroup
-    ? Boolean(message.is_from_me) || isGroupAdmin
-    : Boolean(message.is_from_me)
+  const isDeleted = Boolean(patch?.deleted) || isServerMessageDeleted(message)
   const hasMedia = !isDeleted && Boolean(message.media_type && message.media_type !== '')
   const showGroupMemberMeta = isGroup && !message.is_from_me
   const senderLabel = formatSenderLabel(message)
@@ -534,7 +494,7 @@ function MessageBubble({
 
   const currentText = patch?.editedText !== undefined ? patch.editedText : message.content || ''
   const serverEmojis = (message.reactions ?? []).map((r) => r.emoji).filter(Boolean)
-  const allEmojis = patch?.emojis !== undefined ? patch.emojis : serverEmojis
+  const allEmojis = Array.from(new Set([...serverEmojis, ...(patch?.emojis ?? [])]))
   const hasReactions = !isDeleted && allEmojis.length > 0
 
   const isLongText =
@@ -609,7 +569,6 @@ function MessageBubble({
               <MessageBubbleDropdown
                 messageId={message.id}
                 isDeleted={isDeleted}
-                canDeleteForAll={canDeleteForAll}
                 paneRef={paneRef}
                 onOpenPopup={onOpenPopup}
               />
@@ -720,7 +679,6 @@ export function ConnectedMessageView({
   const messageInputRef = useRef<ComponentRef<typeof TextInput>>(null)
   const paneBodyRef = useRef<ComponentRef<typeof View>>(null)
   const seenMessageIdsRef = useRef<Set<string>>(new Set())
-  const knownMessagesRef = useRef>(new Map())
   const needsInitialBottomSnapRef = useRef<boolean>(true)
   const isNearBottomRef = useRef<boolean>(true)
   const [newlyArrivedIds, setNewlyArrivedIds] = useState<Set<string>>(() => new Set())
@@ -818,7 +776,6 @@ export function ConnectedMessageView({
 
   useEffect(() => {
     seenMessageIdsRef.current = new Set()
-    knownMessagesRef.current = new Map<string, MessageInfo>()
     needsInitialBottomSnapRef.current = true
     isNearBottomRef.current = true
     setNewlyArrivedIds(new Set())
@@ -858,7 +815,7 @@ export function ConnectedMessageView({
         setPatches((prev) => {
           const next = { ...prev }
           for (const id of deletedIds) {
-            next[id] = { ...(next[id] ?? {}), deletedForAll: true }
+            next[id] = { ...(next[id] ?? {}), deleted: true }
           }
           return next
         })
@@ -867,7 +824,6 @@ export function ConnectedMessageView({
       const incomingMessage = extractIncomingMessageFromEvent(event, chat.jid)
       if (incomingMessage) {
         if (incomingMessage.id) {
-          knownMessagesRef.current.set(incomingMessage.id, incomingMessage)
           setNewlyArrivedIds((prev) => {
             const next = new Set(prev)
             next.add(incomingMessage.id)
@@ -908,32 +864,10 @@ export function ConnectedMessageView({
     })
   }, [chat.jid, deviceId, matchPendingReplyForMessage, queryClient, queryKey])
 
-  const rawMessages = useMemo(() => {
-    const base = query.data?.data ?? []
-    for (const msg of base) {
-      if (msg.id) {
-        knownMessagesRef.current.set(msg.id, msg)
-      }
-    }
-
-    const presentIds = new Set(base.map((m) => m.id).filter(Boolean))
-    const merged: MessageInfo[] = [...base]
-
-    for (const [id, p] of Object.entries(patches)) {
-      if (p?.deletedForAll && !presentIds.has(id)) {
-        const saved = knownMessagesRef.current.get(id)
-        if (saved) {
-          merged.push({
-            ...saved,
-            content: 'This message was deleted',
-            media_type: '',
-          })
-        }
-      }
-    }
-
-    return sortMessagesChronologically(merged)
-  }, [patches, query.data?.data])
+  const rawMessages = useMemo(
+    () => sortMessagesChronologically(query.data?.data ?? []),
+    [query.data?.data],
+  )
 
   useEffect(() => {
     if (rawMessages.length === 0 || pendingRepliesRef.current.length === 0) return
@@ -954,17 +888,16 @@ export function ConnectedMessageView({
   }, [localReplyByMsgId, matchPendingReplyForMessage, rawMessages])
 
   const messages = useMemo(() => {
-    return rawMessages
-      .filter((msg) => !patches[msg.id]?.deleted && !patches[msg.id]?.deletedForMe)
-      .map((msg) => {
-        const localTarget = msg.id ? localReplyByMsgId[msg.id] : undefined
-        if (!localTarget || msg.context_metadata) return msg
-        return {
-          ...msg,
-          context_metadata: JSON.stringify({ replied_to_id: localTarget }),
-        }
-      })
-  }, [localReplyByMsgId, patches, rawMessages])
+    if (Object.keys(localReplyByMsgId).length === 0) return rawMessages
+    return rawMessages.map((msg) => {
+      const localTarget = msg.id ? localReplyByMsgId[msg.id] : undefined
+      if (!localTarget || msg.context_metadata) return msg
+      return {
+        ...msg,
+        context_metadata: JSON.stringify({ replied_to_id: localTarget }),
+      }
+    })
+  }, [localReplyByMsgId, rawMessages])
 
   const messagesById = useMemo(
     () => new Map(messages.map((message) => [message.id, message])),
@@ -974,10 +907,6 @@ export function ConnectedMessageView({
   const resolvedChat = responseChat?.jid === chat.jid ? responseChat : chat
   const displayTitle = chatDisplayName(resolvedChat)
   const isGroup = isGroupJid(resolvedChat.jid)
-  const isGroupAdmin = useMemo(
-    () => isGroup && (isGroupAdminFromChat(resolvedChat) || isGroupAdminFromChat(chat)),
-    [chat, isGroup, resolvedChat],
-  )
 
   const composerReplyTarget = useMemo<ComposerReplyTarget | null>(() => {
     if (!replyTargetId) return null
@@ -1089,7 +1018,6 @@ export function ConnectedMessageView({
               : {}),
           }
 
-          knownMessagesRef.current.set(optimisticId, optimisticMsg)
           seenMessageIdsRef.current.add(optimisticId)
           setNewlyArrivedIds((prev) => {
             const next = new Set(prev)
@@ -1197,7 +1125,6 @@ export function ConnectedMessageView({
                   quoted={replyTarget(message)}
                   deviceId={deviceId}
                   isGroup={isGroup}
-                  isGroupAdmin={isGroupAdmin}
                   patch={patches[message.id]}
                   isEditing={editingMessageId === message.id}
                   paneRef={paneBodyRef}
