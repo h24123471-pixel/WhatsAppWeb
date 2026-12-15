@@ -40,7 +40,7 @@ import {
   type LocalMessagePatch,
   type PanePopupBounds,
 } from './message-actions-sheet'
-import { MessageComposer } from './message-composer'
+import { MessageComposer, type ComposerReplyTarget } from './message-composer'
 import { chatMessagesQueryKey } from '../../features/chat/device-scope'
 import { chatDisplayName, senderDisplayName } from '../../features/chat/display-name'
 import { FormattedText } from '../../features/chat/formatted-text'
@@ -62,6 +62,12 @@ import { useConnection } from '../../stores/connection'
 const MESSAGE_PAGE_SIZE = 30
 
 type ChatMessagesQueryData = Awaited<ReturnType<typeof getChatMessages>>
+
+interface PendingLocalReply {
+  repliedId: string
+  content: string
+  sentAt: number
+}
 
 const AVATAR_PALETTE = [
   { bg: '#81c784', color: '#0a3312' },
@@ -121,6 +127,37 @@ function pickFirstBoolean(records: Array<Record<string, unknown>>, keys: string[
       }
     }
   }
+  return false
+}
+
+function isGroupAdminFromChat(chat?: ChatInfo | null): boolean {
+  const rec = asRecord(chat)
+  if (!rec) return false
+
+  if (pickFirstBoolean([rec], ['is_admin', 'isAdmin', 'admin', 'is_super_admin', 'isSuperAdmin'])) {
+    return true
+  }
+
+  const role = pickFirstString([rec], ['role', 'member_role', 'participant_role']).toLowerCase()
+  if (role === 'admin' || role === 'superadmin' || role === 'super_admin' || role === 'owner') {
+    return true
+  }
+
+  const participants = Array.isArray(rec.participants) ? rec.participants : []
+  for (const p of participants) {
+    const pRec = asRecord(p)
+    if (!pRec) continue
+    const isSelf = pickFirstBoolean([pRec], ['is_me', 'isMe', 'self', 'is_self'])
+    if (!isSelf) continue
+    if (pickFirstBoolean([pRec], ['is_admin', 'isAdmin', 'admin', 'is_super_admin', 'isSuperAdmin'])) {
+      return true
+    }
+    const pRole = pickFirstString([pRec], ['role']).toLowerCase()
+    if (pRole === 'admin' || pRole === 'superadmin' || pRole === 'super_admin') {
+      return true
+    }
+  }
+
   return false
 }
 
@@ -266,6 +303,7 @@ function upsertMessageIntoCache(
             media_type: incoming.media_type || item.media_type,
             sender_display_name: incoming.sender_display_name || item.sender_display_name,
             timestamp: incoming.timestamp || item.timestamp,
+            context_metadata: incoming.context_metadata || item.context_metadata,
           }
         : item,
     )
@@ -315,7 +353,15 @@ function formatBubbleTime(timestamp: string): string {
   const hours24 = date.getHours()
   const mins = String(date.getMinutes()).padStart(2, '0')
   const hour12 = hours24 % 12 || 12
-  const period = hours24 >= 12 ? 'at night' : 'in the morning'
+
+  let period = 'at night'
+  if (hours24 >= 5 && hours24 < 12) {
+    period = 'in the morning'
+  } else if (hours24 >= 12 && hours24 < 17) {
+    period = 'in the afternoon'
+  } else if (hours24 >= 17 && hours24 < 21) {
+    period = 'in the evening'
+  }
 
   return `${hour12}:${mins} ${period}`
 }
@@ -334,13 +380,29 @@ function dayKey(timestamp: string): string {
   return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`
 }
 
-function repliedToId(message: MessageInfo): string | undefined {
-  if (!message.context_metadata) return undefined
-  try {
-    return (JSON.parse(message.context_metadata) as { replied_to_id?: string }).replied_to_id
-  } catch {
-    return undefined
+function repliedToId(message: MessageInfo, localMap?: Record<string, string>): string | undefined {
+  if (message.context_metadata) {
+    try {
+      const parsed = JSON.parse(message.context_metadata) as {
+        replied_to_id?: string
+        reply_to_id?: string
+        reply_message_id?: string
+        stanza_id?: string
+      }
+      const fromMeta =
+        parsed.replied_to_id ||
+        parsed.reply_to_id ||
+        parsed.reply_message_id ||
+        parsed.stanza_id
+      if (fromMeta) return fromMeta
+    } catch {
+      // Ignore invalid JSON
+    }
   }
+  if (message.id && localMap?.[message.id]) {
+    return localMap[message.id]
+  }
+  return undefined
 }
 
 function AnimatedBubbleEntrance({
@@ -418,7 +480,9 @@ function SenderAvatar({
       {avatarUrl ? (
         <Image source={{ uri: avatarUrl }} style={styles.senderAvatarImage} resizeMode="cover" />
       ) : initial ? (
-        <Text style={[styles.senderAvatarText, { color: palette.color }]}>{initial}</Text>
+        <Text maxFontSizeMultiplier={1.15} style={[styles.senderAvatarText, { color: palette.color }]}>
+          {initial}
+        </Text>
       ) : (
         <User size={14} color={palette.color} strokeWidth={2.2} />
       )}
@@ -431,25 +495,36 @@ function MessageBubble({
   quoted,
   deviceId,
   isGroup,
+  isGroupAdmin,
   patch,
   isEditing,
   paneRef,
   onSaveEdit,
   onCancelEdit,
   onOpenPopup,
+  onJumpToQuoted,
 }: {
   message: MessageInfo
   quoted?: MessageInfo | null
   deviceId: string
   isGroup: boolean
+  isGroupAdmin: boolean
   patch?: LocalMessagePatch
   isEditing: boolean
   paneRef: React.RefObject<ComponentRef<typeof View> | null>
   onSaveEdit: (messageId: string, newText: string) => void
   onCancelEdit: () => void
   onOpenPopup: (state: ActiveMessagePopupState) => void
+  onJumpToQuoted?: (targetId: string) => void
 }) {
-  const isDeleted = Boolean(patch?.deleted) || isServerMessageDeleted(message)
+  const isDeleted =
+    Boolean(patch?.deleted) ||
+    Boolean(patch?.deletedForMe) ||
+    Boolean(patch?.deletedForAll) ||
+    isServerMessageDeleted(message)
+  const canDeleteForAll = isGroup
+    ? Boolean(message.is_from_me) || isGroupAdmin
+    : Boolean(message.is_from_me)
   const hasMedia = !isDeleted && Boolean(message.media_type && message.media_type !== '')
   const showGroupMemberMeta = isGroup && !message.is_from_me
   const senderLabel = formatSenderLabel(message)
@@ -459,7 +534,30 @@ function MessageBubble({
 
   const currentText = patch?.editedText !== undefined ? patch.editedText : message.content || ''
   const serverEmojis = (message.reactions ?? []).map((r) => r.emoji).filter(Boolean)
-  const allEmojis = Array.from(new Set([...serverEmojis, ...(patch?.emojis ?? [])]))
+  const allEmojis = patch?.emojis !== undefined ? patch.emojis : serverEmojis
+  const hasReactions = !isDeleted && allEmojis.length > 0
+
+  const isLongText =
+    currentText.length >= 65 ||
+    currentText.includes('\n') ||
+    hasMedia ||
+    isEditing
+
+  const dynamicMaxWidth = showGroupMemberMeta
+    ? isLongText
+      ? '90%'
+      : '82%'
+    : isLongText
+      ? '94%'
+      : '86%'
+
+  const hasSenderName = !message.is_from_me && isGroup
+
+  const quotedAccentColor = quoted
+    ? quoted.is_from_me
+      ? '#25d366'
+      : senderColorFor(quoted.sender_jid || formatSenderLabel(quoted))
+    : '#25d366'
 
   return (
     <View
@@ -467,6 +565,7 @@ function MessageBubble({
         styles.msgRow,
         message.is_from_me ? styles.msgRowOutgoing : styles.msgRowIncoming,
         showGroupMemberMeta && styles.msgRowGroupMeta,
+        hasReactions && styles.msgRowWithReaction,
       ]}
     >
       {showGroupMemberMeta ? (
@@ -477,96 +576,126 @@ function MessageBubble({
         />
       ) : null}
 
-      <View
-        style={[
-          styles.bubble,
-          message.is_from_me ? styles.bubbleOutgoing : styles.bubbleIncoming,
-        ]}
-      >
-        <View style={styles.bubbleHeaderRow}>
-          <View style={styles.bubbleSenderWrap}>
-            {!message.is_from_me && isGroup ? (
-              <Text style={[styles.senderNameText, { color: nameColor }]} numberOfLines={1}>
-                {senderLabel}
-              </Text>
+      <View style={[styles.bubbleOuterWrap, { maxWidth: dynamicMaxWidth }]}>
+        <View
+          style={[
+            styles.bubble,
+            message.is_from_me ? styles.bubbleOutgoing : styles.bubbleIncoming,
+          ]}
+        >
+          <View
+            style={[
+              styles.bubbleHeaderRow,
+              hasSenderName ? styles.bubbleHeaderRowFull : styles.bubbleHeaderRowCompact,
+            ]}
+          >
+            {hasSenderName ? (
+              <View style={styles.bubbleSenderWrap}>
+                <Text
+                  maxFontSizeMultiplier={1.15}
+                  style={[styles.senderNameText, { color: nameColor }]}
+                  numberOfLines={1}
+                >
+                  {senderLabel}
+                </Text>
+              </View>
+            ) : null}
+
+            {patch?.starred && !isDeleted ? (
+              <Star size={14} color="#25d366" fill="#25d366" strokeWidth={2} />
+            ) : null}
+
+            {message.id ? (
+              <MessageBubbleDropdown
+                messageId={message.id}
+                isDeleted={isDeleted}
+                canDeleteForAll={canDeleteForAll}
+                paneRef={paneRef}
+                onOpenPopup={onOpenPopup}
+              />
             ) : null}
           </View>
 
-          {patch?.starred && !isDeleted ? (
-            <Star size={14} color="#25d366" fill="#25d366" strokeWidth={2} />
+          {!isDeleted && quoted !== undefined ? (
+            <TouchableOpacity
+              activeOpacity={quoted?.id ? 0.75 : 1}
+              disabled={!quoted?.id}
+              onPress={() => {
+                if (quoted?.id) onJumpToQuoted?.(quoted.id)
+              }}
+              style={[
+                styles.quotedBox,
+                message.is_from_me ? styles.quotedBoxOutgoing : styles.quotedBoxIncoming,
+                { borderLeftColor: quotedAccentColor },
+              ]}
+            >
+              {quoted ? (
+                <>
+                  <Text
+                    maxFontSizeMultiplier={1.15}
+                    style={[styles.quotedAuthor, { color: quotedAccentColor }]}
+                    numberOfLines={1}
+                  >
+                    {quoted.is_from_me ? 'You' : formatSenderLabel(quoted)}
+                  </Text>
+                  <Text maxFontSizeMultiplier={1.15} style={styles.quotedBody} numberOfLines={2}>
+                    {quoted.content || quoted.media_type || 'Message'}
+                  </Text>
+                </>
+              ) : (
+                <Text maxFontSizeMultiplier={1.15} style={styles.quotedFallback}>
+                  Reply to an earlier message
+                </Text>
+              )}
+            </TouchableOpacity>
           ) : null}
 
-          {message.id ? (
-            <MessageBubbleDropdown
-              messageId={message.id}
-              isDeleted={isDeleted}
-              paneRef={paneRef}
-              onOpenPopup={onOpenPopup}
+          {isDeleted ? (
+            <Text maxFontSizeMultiplier={1.15} style={styles.deletedText}>
+              This message was deleted
+            </Text>
+          ) : isEditing ? (
+            <BubbleEditForm
+              initialText={currentText}
+              onSave={(newText) => onSaveEdit(message.id, newText)}
+              onCancel={onCancelEdit}
             />
+          ) : (
+            <View style={styles.bodyStack}>
+              {currentText ? (
+                <View style={styles.textWithEditedRow}>
+                  <FormattedText text={currentText} />
+                  {patch?.editedText !== undefined ? (
+                    <Text maxFontSizeMultiplier={1.15} style={styles.editedTag}>
+                      (edited)
+                    </Text>
+                  ) : null}
+                </View>
+              ) : null}
+              {hasMedia ? <MessageMedia message={message} deviceId={deviceId} /> : null}
+            </View>
+          )}
+
+          {timeLabel ? (
+            <Text maxFontSizeMultiplier={1.15} style={styles.bubbleTime}>
+              {timeLabel}
+            </Text>
           ) : null}
         </View>
 
-        {!isDeleted && quoted !== undefined ? (
-          <View style={styles.quotedBox}>
-            {quoted ? (
-              <>
-                <Text
-                  style={[
-                    styles.quotedAuthor,
-                    {
-                      color: quoted.is_from_me
-                        ? '#d1d7db'
-                        : senderColorFor(quoted.sender_jid || formatSenderLabel(quoted)),
-                    },
-                  ]}
-                  numberOfLines={1}
-                >
-                  {quoted.is_from_me ? 'You' : formatSenderLabel(quoted)}
-                </Text>
-                <Text style={styles.quotedBody} numberOfLines={2}>
-                  {quoted.content || quoted.media_type || 'Message'}
-                </Text>
-              </>
-            ) : (
-              <Text style={styles.quotedFallback}>Reply to an earlier message</Text>
-            )}
-          </View>
-        ) : null}
-
-        {isDeleted ? (
-          <Text style={styles.deletedText}>This message was deleted</Text>
-        ) : isEditing ? (
-          <BubbleEditForm
-            initialText={currentText}
-            onSave={(newText) => onSaveEdit(message.id, newText)}
-            onCancel={onCancelEdit}
-          />
-        ) : (
-          <View style={styles.bodyStack}>
-            {currentText ? (
-              <View style={styles.textWithEditedRow}>
-                <FormattedText text={currentText} />
-                {patch?.editedText !== undefined ? (
-                  <Text style={styles.editedTag}>(edited)</Text>
-                ) : null}
-              </View>
-            ) : null}
-            {hasMedia ? <MessageMedia message={message} deviceId={deviceId} /> : null}
-          </View>
-        )}
-
-        {!isDeleted && allEmojis.length > 0 ? (
-          <View style={styles.reactionsPill}>
+        {hasReactions ? (
+          <View
+            style={[
+              styles.reactionsPill,
+              message.is_from_me ? styles.reactionsPillOutgoing : styles.reactionsPillIncoming,
+            ]}
+          >
             {allEmojis.map((emoji) => (
-              <Text key={emoji} style={styles.reactionEmoji}>
+              <Text maxFontSizeMultiplier={1.15} key={emoji} style={styles.reactionEmoji}>
                 {emoji}
               </Text>
             ))}
           </View>
-        ) : null}
-
-        {timeLabel ? (
-          <Text style={styles.bubbleTime}>{timeLabel}</Text>
         ) : null}
       </View>
     </View>
@@ -577,10 +706,12 @@ export function ConnectedMessageView({
   chat,
   deviceId,
   onOpenActiveChats,
+  hideHeaderBar = false,
 }: {
   chat: ChatInfo
   deviceId: string
   onOpenActiveChats?: () => void
+  hideHeaderBar?: boolean
 }) {
   const queryClient = useQueryClient()
   const connectionId = useConnection((state) => state.connectionId)
@@ -589,13 +720,17 @@ export function ConnectedMessageView({
   const messageInputRef = useRef<ComponentRef<typeof TextInput>>(null)
   const paneBodyRef = useRef<ComponentRef<typeof View>>(null)
   const seenMessageIdsRef = useRef<Set<string>>(new Set())
+  const knownMessagesRef = useRef>(new Map())
   const needsInitialBottomSnapRef = useRef<boolean>(true)
   const isNearBottomRef = useRef<boolean>(true)
   const [newlyArrivedIds, setNewlyArrivedIds] = useState<Set<string>>(() => new Set())
+  const [localReplyByMsgId, setLocalReplyByMsgId] = useState<Record<string, string>>({})
+  const pendingRepliesRef = useRef<PendingLocalReply[]>([])
 
   const [search] = useState('')
   const [mediaOnly] = useState(false)
   const [draft, setDraft] = useState('')
+  const [replyTargetId, setReplyTargetId] = useState<string | null>(null)
   const [patches, setPatches] = useState<Record<string, LocalMessagePatch>>({})
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null)
   const [activePopup, setActivePopup] = useState<ActiveMessagePopupState | null>(null)
@@ -606,6 +741,13 @@ export function ConnectedMessageView({
   })
   const { draft: scheduleDraft, patch: patchSchedule, reset: resetSchedule } = useScheduleDraft()
 
+  const handleReplyMessage = useCallback((messageId: string) => {
+    setReplyTargetId(messageId)
+    requestAnimationFrame(() => {
+      messageInputRef.current?.focus()
+    })
+  }, [])
+
   const { handleQuickReact, handleSaveEdit, handleSelectAction, actionModals } =
     useMessageActions({
       chatJid: chat.jid,
@@ -613,6 +755,7 @@ export function ConnectedMessageView({
       patches,
       setPatches,
       setEditingMessageId,
+      onReplyMessage: handleReplyMessage,
     })
 
   const filters = useMemo(() => ({ search, mediaOnly, offset: 0 }), [search, mediaOnly])
@@ -675,11 +818,38 @@ export function ConnectedMessageView({
 
   useEffect(() => {
     seenMessageIdsRef.current = new Set()
+    knownMessagesRef.current = new Map<string, MessageInfo>()
     needsInitialBottomSnapRef.current = true
     isNearBottomRef.current = true
     setNewlyArrivedIds(new Set())
     setActivePopup(null)
+    setReplyTargetId(null)
+    setLocalReplyByMsgId({})
+    pendingRepliesRef.current = []
   }, [chat.jid])
+
+  const matchPendingReplyForMessage = useCallback(
+    (msg: MessageInfo): string | undefined => {
+      if (!msg.is_from_me || !msg.id) return undefined
+      if (localReplyByMsgId[msg.id]) return localReplyByMsgId[msg.id]
+
+      const now = Date.now()
+      pendingRepliesRef.current = pendingRepliesRef.current.filter(
+        (entry) => now - entry.sentAt < 120_000,
+      )
+      if (pendingRepliesRef.current.length === 0) return undefined
+
+      const normalizedContent = (msg.content || '').trim()
+      const matchIdx = pendingRepliesRef.current.findIndex(
+        (entry) => entry.content === normalizedContent,
+      )
+      if (matchIdx < 0) return undefined
+
+      const [matched] = pendingRepliesRef.current.splice(matchIdx, 1)
+      return matched?.repliedId
+    },
+    [localReplyByMsgId],
+  )
 
   useEffect(() => {
     return onWsEvent((event) => {
@@ -688,7 +858,7 @@ export function ConnectedMessageView({
         setPatches((prev) => {
           const next = { ...prev }
           for (const id of deletedIds) {
-            next[id] = { ...(next[id] ?? {}), deleted: true }
+            next[id] = { ...(next[id] ?? {}), deletedForAll: true }
           }
           return next
         })
@@ -697,11 +867,24 @@ export function ConnectedMessageView({
       const incomingMessage = extractIncomingMessageFromEvent(event, chat.jid)
       if (incomingMessage) {
         if (incomingMessage.id) {
+          knownMessagesRef.current.set(incomingMessage.id, incomingMessage)
           setNewlyArrivedIds((prev) => {
             const next = new Set(prev)
             next.add(incomingMessage.id)
             return next
           })
+
+          const matchedReplyId = matchPendingReplyForMessage(incomingMessage)
+          if (matchedReplyId) {
+            incomingMessage.context_metadata = JSON.stringify({
+              replied_to_id: matchedReplyId,
+            })
+            setLocalReplyByMsgId((prev) =>
+              prev[incomingMessage.id] === matchedReplyId
+                ? prev
+                : { ...prev, [incomingMessage.id]: matchedReplyId },
+            )
+          }
         }
         queryClient.setQueryData<ChatMessagesQueryData | undefined>(queryKey, (old) =>
           upsertMessageIntoCache(old, incomingMessage),
@@ -723,12 +906,66 @@ export function ConnectedMessageView({
         })
       }
     })
-  }, [chat.jid, deviceId, queryClient, queryKey])
+  }, [chat.jid, deviceId, matchPendingReplyForMessage, queryClient, queryKey])
 
-  const messages = useMemo(
-    () => sortMessagesChronologically(query.data?.data ?? []),
-    [query.data?.data],
-  )
+  const rawMessages = useMemo(() => {
+    const base = query.data?.data ?? []
+    for (const msg of base) {
+      if (msg.id) {
+        knownMessagesRef.current.set(msg.id, msg)
+      }
+    }
+
+    const presentIds = new Set(base.map((m) => m.id).filter(Boolean))
+    const merged: MessageInfo[] = [...base]
+
+    for (const [id, p] of Object.entries(patches)) {
+      if (p?.deletedForAll && !presentIds.has(id)) {
+        const saved = knownMessagesRef.current.get(id)
+        if (saved) {
+          merged.push({
+            ...saved,
+            content: 'This message was deleted',
+            media_type: '',
+          })
+        }
+      }
+    }
+
+    return sortMessagesChronologically(merged)
+  }, [patches, query.data?.data])
+
+  useEffect(() => {
+    if (rawMessages.length === 0 || pendingRepliesRef.current.length === 0) return
+
+    const updates: Record<string, string> = {}
+    for (const msg of rawMessages) {
+      if (!msg.is_from_me || !msg.id) continue
+      if (repliedToId(msg, localReplyByMsgId)) continue
+      const matchedReplyId = matchPendingReplyForMessage(msg)
+      if (matchedReplyId) {
+        updates[msg.id] = matchedReplyId
+      }
+    }
+
+    if (Object.keys(updates).length > 0) {
+      setLocalReplyByMsgId((prev) => ({ ...prev, ...updates }))
+    }
+  }, [localReplyByMsgId, matchPendingReplyForMessage, rawMessages])
+
+  const messages = useMemo(() => {
+    return rawMessages
+      .filter((msg) => !patches[msg.id]?.deleted && !patches[msg.id]?.deletedForMe)
+      .map((msg) => {
+        const localTarget = msg.id ? localReplyByMsgId[msg.id] : undefined
+        if (!localTarget || msg.context_metadata) return msg
+        return {
+          ...msg,
+          context_metadata: JSON.stringify({ replied_to_id: localTarget }),
+        }
+      })
+  }, [localReplyByMsgId, patches, rawMessages])
+
   const messagesById = useMemo(
     () => new Map(messages.map((message) => [message.id, message])),
     [messages],
@@ -737,6 +974,47 @@ export function ConnectedMessageView({
   const resolvedChat = responseChat?.jid === chat.jid ? responseChat : chat
   const displayTitle = chatDisplayName(resolvedChat)
   const isGroup = isGroupJid(resolvedChat.jid)
+  const isGroupAdmin = useMemo(
+    () => isGroup && (isGroupAdminFromChat(resolvedChat) || isGroupAdminFromChat(chat)),
+    [chat, isGroup, resolvedChat],
+  )
+
+  const composerReplyTarget = useMemo<ComposerReplyTarget | null>(() => {
+    if (!replyTargetId) return null
+    const sourceMsg = messagesById.get(replyTargetId)
+    if (!sourceMsg) return null
+    const authorLabel = sourceMsg.is_from_me ? 'You' : formatSenderLabel(sourceMsg)
+    const previewText =
+      patches[sourceMsg.id]?.editedText ??
+      (sourceMsg.content || sourceMsg.media_type || 'Message')
+    const accentColor = sourceMsg.is_from_me
+      ? '#25d366'
+      : senderColorFor(sourceMsg.sender_jid || authorLabel)
+
+    return {
+      id: sourceMsg.id,
+      authorLabel,
+      previewText,
+      accentColor,
+    }
+  }, [messagesById, patches, replyTargetId])
+
+  const handleJumpToQuoted = useCallback(
+    (targetId: string) => {
+      const targetIndex = messages.findIndex((item) => item.id === targetId)
+      if (targetIndex < 0) return
+      try {
+        listRef.current?.scrollToIndex({
+          index: targetIndex,
+          animated: true,
+          viewPosition: 0.4,
+        })
+      } catch {
+        // Ignore out-of-range scroll before layout measurement
+      }
+    },
+    [messages],
+  )
 
   useEffect(() => {
     if (messages.length === 0) return
@@ -763,15 +1041,37 @@ export function ConnectedMessageView({
   }, [chat.jid, messages, scrollToLatestBottom])
 
   const sendMutation = useActionMutation(
-    (message: string) => sendText({ phone: chat.jid, message, ...scheduleDraft }),
+    ({ message, repliedId }: { message: string; repliedId?: string }) =>
+      sendText({
+        phone: chat.jid,
+        message,
+        ...scheduleDraft,
+        ...(repliedId ? { reply_message_id: repliedId } : {}),
+      }),
     {
       successMessage: (r) => (r.schedule_id ? r.status : 'Message sent'),
-      onSuccess: (response, sentMessage) => {
+      onSuccess: (response, variables) => {
+        const { message: sentMessage, repliedId } = variables
         if (!response?.schedule_id) {
+          const returnedId =
+            response?.message_id ||
+            (response as { id?: string } | undefined)?.id
           const optimisticId =
-            (response as { message_id?: string; id?: string } | undefined)?.message_id ||
-            (response as { id?: string } | undefined)?.id ||
+            returnedId ||
             `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+
+          if (repliedId) {
+            setLocalReplyByMsgId((prev) => ({
+              ...prev,
+              [optimisticId]: repliedId,
+              ...(returnedId ? { [returnedId]: repliedId } : {}),
+            }))
+            pendingRepliesRef.current.push({
+              repliedId,
+              content: sentMessage.trim(),
+              sentAt: Date.now(),
+            })
+          }
 
           const optimisticMsg: MessageInfo = {
             id: optimisticId,
@@ -784,8 +1084,12 @@ export function ConnectedMessageView({
             filename: '',
             url: '',
             file_length: 0,
+            ...(repliedId
+              ? { context_metadata: JSON.stringify({ replied_to_id: repliedId }) }
+              : {}),
           }
 
+          knownMessagesRef.current.set(optimisticId, optimisticMsg)
           seenMessageIdsRef.current.add(optimisticId)
           setNewlyArrivedIds((prev) => {
             const next = new Set(prev)
@@ -800,6 +1104,7 @@ export function ConnectedMessageView({
         isNearBottomRef.current = true
         scrollToLatestBottom(true)
         setDraft('')
+        setReplyTargetId(null)
         resetSchedule()
         void queryClient.invalidateQueries({
           queryKey: ['chat-messages', deviceId, chat.jid],
@@ -809,30 +1114,32 @@ export function ConnectedMessageView({
   )
 
   const replyTarget = (message: MessageInfo) => {
-    const id = repliedToId(message)
+    const id = repliedToId(message, localReplyByMsgId)
     return id === undefined ? undefined : (messagesById.get(id) ?? null)
   }
 
   return (
     <View style={styles.screenRoot}>
-      <View style={styles.headerBar}>
-        <TouchableOpacity
-          style={styles.headerUser}
-          onPress={() => onOpenActiveChats?.()}
-          activeOpacity={0.75}
-          accessibilityRole="button"
-          accessibilityLabel="Go to active chats"
-        >
-          <ChatAvatar chat={resolvedChat} deviceId={deviceId} size={34} />
-          <Text style={styles.headerTitle} numberOfLines={1}>
-            {displayTitle}
-          </Text>
-        </TouchableOpacity>
+      {!hideHeaderBar ? (
+        <View style={styles.headerBar}>
+          <TouchableOpacity
+            style={styles.headerUser}
+            onPress={() => onOpenActiveChats?.()}
+            activeOpacity={0.75}
+            accessibilityRole="button"
+            accessibilityLabel="Go to active chats"
+          >
+            <ChatAvatar chat={resolvedChat} deviceId={deviceId} size={34} />
+            <Text maxFontSizeMultiplier={1.15} style={styles.headerTitle} numberOfLines={1}>
+              {displayTitle}
+            </Text>
+          </TouchableOpacity>
 
-        <View style={styles.headerActions}>
-          <ChatControls chat={resolvedChat} />
+          <View style={styles.headerActions}>
+            <ChatControls chat={resolvedChat} />
+          </View>
         </View>
-      </View>
+      ) : null}
 
       <View
         ref={paneBodyRef}
@@ -855,7 +1162,9 @@ export function ConnectedMessageView({
           </View>
         ) : messages.length === 0 ? (
           <View style={styles.emptyWrap}>
-            <Text style={styles.emptyText}>No messages stored for this chat yet.</Text>
+            <Text maxFontSizeMultiplier={1.15} style={styles.emptyText}>
+              No messages stored for this chat yet.
+            </Text>
           </View>
         ) : (
           <FlatList
@@ -868,6 +1177,7 @@ export function ConnectedMessageView({
             onScroll={handleListScroll}
             scrollEventThrottle={16}
             onContentSizeChange={handleListContentSizeChange}
+            onScrollToIndexFailed={() => {}}
             onLayout={() => {
               if (needsInitialBottomSnapRef.current && messages.length > 0) {
                 scrollToLatestBottom(false)
@@ -887,12 +1197,14 @@ export function ConnectedMessageView({
                   quoted={replyTarget(message)}
                   deviceId={deviceId}
                   isGroup={isGroup}
+                  isGroupAdmin={isGroupAdmin}
                   patch={patches[message.id]}
                   isEditing={editingMessageId === message.id}
                   paneRef={paneBodyRef}
                   onSaveEdit={handleSaveEdit}
                   onCancelEdit={() => setEditingMessageId(null)}
                   onOpenPopup={setActivePopup}
+                  onJumpToQuoted={handleJumpToQuoted}
                 />
               )
 
@@ -900,7 +1212,9 @@ export function ConnectedMessageView({
                 <View style={styles.itemGroup}>
                   {showDateSeparator && dateLabel ? (
                     <View style={styles.dateDividerPill}>
-                      <Text style={styles.dateDividerText}>{dateLabel}</Text>
+                      <Text maxFontSizeMultiplier={1.15} style={styles.dateDividerText}>
+                        {dateLabel}
+                      </Text>
                     </View>
                   ) : null}
 
@@ -918,6 +1232,7 @@ export function ConnectedMessageView({
         )}
 
         <View
+          style={styles.composeOverlay}
           onLayout={(e) => {
             const { height } = e.nativeEvent.layout
             if (height > 0) {
@@ -930,10 +1245,17 @@ export function ConnectedMessageView({
           <MessageComposer
             draft={draft}
             onDraftChange={setDraft}
-            onSendMessage={(trimmed) => sendMutation.mutate(trimmed)}
+            onSendMessage={(trimmed) =>
+              sendMutation.mutate({
+                message: trimmed,
+                repliedId: replyTargetId ?? undefined,
+              })
+            }
             isSending={sendMutation.isPending}
             scheduleDraft={scheduleDraft}
             onPatchSchedule={patchSchedule}
+            replyTarget={composerReplyTarget}
+            onCancelReply={() => setReplyTargetId(null)}
             inputRef={messageInputRef}
           />
         </View>
@@ -991,6 +1313,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#0b141a',
     position: 'relative',
   },
+  composeOverlay: {
+    backgroundColor: 'transparent',
+  },
   centerLoading: {
     flex: 1,
     alignItems: 'center',
@@ -1010,10 +1335,12 @@ const styles = StyleSheet.create({
   },
   listView: {
     flex: 1,
+    minHeight: 0,
   },
   listContent: {
-    paddingHorizontal: 12,
-    paddingVertical: 12,
+    paddingHorizontal: 10,
+    paddingTop: 12,
+    paddingBottom: 14,
     gap: 10,
   },
   itemGroup: {
@@ -1048,6 +1375,9 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 8,
   },
+  msgRowWithReaction: {
+    marginBottom: 14,
+  },
   senderAvatar: {
     width: 28,
     height: 28,
@@ -1065,11 +1395,13 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
   },
+  bubbleOuterWrap: {
+    position: 'relative',
+  },
   bubble: {
-    maxWidth: '82%',
     borderRadius: 14,
-    paddingHorizontal: 12,
-    paddingTop: 8,
+    paddingHorizontal: 11,
+    paddingTop: 7,
     paddingBottom: 6,
     gap: 4,
   },
@@ -1084,29 +1416,39 @@ const styles = StyleSheet.create({
   bubbleHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     gap: 6,
+  },
+  bubbleHeaderRowFull: {
+    justifyContent: 'space-between',
+  },
+  bubbleHeaderRowCompact: {
+    alignSelf: 'flex-end',
   },
   bubbleSenderWrap: {
     flex: 1,
     minWidth: 0,
   },
   senderNameText: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '600',
   },
   quotedBox: {
-    borderLeftWidth: 3,
-    borderLeftColor: '#25d366',
-    backgroundColor: 'rgba(11, 20, 26, 0.35)',
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
+    borderLeftWidth: 4,
+    borderRadius: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
     gap: 2,
+    marginBottom: 2,
+  },
+  quotedBoxOutgoing: {
+    backgroundColor: 'rgba(11, 20, 26, 0.28)',
+  },
+  quotedBoxIncoming: {
+    backgroundColor: 'rgba(11, 20, 26, 0.42)',
   },
   quotedAuthor: {
-    fontSize: 11.5,
-    fontWeight: '600',
+    fontSize: 12,
+    fontWeight: '700',
   },
   quotedBody: {
     fontSize: 12.5,
@@ -1137,17 +1479,25 @@ const styles = StyleSheet.create({
     color: '#8696a0',
   },
   reactionsPill: {
-    alignSelf: 'flex-start',
+    position: 'absolute',
+    bottom: -14,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 3,
     borderRadius: 999,
-    borderWidth: 1,
-    borderColor: '#2a3942',
-    backgroundColor: '#111b21',
-    paddingHorizontal: 8,
+    borderWidth: 1.5,
+    borderColor: '#0b141a',
+    backgroundColor: '#202c33',
+    paddingHorizontal: 7,
     paddingVertical: 2,
-    marginTop: 2,
+    elevation: 3,
+    zIndex: 4,
+  },
+  reactionsPillOutgoing: {
+    right: 10,
+  },
+  reactionsPillIncoming: {
+    left: 10,
   },
   reactionEmoji: {
     fontSize: 13.5,
