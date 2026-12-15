@@ -6,6 +6,8 @@ import type { RegistryDevice } from '../api/types'
 import { useConnection } from '../stores/connection'
 import { hasStoredPairedSession, useDeviceStore } from '../stores/device'
 
+const WHATSAPP_ICON = 100
+
 function generateAutoDeviceId(): string {
   const randomPart = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`
   return `dev-${randomPart.slice(0, 12)}`
@@ -71,9 +73,11 @@ async function waitForStoreHydration(): Promise<void> {
 }
 
 function WhatsAppSplashMark() {
+  const svgSize = Math.round((WHATSAPP_ICON * 56) / 72)
+
   return (
     <View style={styles.markBadge}>
-      <Svg width={56} height={56} viewBox="0 0 48 48" fill="none">
+      <Svg width={svgSize} height={svgSize} viewBox="0 0 48 48" fill="none">
         <Path
           d="M24 4C12.95 4 4 12.95 4 24c0 3.53.92 6.85 2.53 9.73L4 44l10.55-2.48C17.34 43.09 20.57 44 24 44c11.05 0 20-8.95 20-20S35.05 4 24 4zm0 36.5c-3.05 0-5.91-.82-8.38-2.25l-.6-.36-6.26 1.47 1.5-6.1-.39-.62A16.43 16.43 0 0 1 7.5 24c0-9.1 7.4-16.5 16.5-16.5S40.5 14.9 40.5 24 33.1 40.5 24 40.5z"
           fill="#e9edef"
@@ -224,8 +228,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   markBadge: {
-    width: 72,
-    height: 72,
+    width: WHATSAPP_ICON,
+    height: WHATSAPP_ICON,
     alignItems: 'center',
     justifyContent: 'center',
   },
