@@ -55,7 +55,8 @@ export type MessageActionKind =
   | 'star'
   | 'read'
   | 'played'
-  | 'delete'
+  | 'delete for me'
+  | 'delete for all'
 
 export interface LocalMessagePatch {
   emojis?: string[]
@@ -225,7 +226,7 @@ export function RightPaneMessagePopup({
 }) {
   const [measured, setMeasured] = useState({
     width: POPUP_DEFAULT_WIDTH,
-    height: 390,
+    height: 430,
   })
 
   if (!popup) return null
@@ -427,16 +428,31 @@ export function RightPaneMessagePopup({
 
           <TouchableOpacity
             style={styles.actionRow}
-            onPress={() => pickAction('delete')}
+            onPress={() => pickAction('delete for me')}
             activeOpacity={0.75}
           >
             <View style={styles.actionIconSlot}>
               <Trash2 size={16} color="#f15c6d" strokeWidth={2} />
             </View>
             <Text style={[styles.actionLabel, styles.dangerText]} numberOfLines={1}>
-              Delete
+              Delete for me
             </Text>
           </TouchableOpacity>
+
+          {!popup.isDeleted ? (
+            <TouchableOpacity
+              style={styles.actionRow}
+              onPress={() => pickAction('delete for all')}
+              activeOpacity={0.75}
+            >
+              <View style={styles.actionIconSlot}>
+                <Trash2 size={16} color="#f15c6d" strokeWidth={2} />
+              </View>
+              <Text style={[styles.actionLabel, styles.dangerText]} numberOfLines={1}>
+                Delete for all
+              </Text>
+            </TouchableOpacity>
+          ) : null}
         </ScrollView>
       </View>
     </View>
@@ -620,66 +636,6 @@ function ForwardModal({
   )
 }
 
-function DeleteConfirmModal({
-  target,
-  onDeleteForMe,
-  onDeleteForEveryone,
-  onClose,
-}: {
-  target: { messageId: string; isDeleted: boolean } | null
-  onDeleteForMe: (messageId: string) => void
-  onDeleteForEveryone: (messageId: string) => void
-  onClose: () => void
-}) {
-  if (!target) return null
-
-  return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.dialogBackdrop} onPress={onClose}>
-        <Pressable style={styles.deletePromptCard} onPress={() => {}}>
-          <Text style={styles.deletePromptTitle}>Delete message?</Text>
-
-          <View style={styles.deletePromptActions}>
-            <TouchableOpacity
-              style={styles.deletePromptBtn}
-              onPress={onClose}
-              activeOpacity={0.75}
-            >
-              <Text style={styles.deletePromptCancelText}>Cancel</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.deletePromptBtn}
-              onPress={() => {
-                const id = target.messageId
-                onClose()
-                onDeleteForMe(id)
-              }}
-              activeOpacity={0.75}
-            >
-              <Text style={styles.deletePromptActionText}>Delete for me</Text>
-            </TouchableOpacity>
-
-            {!target.isDeleted ? (
-              <TouchableOpacity
-                style={styles.deletePromptBtn}
-                onPress={() => {
-                  const id = target.messageId
-                  onClose()
-                  onDeleteForEveryone(id)
-                }}
-                activeOpacity={0.75}
-              >
-                <Text style={styles.deletePromptActionText}>Delete for everyone</Text>
-              </TouchableOpacity>
-            ) : null}
-          </View>
-        </Pressable>
-      </Pressable>
-    </Modal>
-  )
-}
-
 export function useMessageActions({
   chatJid,
   deviceId,
@@ -698,10 +654,6 @@ export function useMessageActions({
   const queryClient = useQueryClient()
   const [customReactMessageId, setCustomReactMessageId] = useState<string | null>(null)
   const [forwardMessageId, setForwardMessageId] = useState<string | null>(null)
-  const [deleteTarget, setDeleteTarget] = useState<{
-    messageId: string
-    isDeleted: boolean
-  } | null>(null)
 
   const invalidateChatMessages = () => {
     void queryClient.invalidateQueries({
@@ -759,7 +711,7 @@ export function useMessageActions({
   const revokeMutation = useActionMutation(
     (messageId: string) => exec(revokeRequest(messageId, { phone: chatJid })),
     {
-      successMessage: 'Message deleted for everyone',
+      successMessage: 'Message deleted for all',
       onSuccess: invalidateChatMessages,
     },
   )
@@ -812,7 +764,7 @@ export function useMessageActions({
     deleteMutation.mutate(messageId)
   }
 
-  const handleDeleteForEveryone = (messageId: string) => {
+  const handleDeleteForAll = (messageId: string) => {
     setPatches((prev) => ({
       ...prev,
       [messageId]: { ...(prev[messageId] ?? {}), deleted: true },
@@ -823,7 +775,7 @@ export function useMessageActions({
   const handleSelectAction = (
     action: MessageActionKind,
     messageId: string,
-    isDeleted = false,
+    _isDeleted = false,
   ) => {
     if (action === 'reply') {
       onReplyMessage?.(messageId)
@@ -858,8 +810,12 @@ export function useMessageActions({
       playedMutation.mutate(messageId)
       return
     }
-    if (action === 'delete') {
-      setDeleteTarget({ messageId, isDeleted })
+    if (action === 'delete for me') {
+      handleDeleteForMe(messageId)
+      return
+    }
+    if (action === 'delete for all') {
+      handleDeleteForAll(messageId)
     }
   }
 
@@ -874,12 +830,6 @@ export function useMessageActions({
         messageId={forwardMessageId}
         onForward={(messageId, phone) => forwardMutation.mutate({ messageId, phone })}
         onClose={() => setForwardMessageId(null)}
-      />
-      <DeleteConfirmModal
-        target={deleteTarget}
-        onDeleteForMe={handleDeleteForMe}
-        onDeleteForEveryone={handleDeleteForEveryone}
-        onClose={() => setDeleteTarget(null)}
       />
     </>
   )
@@ -1115,45 +1065,5 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '600',
     color: '#0b141a',
-  },
-  deletePromptCard: {
-    alignSelf: 'center',
-    width: '100%',
-    maxWidth: 340,
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: '#2a3942',
-    backgroundColor: '#232d32',
-    paddingHorizontal: 22,
-    paddingTop: 22,
-    paddingBottom: 16,
-    gap: 20,
-  },
-  deletePromptTitle: {
-    fontSize: 20,
-    fontWeight: '500',
-    color: '#e9edef',
-  },
-  deletePromptActions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-    columnGap: 18,
-    rowGap: 8,
-  },
-  deletePromptBtn: {
-    paddingVertical: 6,
-    paddingHorizontal: 2,
-  },
-  deletePromptCancelText: {
-    fontSize: 14.5,
-    fontWeight: '600',
-    color: '#25d366',
-  },
-  deletePromptActionText: {
-    fontSize: 14.5,
-    fontWeight: '600',
-    color: '#25d366',
   },
 })
