@@ -720,7 +720,7 @@ export function ConnectedMessageView({
   const messageInputRef = useRef<ComponentRef<typeof TextInput>>(null)
   const paneBodyRef = useRef<ComponentRef<typeof View>>(null)
   const seenMessageIdsRef = useRef<Set<string>>(new Set())
-  const knownMessagesRef = useRef>(new Map())
+  const knownMessagesRef = useRef(new Map())
   const needsInitialBottomSnapRef = useRef<boolean>(true)
   const isNearBottomRef = useRef<boolean>(true)
   const [newlyArrivedIds, setNewlyArrivedIds] = useState<Set<string>>(() => new Set())
