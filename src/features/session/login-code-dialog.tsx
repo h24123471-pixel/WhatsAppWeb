@@ -8,7 +8,7 @@ import {
   View,
 } from 'react-native'
 import { useQueryClient } from '@tanstack/react-query'
-import { ChevronRight, MoreVertical, Settings } from 'lucide-react-native'
+import { Check, Copy, MoreVertical, Settings } from 'lucide-react-native'
 import { deviceStatus, loginDeviceWithCode } from '../../api/devices'
 import type { RegistryDevice } from '../../api/types'
 import {
@@ -52,7 +52,6 @@ function isStatusLoggedIn(status: unknown): boolean {
 export function LoginCodeDialog({
   device,
   onOpenChange,
-  onNavigateQrLogin,
   onLoginSuccess,
   onFeedback,
   onCopyCode,
@@ -80,10 +79,6 @@ export function LoginCodeDialog({
   const deviceId = device?.id?.trim() || null
   const succeededRef = useRef(false)
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  const openQrLogin = useCallback(() => {
-    onNavigateQrLogin?.()
-  }, [onNavigateQrLogin])
 
   useEffect(() => {
     return () => {
@@ -181,29 +176,37 @@ export function LoginCodeDialog({
     }
   }, [deviceId, submitting, phone, selectedCountry, selectDevice, onFeedback])
 
-  const codeChars = useMemo(() => {
-    if (!pairCode) return []
-    const clean = pairCode
-      .toUpperCase()
-      .replace(/[^A-Z0-9]/g, '')
-      .padEnd(8, 'X')
-      .slice(0, 8)
-    return clean.split('')
+  const normalizedEightChars = useMemo(() => {
+    if (!pairCode) return null
+    const clean = pairCode.toUpperCase().replace(/[^A-Z0-9]/g, '')
+    if (clean.length < 8) return null
+    return clean.slice(0, 8)
   }, [pairCode])
 
-  const copyCode = async () => {
-    if (!pairCode) return
-    const formatted =
-      codeChars.length === 8
-        ? `${codeChars.slice(0, 4).join('')}-${codeChars.slice(4, 8).join('')}`
-        : pairCode
+  const codeChars = useMemo(() => {
+    if (!pairCode) return []
+    if (normalizedEightChars) {
+      return normalizedEightChars.split('')
+    }
+    return pairCode
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '')
+      .split('')
+  }, [normalizedEightChars, pairCode])
+
+  const hasEightCode = Boolean(normalizedEightChars)
+
+  const copyCode = useCallback(async () => {
+    if (!normalizedEightChars) return
+    const formatted = `${normalizedEightChars.slice(0, 4)}-${normalizedEightChars.slice(4, 8)}`
     await onCopyCode?.(formatted)
+    onFeedback?.(`Copied code ${formatted}`, 'success')
     setCopied(true)
     if (copyTimerRef.current) {
       clearTimeout(copyTimerRef.current)
     }
     copyTimerRef.current = setTimeout(() => setCopied(false), 2_000)
-  }
+  }, [normalizedEightChars, onCopyCode, onFeedback])
 
   const handleEditPhone = () => {
     succeededRef.current = false
@@ -230,28 +233,42 @@ export function LoginCodeDialog({
               </Text>
             </View>
 
-            <TouchableOpacity
-              style={styles.codeCard}
-              onPress={() => void copyCode()}
-              activeOpacity={0.8}
-              accessibilityLabel="Copy pairing code"
-            >
-              {codeChars.slice(0, 4).map((ch, idx) => (
-                <View key={`left-${idx}`} style={styles.charTile}>
-                  <Text style={styles.charText} selectable>
-                    {ch}
-                  </Text>
-                </View>
-              ))}
-              <Text style={styles.dashText}>-</Text>
-              {codeChars.slice(4, 8).map((ch, idx) => (
-                <View key={`right-${idx}`} style={styles.charTile}>
-                  <Text style={styles.charText} selectable>
-                    {ch}
-                  </Text>
-                </View>
-              ))}
-            </TouchableOpacity>
+            <View style={styles.codeSection}>
+              <View style={styles.codeCard}>
+                {codeChars.slice(0, 4).map((ch, idx) => (
+                  <View key={`left-${idx}`} style={styles.charTile}>
+                    <Text style={styles.charText} selectable>
+                      {ch}
+                    </Text>
+                  </View>
+                ))}
+                {codeChars.length > 4 ? <Text style={styles.dashText}>-</Text> : null}
+                {codeChars.slice(4, 8).map((ch, idx) => (
+                  <View key={`right-${idx}`} style={styles.charTile}>
+                    <Text style={styles.charText} selectable>
+                      {ch}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+
+              {hasEightCode ? (
+                <TouchableOpacity
+                  style={[styles.copyBtn, copied && styles.copyBtnActive]}
+                  onPress={() => void copyCode()}
+                  activeOpacity={0.8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Copy pairing code"
+                >
+                  {copied ? (
+                    <Check size={16} color="#0b141a" strokeWidth={2.4} />
+                  ) : (
+                    <Copy size={16} color="#0b141a" strokeWidth={2.2} />
+                  )}
+                  <Text style={styles.copyBtnText}>{copied ? 'Copied' : 'Copy'}</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
 
             <View style={styles.stepsList}>
               <View style={styles.stepRow}>
@@ -297,18 +314,9 @@ export function LoginCodeDialog({
             </View>
 
             <View style={styles.codeFooterRow}>
-              <TouchableOpacity
-                style={styles.qrLinkBtn}
-                onPress={openQrLogin}
-                activeOpacity={0.75}
-              >
-                <Text style={styles.linkText}>Log in with QR code</Text>
-                <ChevronRight size={15} color="#25d366" strokeWidth={2.2} />
-              </TouchableOpacity>
-
               <View style={styles.waitingRow}>
                 <ActivityIndicator size="small" color="#25d366" />
-                <Text style={styles.waitingText}>{copied ? 'Copied' : 'Waiting…'}</Text>
+                <Text style={styles.waitingText}>{copied ? 'Code copied' : 'Waiting…'}</Text>
               </View>
             </View>
           </View>
@@ -357,15 +365,6 @@ export function LoginCodeDialog({
               >
                 {submitting ? <ActivityIndicator size="small" color="#0b141a" /> : null}
                 <Text style={styles.nextBtnText}>Next</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.qrLinkBtn}
-                onPress={openQrLogin}
-                activeOpacity={0.75}
-              >
-                <Text style={styles.linkText}>Log in with QR code</Text>
-                <ChevronRight size={15} color="#25d366" strokeWidth={2.2} />
               </TouchableOpacity>
 
               {phoneError ? <Text style={styles.errorText}>{phoneError}</Text> : null}
@@ -437,6 +436,10 @@ const styles = StyleSheet.create({
     color: '#25d366',
     textDecorationLine: 'underline',
   },
+  codeSection: {
+    gap: 10,
+    marginBottom: 20,
+  },
   codeCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -449,7 +452,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#0b141a',
     paddingHorizontal: 10,
     paddingVertical: 14,
-    marginBottom: 20,
   },
   charTile: {
     width: 30,
@@ -472,6 +474,24 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#8696a0',
     paddingHorizontal: 2,
+  },
+  copyBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderRadius: 999,
+    backgroundColor: '#25d366',
+    paddingVertical: 10,
+    paddingHorizontal: 18,
+  },
+  copyBtnActive: {
+    backgroundColor: '#20bd5a',
+  },
+  copyBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0b141a',
   },
   stepsList: {
     gap: 10,
@@ -522,20 +542,9 @@ const styles = StyleSheet.create({
   codeFooterRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-end',
     gap: 12,
     paddingTop: 4,
-  },
-  qrLinkBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-  },
-  linkText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#25d366',
-    textDecorationLine: 'underline',
   },
   waitingRow: {
     flexDirection: 'row',
