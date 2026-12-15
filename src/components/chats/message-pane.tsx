@@ -130,6 +130,37 @@ function pickFirstBoolean(records: Array<Record<string, unknown>>, keys: string[
   return false
 }
 
+function isGroupAdminFromChat(chat?: ChatInfo | null): boolean {
+  const rec = asRecord(chat)
+  if (!rec) return false
+
+  if (pickFirstBoolean([rec], ['is_admin', 'isAdmin', 'admin', 'is_super_admin', 'isSuperAdmin'])) {
+    return true
+  }
+
+  const role = pickFirstString([rec], ['role', 'member_role', 'participant_role']).toLowerCase()
+  if (role === 'admin' || role === 'superadmin' || role === 'super_admin' || role === 'owner') {
+    return true
+  }
+
+  const participants = Array.isArray(rec.participants) ? rec.participants : []
+  for (const p of participants) {
+    const pRec = asRecord(p)
+    if (!pRec) continue
+    const isSelf = pickFirstBoolean([pRec], ['is_me', 'isMe', 'self', 'is_self'])
+    if (!isSelf) continue
+    if (pickFirstBoolean([pRec], ['is_admin', 'isAdmin', 'admin', 'is_super_admin', 'isSuperAdmin'])) {
+      return true
+    }
+    const pRole = pickFirstString([pRec], ['role']).toLowerCase()
+    if (pRole === 'admin' || pRole === 'superadmin' || pRole === 'super_admin') {
+      return true
+    }
+  }
+
+  return false
+}
+
 function normalizeWsTimestamp(rawTs: number | null): string {
   if (!rawTs || !Number.isFinite(rawTs)) return new Date().toISOString()
   const ms = rawTs < 1_000_000_000_000 ? rawTs * 1000 : rawTs
@@ -464,6 +495,7 @@ function MessageBubble({
   quoted,
   deviceId,
   isGroup,
+  isGroupAdmin,
   patch,
   isEditing,
   paneRef,
@@ -476,6 +508,7 @@ function MessageBubble({
   quoted?: MessageInfo | null
   deviceId: string
   isGroup: boolean
+  isGroupAdmin: boolean
   patch?: LocalMessagePatch
   isEditing: boolean
   paneRef: React.RefObject<ComponentRef<typeof View> | null>
@@ -486,8 +519,12 @@ function MessageBubble({
 }) {
   const isDeleted =
     Boolean(patch?.deleted) ||
-    Boolean((patch as { deletedForAll?: boolean } | undefined)?.deletedForAll) ||
+    Boolean(patch?.deletedForMe) ||
+    Boolean(patch?.deletedForAll) ||
     isServerMessageDeleted(message)
+  const canDeleteForAll = isGroup
+    ? Boolean(message.is_from_me) || isGroupAdmin
+    : Boolean(message.is_from_me)
   const hasMedia = !isDeleted && Boolean(message.media_type && message.media_type !== '')
   const showGroupMemberMeta = isGroup && !message.is_from_me
   const senderLabel = formatSenderLabel(message)
@@ -572,6 +609,7 @@ function MessageBubble({
               <MessageBubbleDropdown
                 messageId={message.id}
                 isDeleted={isDeleted}
+                canDeleteForAll={canDeleteForAll}
                 paneRef={paneRef}
                 onOpenPopup={onOpenPopup}
               />
@@ -820,7 +858,7 @@ export function ConnectedMessageView({
         setPatches((prev) => {
           const next = { ...prev }
           for (const id of deletedIds) {
-            next[id] = { ...(next[id] ?? {}), deletedForAll: true } as LocalMessagePatch
+            next[id] = { ...(next[id] ?? {}), deletedForAll: true }
           }
           return next
         })
@@ -882,8 +920,7 @@ export function ConnectedMessageView({
     const merged: MessageInfo[] = [...base]
 
     for (const [id, p] of Object.entries(patches)) {
-      const isForAll = Boolean((p as { deletedForAll?: boolean } | undefined)?.deletedForAll)
-      if (isForAll && !presentIds.has(id)) {
+      if (p?.deletedForAll && !presentIds.has(id)) {
         const saved = knownMessagesRef.current.get(id)
         if (saved) {
           merged.push({
@@ -918,7 +955,7 @@ export function ConnectedMessageView({
 
   const messages = useMemo(() => {
     return rawMessages
-      .filter((msg) => !patches[msg.id]?.deleted)
+      .filter((msg) => !patches[msg.id]?.deleted && !patches[msg.id]?.deletedForMe)
       .map((msg) => {
         const localTarget = msg.id ? localReplyByMsgId[msg.id] : undefined
         if (!localTarget || msg.context_metadata) return msg
@@ -937,6 +974,10 @@ export function ConnectedMessageView({
   const resolvedChat = responseChat?.jid === chat.jid ? responseChat : chat
   const displayTitle = chatDisplayName(resolvedChat)
   const isGroup = isGroupJid(resolvedChat.jid)
+  const isGroupAdmin = useMemo(
+    () => isGroup && (isGroupAdminFromChat(resolvedChat) || isGroupAdminFromChat(chat)),
+    [chat, isGroup, resolvedChat],
+  )
 
   const composerReplyTarget = useMemo<ComposerReplyTarget | null>(() => {
     if (!replyTargetId) return null
@@ -1156,6 +1197,7 @@ export function ConnectedMessageView({
                   quoted={replyTarget(message)}
                   deviceId={deviceId}
                   isGroup={isGroup}
+                  isGroupAdmin={isGroupAdmin}
                   patch={patches[message.id]}
                   isEditing={editingMessageId === message.id}
                   paneRef={paneBodyRef}
