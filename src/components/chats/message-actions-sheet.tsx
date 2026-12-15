@@ -735,10 +735,8 @@ export function useMessageActions({
 
   const handleQuickReact = (messageId: string, emoji: string) => {
     setPatches((prev) => {
-      const existingEmojis = prev[messageId]?.emojis ?? []
-      const nextEmojis = existingEmojis.includes(emoji)
-        ? existingEmojis
-        : [...existingEmojis, emoji]
+      const current = prev[messageId]?.emojis ?? []
+      const nextEmojis = current.length === 1 && current[0] === emoji ? [] : [emoji]
       return {
         ...prev,
         [messageId]: { ...(prev[messageId] ?? {}), emojis: nextEmojis },
