@@ -1,16 +1,15 @@
-import { useEffect, useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import {
+  FlatList,
   Image,
   Modal,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native'
-import AsyncStorage from '@react-native-async-storage/async-storage'
 import { Check, ChevronDown, ChevronUp } from 'lucide-react-native'
 
 export interface CountryOption {
@@ -259,138 +258,13 @@ export const WORLD_COUNTRIES: CountryOption[] = [
   { code: 'zw', name: 'Zimbabwe', local: 'Zimbabwe', dial: '+263' },
 ]
 
-const FLAG_STORAGE_KEY = 'WhatsAppweb.countryFlags.v1'
+const ROW_HEIGHT = 58
 
 export function getCountryFlagUrl(code: string): string {
   return `https://flagcdn.com/w40/${code.toLowerCase()}.png`
 }
 
-let flagCache: Record<string, string> = {}
-let storageLoaded = false
-let storageLoadPromise: Promise<Record<string, string>> | null = null
-const inflightDownloads = new Map<string, Promise<string | null>>()
-const flagListeners = new Set<() => void>()
-
-function notifyFlagListeners(): void {
-  flagListeners.forEach((listener) => listener())
-}
-
-function subscribeFlags(listener: () => void): () => void {
-  flagListeners.add(listener)
-  return () => flagListeners.delete(listener)
-}
-
-async function loadFlagsFromStorage(): Promise<Record<string, string>> {
-  if (storageLoaded) return flagCache
-  if (storageLoadPromise) return storageLoadPromise
-
-  storageLoadPromise = (async () => {
-    try {
-      const raw = await AsyncStorage.getItem(FLAG_STORAGE_KEY)
-      if (raw) {
-        const parsed = JSON.parse(raw) as Record<string, string>
-        if (parsed && typeof parsed === 'object') {
-          flagCache = { ...parsed, ...flagCache }
-        }
-      }
-    } catch {
-      // Ignore storage read failure
-    } finally {
-      storageLoaded = true
-      storageLoadPromise = null
-      notifyFlagListeners()
-    }
-    return flagCache
-  })()
-
-  return storageLoadPromise
-}
-
-async function persistFlagsToStorage(): Promise<void> {
-  try {
-    await AsyncStorage.setItem(FLAG_STORAGE_KEY, JSON.stringify(flagCache))
-  } catch {
-    // Ignore storage write failure
-  }
-}
-
-function blobToDataUrl(blob: Blob): Promise<string | null> {
-  return new Promise((resolve) => {
-    try {
-      const FileReaderCtor = (globalThis as unknown as {
-        FileReader?: new () => {
-          result: string | ArrayBuffer | null
-          onloadend: (() => void) | null
-          onerror: (() => void) | null
-          readAsDataURL: (b: Blob) => void
-        }
-      }).FileReader
-      if (!FileReaderCtor) {
-        resolve(null)
-        return
-      }
-      const reader = new FileReaderCtor()
-      reader.onloadend = () => {
-        resolve(typeof reader.result === 'string' ? reader.result : null)
-      }
-      reader.onerror = () => resolve(null)
-      reader.readAsDataURL(blob)
-    } catch {
-      resolve(null)
-    }
-  })
-}
-
-export async function cacheCountryFlag(code: string): Promise<string | null> {
-  const cleanCode = code.trim().toLowerCase()
-  if (!cleanCode) return null
-
-  await loadFlagsFromStorage()
-  if (flagCache[cleanCode]) {
-    return flagCache[cleanCode]
-  }
-
-  const existingTask = inflightDownloads.get(cleanCode)
-  if (existingTask) return existingTask
-
-  const task = (async () => {
-    try {
-      const response = await fetch(getCountryFlagUrl(cleanCode))
-      if (!response.ok) return null
-      const blob = await response.blob()
-      const dataUrl = await blobToDataUrl(blob)
-      if (!dataUrl || !dataUrl.startsWith('data:image/')) return null
-
-      flagCache = {
-        ...flagCache,
-        [cleanCode]: dataUrl,
-      }
-      await persistFlagsToStorage()
-      notifyFlagListeners()
-      return dataUrl
-    } catch {
-      return null
-    } finally {
-      inflightDownloads.delete(cleanCode)
-    }
-  })()
-
-  inflightDownloads.set(cleanCode, task)
-  return task
-}
-
-export function prefetchCountryFlags(countries: CountryOption[]): void {
-  void loadFlagsFromStorage().then(() => {
-    for (const country of countries) {
-      const cleanCode = country.code.trim().toLowerCase()
-      if (cleanCode && !flagCache[cleanCode]) {
-        void cacheCountryFlag(cleanCode)
-      }
-    }
-  })
-}
-
-function CountryFlagImage({
+const CountryFlagImage = memo(function CountryFlagImage({
   code,
   style,
 }: {
@@ -398,34 +272,61 @@ function CountryFlagImage({
   style: object
 }) {
   const cleanCode = code.trim().toLowerCase()
-  const [, forceTick] = useState(0)
-
-  useEffect(() => {
-    const unsub = subscribeFlags(() => forceTick((n) => n + 1))
-    void loadFlagsFromStorage().then(() => {
-      if (!flagCache[cleanCode]) {
-        void cacheCountryFlag(cleanCode)
-      }
-    })
-    return unsub
-  }, [cleanCode])
-
-  const storedUri = flagCache[cleanCode]
-  const uri = storedUri || getCountryFlagUrl(cleanCode)
-
   return (
     <Image
-      source={{ uri }}
+      source={{ uri: getCountryFlagUrl(cleanCode), cache: 'force-cache' }}
       style={style}
       resizeMode="cover"
-      onLoadEnd={() => {
-        if (!flagCache[cleanCode]) {
-          void cacheCountryFlag(cleanCode)
-        }
-      }}
     />
   )
+})
+
+interface CountryRowProps {
+  country: CountryOption
+  isSelected: boolean
+  onSelect: (country: CountryOption) => void
 }
+
+const CountryRow = memo(function CountryRow({
+  country,
+  isSelected,
+  onSelect,
+}: CountryRowProps) {
+  return (
+    <TouchableOpacity
+      style={[styles.row, isSelected && styles.rowSelected]}
+      onPress={() => onSelect(country)}
+      activeOpacity={0.75}
+    >
+      <View style={styles.rowLeft}>
+        <CountryFlagImage code={country.code} style={styles.flagRow} />
+        <View style={styles.nameCol}>
+          <Text
+            style={[styles.countryName, isSelected && styles.countryNameSelected]}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+          >
+            {country.name}
+          </Text>
+          <Text
+            style={styles.countryLocal}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+          >
+            {country.local}
+          </Text>
+        </View>
+      </View>
+
+      <View style={styles.rowRight}>
+        <Text style={styles.dialCode}>{country.dial}</Text>
+        {isSelected ? (
+          <Check size={16} color="#25d366" strokeWidth={2.4} />
+        ) : null}
+      </View>
+    </TouchableOpacity>
+  )
+})
 
 interface CountrySelectProps {
   value: CountryOption
@@ -445,16 +346,10 @@ export function CountrySelect({
   const [search, setSearch] = useState('')
 
   useEffect(() => {
-    void loadFlagsFromStorage()
-  }, [])
-
-  useEffect(() => {
-    if (open) {
-      prefetchCountryFlags(countries)
-    } else {
+    if (!open) {
       setSearch('')
     }
-  }, [countries, open])
+  }, [open])
 
   const filteredCountries = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -467,6 +362,36 @@ export function CountrySelect({
         c.code.toLowerCase().includes(q),
     )
   }, [countries, search])
+
+  const handleSelect = useCallback(
+    (country: CountryOption) => {
+      onChange(country)
+      onOpenChange(false)
+    },
+    [onChange, onOpenChange],
+  )
+
+  const renderItem = useCallback(
+    ({ item }: { item: CountryOption }) => {
+      const isSelected = item.code === value.code && item.dial === value.dial
+      return <CountryRow country={item} isSelected={isSelected} onSelect={handleSelect} />
+    },
+    [value.code, value.dial, handleSelect],
+  )
+
+  const getItemLayout = useCallback(
+    (_: ArrayLike<CountryOption> | null | undefined, index: number) => ({
+      length: ROW_HEIGHT,
+      offset: ROW_HEIGHT * index,
+      index,
+    }),
+    [],
+  )
+
+  const keyExtractor = useCallback(
+    (item: CountryOption) => `${item.code}-${item.dial}`,
+    [],
+  )
 
   return (
     <View style={styles.container}>
@@ -491,7 +416,7 @@ export function CountrySelect({
       <Modal
         visible={open}
         transparent
-        animationType="fade"
+        animationType="none"
         onRequestClose={() => onOpenChange(false)}
       >
         <Pressable style={styles.backdrop} onPress={() => onOpenChange(false)}>
@@ -508,54 +433,21 @@ export function CountrySelect({
               />
             </View>
 
-            <ScrollView style={styles.listScroll} keyboardShouldPersistTaps="handled">
-              {filteredCountries.length === 0 ? (
+            <FlatList
+              data={filteredCountries}
+              keyExtractor={keyExtractor}
+              renderItem={renderItem}
+              getItemLayout={getItemLayout}
+              style={styles.listScroll}
+              keyboardShouldPersistTaps="handled"
+              initialNumToRender={14}
+              maxToRenderPerBatch={16}
+              windowSize={6}
+              removeClippedSubviews
+              ListEmptyComponent={
                 <Text style={styles.emptyText}>No country found</Text>
-              ) : (
-                filteredCountries.map((country) => {
-                  const isSelected =
-                    country.code === value.code && country.dial === value.dial
-                  return (
-                    <TouchableOpacity
-                      key={`${country.code}-${country.dial}`}
-                      style={[styles.row, isSelected && styles.rowSelected]}
-                      onPress={() => {
-                        onChange(country)
-                        onOpenChange(false)
-                      }}
-                      activeOpacity={0.75}
-                    >
-                      <View style={styles.rowLeft}>
-                        <CountryFlagImage code={country.code} style={styles.flagRow} />
-                        <View style={styles.nameCol}>
-                          <Text
-                            style={[styles.countryName, isSelected && styles.countryNameSelected]}
-                            numberOfLines={1}
-                            ellipsizeMode="tail"
-                          >
-                            {country.name}
-                          </Text>
-                          <Text
-                            style={styles.countryLocal}
-                            numberOfLines={1}
-                            ellipsizeMode="tail"
-                          >
-                            {country.local}
-                          </Text>
-                        </View>
-                      </View>
-
-                      <View style={styles.rowRight}>
-                        <Text style={styles.dialCode}>{country.dial}</Text>
-                        {isSelected ? (
-                          <Check size={16} color="#25d366" strokeWidth={2.4} />
-                        ) : null}
-                      </View>
-                    </TouchableOpacity>
-                  )
-                })
-              )}
-            </ScrollView>
+              }
+            />
           </Pressable>
         </Pressable>
       </Modal>
@@ -646,11 +538,11 @@ const styles = StyleSheet.create({
     color: '#8696a0',
   },
   row: {
+    height: ROW_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingVertical: 11,
     gap: 10,
   },
   rowSelected: {
