@@ -33,8 +33,9 @@ function getErrorMessage(error: unknown): string {
 }
 
 function formatGroupedPhone(dial: string, digits: string): string {
+  const cleanDial = dial.startsWith('+') ? dial : dial ? `+${dial}` : ''
   const groups = digits.match(/.{1,3}/g) ?? [digits]
-  return `${dial} ${groups.join(' ')}`.trim()
+  return `${cleanDial} ${groups.join(' ')}`.trim()
 }
 
 function isStatusLoggedIn(status: unknown): boolean {
@@ -47,6 +48,16 @@ function isStatusLoggedIn(status: unknown): boolean {
       rec.state === 'logged_in' ||
       rec.state === 'connected',
   )
+}
+
+function findCountryByDialDigits(rawDial: string): CountryOption | undefined {
+  const digits = rawDial.replace(/\D/g, '')
+  if (!digits) return undefined
+
+  const sorted = [...WORLD_COUNTRIES].sort(
+    (a, b) => b.dial.replace(/\D/g, '').length - a.dial.replace(/\D/g, '').length,
+  )
+  return sorted.find((c) => c.dial.replace(/\D/g, '') === digits)
 }
 
 export function LoginCodeDialog({
@@ -66,8 +77,15 @@ export function LoginCodeDialog({
   const queryClient = useQueryClient()
   const markDevicePaired = useDeviceStore((s) => s.markDevicePaired)
   const selectDevice = useDeviceStore((s) => s.selectDevice)
-  const [selectedCountry, setSelectedCountry] = useState<CountryOption>(
+
+  const defaultCountry = useMemo(
     () => WORLD_COUNTRIES.find((c) => c.code === 'tz') ?? WORLD_COUNTRIES[0],
+    [],
+  )
+
+  const [selectedCountry, setSelectedCountry] = useState<CountryOption>(defaultCountry)
+  const [dialInput, setDialInput] = useState<string>(() =>
+    defaultCountry.dial.replace(/\D/g, ''),
   )
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const [phone, setPhone] = useState('')
@@ -92,12 +110,14 @@ export function LoginCodeDialog({
     if (!deviceId) return
     succeededRef.current = false
     setDropdownOpen(false)
+    setSelectedCountry(defaultCountry)
+    setDialInput(defaultCountry.dial.replace(/\D/g, ''))
     setPhone('')
     setSubmittedPhoneLabel('')
     setPairCode(null)
     setCopied(false)
     setPhoneError(null)
-  }, [deviceId])
+  }, [deviceId, defaultCountry])
 
   useEffect(() => {
     if (!deviceId || !pairCode) return
@@ -146,13 +166,38 @@ export function LoginCodeDialog({
     submittedPhoneLabel,
   ])
 
+  const handleSelectCountry = useCallback((country: CountryOption) => {
+    setSelectedCountry(country)
+    setDialInput(country.dial.replace(/\D/g, ''))
+    setDropdownOpen(false)
+    if (phoneError) setPhoneError(null)
+  }, [phoneError])
+
+  const handleDialChange = useCallback((text: string) => {
+    const cleanDigits = text.replace(/\D/g, '')
+    setDialInput(cleanDigits)
+    if (phoneError) setPhoneError(null)
+
+    const matched = findCountryByDialDigits(cleanDigits)
+    if (matched) {
+      setSelectedCountry(matched)
+    }
+  }, [phoneError])
+
   const onSubmit = useCallback(async () => {
     if (submitting) return
     if (!deviceId) {
       setPhoneError('Device session is not ready. Please reopen and try again.')
       return
     }
-    const digits = phone.replace(/\D/g, '').replace(/^0+/, '')
+
+    const dialDigits = dialInput.replace(/\D/g, '') || selectedCountry.dial.replace(/\D/g, '')
+    let digits = phone.replace(/\D/g, '').replace(/^0+/, '')
+
+    if (dialDigits && digits.startsWith(dialDigits) && digits.length > dialDigits.length + 4) {
+      digits = digits.slice(dialDigits.length)
+    }
+
     if (!digits || digits.length < 6) {
       setPhoneError('Please enter a valid phone number.')
       return
@@ -162,19 +207,18 @@ export function LoginCodeDialog({
     setDropdownOpen(false)
     setSubmitting(true)
     selectDevice(deviceId)
-    const dialDigits = selectedCountry.dial.replace(/\D/g, '')
     const fullPhone = `${dialDigits}${digits}`
 
     try {
       const response = await loginDeviceWithCode(deviceId, fullPhone)
-      setSubmittedPhoneLabel(formatGroupedPhone(selectedCountry.dial, digits))
+      setSubmittedPhoneLabel(formatGroupedPhone(dialDigits, digits))
       setPairCode(response.pair_code)
     } catch (err) {
       onFeedback?.(getErrorMessage(err), 'error')
     } finally {
       setSubmitting(false)
     }
-  }, [deviceId, submitting, phone, selectedCountry, selectDevice, onFeedback])
+  }, [deviceId, submitting, dialInput, selectedCountry, phone, selectDevice, onFeedback])
 
   const normalizedEightChars = useMemo(() => {
     if (!pairCode) return null
@@ -332,13 +376,25 @@ export function LoginCodeDialog({
             <View style={styles.formFields}>
               <CountrySelect
                 value={selectedCountry}
-                onChange={setSelectedCountry}
+                onChange={handleSelectCountry}
                 open={dropdownOpen}
-                onOpenChange={setDropdownOpen}
+                onOpenChange={(nextOpen) => setDropdownOpen(nextOpen)}
               />
 
               <View style={styles.phoneInputRow}>
-                <Text style={styles.dialPrefix}>{selectedCountry.dial}</Text>
+                <Text style={styles.plusSign}>+</Text>
+                <TextInput
+                  style={styles.dialInput}
+                  value={dialInput}
+                  onChangeText={handleDialChange}
+                  placeholder="255"
+                  placeholderTextColor="#8696a0"
+                  keyboardType="number-pad"
+                  maxLength={4}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+                <View style={styles.dialDivider} />
                 <TextInput
                   style={styles.phoneInput}
                   placeholder="Phone number"
@@ -570,10 +626,23 @@ const styles = StyleSheet.create({
     backgroundColor: '#0b141a',
     paddingHorizontal: 18,
   },
-  dialPrefix: {
+  plusSign: {
     fontSize: 15,
-    fontWeight: '500',
+    fontWeight: '600',
+    color: '#8696a0',
+  },
+  dialInput: {
+    minWidth: 38,
+    fontSize: 15,
+    fontWeight: '600',
     color: '#e9edef',
+    paddingVertical: 0,
+  },
+  dialDivider: {
+    width: 1,
+    height: 22,
+    backgroundColor: '#2a3942',
+    marginRight: 2,
   },
   phoneInput: {
     flex: 1,
