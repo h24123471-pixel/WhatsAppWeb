@@ -484,7 +484,10 @@ function MessageBubble({
   onOpenPopup: (state: ActiveMessagePopupState) => void
   onJumpToQuoted?: (targetId: string) => void
 }) {
-  const isDeleted = Boolean(patch?.deleted) || isServerMessageDeleted(message)
+  const isDeleted =
+    Boolean(patch?.deleted) ||
+    Boolean((patch as { deletedForAll?: boolean } | undefined)?.deletedForAll) ||
+    isServerMessageDeleted(message)
   const hasMedia = !isDeleted && Boolean(message.media_type && message.media_type !== '')
   const showGroupMemberMeta = isGroup && !message.is_from_me
   const senderLabel = formatSenderLabel(message)
@@ -494,7 +497,7 @@ function MessageBubble({
 
   const currentText = patch?.editedText !== undefined ? patch.editedText : message.content || ''
   const serverEmojis = (message.reactions ?? []).map((r) => r.emoji).filter(Boolean)
-  const allEmojis = Array.from(new Set([...serverEmojis, ...(patch?.emojis ?? [])]))
+  const allEmojis = patch?.emojis !== undefined ? patch.emojis : serverEmojis
   const hasReactions = !isDeleted && allEmojis.length > 0
 
   const isLongText =
@@ -679,6 +682,7 @@ export function ConnectedMessageView({
   const messageInputRef = useRef<ComponentRef<typeof TextInput>>(null)
   const paneBodyRef = useRef<ComponentRef<typeof View>>(null)
   const seenMessageIdsRef = useRef<Set<string>>(new Set())
+  const knownMessagesRef = useRef>(new Map())
   const needsInitialBottomSnapRef = useRef<boolean>(true)
   const isNearBottomRef = useRef<boolean>(true)
   const [newlyArrivedIds, setNewlyArrivedIds] = useState<Set<string>>(() => new Set())
@@ -776,6 +780,7 @@ export function ConnectedMessageView({
 
   useEffect(() => {
     seenMessageIdsRef.current = new Set()
+    knownMessagesRef.current = new Map()
     needsInitialBottomSnapRef.current = true
     isNearBottomRef.current = true
     setNewlyArrivedIds(new Set())
@@ -815,7 +820,7 @@ export function ConnectedMessageView({
         setPatches((prev) => {
           const next = { ...prev }
           for (const id of deletedIds) {
-            next[id] = { ...(next[id] ?? {}), deleted: true }
+            next[id] = { ...(next[id] ?? {}), deletedForAll: true } as LocalMessagePatch
           }
           return next
         })
@@ -824,6 +829,7 @@ export function ConnectedMessageView({
       const incomingMessage = extractIncomingMessageFromEvent(event, chat.jid)
       if (incomingMessage) {
         if (incomingMessage.id) {
+          knownMessagesRef.current.set(incomingMessage.id, incomingMessage)
           setNewlyArrivedIds((prev) => {
             const next = new Set(prev)
             next.add(incomingMessage.id)
@@ -864,10 +870,33 @@ export function ConnectedMessageView({
     })
   }, [chat.jid, deviceId, matchPendingReplyForMessage, queryClient, queryKey])
 
-  const rawMessages = useMemo(
-    () => sortMessagesChronologically(query.data?.data ?? []),
-    [query.data?.data],
-  )
+  const rawMessages = useMemo(() => {
+    const base = query.data?.data ?? []
+    for (const msg of base) {
+      if (msg.id) {
+        knownMessagesRef.current.set(msg.id, msg)
+      }
+    }
+
+    const presentIds = new Set(base.map((m) => m.id).filter(Boolean))
+    const merged: MessageInfo[] = [...base]
+
+    for (const [id, p] of Object.entries(patches)) {
+      const isForAll = Boolean((p as { deletedForAll?: boolean } | undefined)?.deletedForAll)
+      if (isForAll && !presentIds.has(id)) {
+        const saved = knownMessagesRef.current.get(id)
+        if (saved) {
+          merged.push({
+            ...saved,
+            content: 'This message was deleted',
+            media_type: '',
+          })
+        }
+      }
+    }
+
+    return sortMessagesChronologically(merged)
+  }, [patches, query.data?.data])
 
   useEffect(() => {
     if (rawMessages.length === 0 || pendingRepliesRef.current.length === 0) return
@@ -888,16 +917,17 @@ export function ConnectedMessageView({
   }, [localReplyByMsgId, matchPendingReplyForMessage, rawMessages])
 
   const messages = useMemo(() => {
-    if (Object.keys(localReplyByMsgId).length === 0) return rawMessages
-    return rawMessages.map((msg) => {
-      const localTarget = msg.id ? localReplyByMsgId[msg.id] : undefined
-      if (!localTarget || msg.context_metadata) return msg
-      return {
-        ...msg,
-        context_metadata: JSON.stringify({ replied_to_id: localTarget }),
-      }
-    })
-  }, [localReplyByMsgId, rawMessages])
+    return rawMessages
+      .filter((msg) => !patches[msg.id]?.deleted)
+      .map((msg) => {
+        const localTarget = msg.id ? localReplyByMsgId[msg.id] : undefined
+        if (!localTarget || msg.context_metadata) return msg
+        return {
+          ...msg,
+          context_metadata: JSON.stringify({ replied_to_id: localTarget }),
+        }
+      })
+  }, [localReplyByMsgId, patches, rawMessages])
 
   const messagesById = useMemo(
     () => new Map(messages.map((message) => [message.id, message])),
@@ -1018,6 +1048,7 @@ export function ConnectedMessageView({
               : {}),
           }
 
+          knownMessagesRef.current.set(optimisticId, optimisticMsg)
           seenMessageIdsRef.current.add(optimisticId)
           setNewlyArrivedIds((prev) => {
             const next = new Set(prev)
