@@ -818,7 +818,7 @@ export function ConnectedMessageView({
 
   useEffect(() => {
     seenMessageIdsRef.current = new Set()
-    knownMessagesRef.current = new Map()
+    knownMessagesRef.current = new Map<string, MessageInfo>()
     needsInitialBottomSnapRef.current = true
     isNearBottomRef.current = true
     setNewlyArrivedIds(new Set())
