@@ -63,12 +63,6 @@ const MESSAGE_PAGE_SIZE = 30
 
 type ChatMessagesQueryData = Awaited<ReturnType<typeof getChatMessages>>
 
-interface PendingLocalReply {
-  repliedId: string
-  content: string
-  sentAt: number
-}
-
 const AVATAR_PALETTE = [
   { bg: '#81c784', color: '#0a3312' },
   { bg: '#ce93d8', color: '#2d0b36' },
@@ -356,13 +350,8 @@ function repliedToId(message: MessageInfo, localMap?: Record<string, string>): s
         replied_to_id?: string
         reply_to_id?: string
         reply_message_id?: string
-        stanza_id?: string
       }
-      const fromMeta =
-        parsed.replied_to_id ||
-        parsed.reply_to_id ||
-        parsed.reply_message_id ||
-        parsed.stanza_id
+      const fromMeta = parsed.replied_to_id || parsed.reply_to_id || parsed.reply_message_id
       if (fromMeta) return fromMeta
     } catch {
       // Ignore invalid JSON
@@ -683,7 +672,7 @@ export function ConnectedMessageView({
   const isNearBottomRef = useRef<boolean>(true)
   const [newlyArrivedIds, setNewlyArrivedIds] = useState<Set<string>>(() => new Set())
   const [localReplyByMsgId, setLocalReplyByMsgId] = useState<Record<string, string>>({})
-  const pendingRepliesRef = useRef<PendingLocalReply[]>([])
+  const pendingReplyQueueRef = useRef<string[]>([])
 
   const [search] = useState('')
   const [mediaOnly] = useState(false)
@@ -782,31 +771,8 @@ export function ConnectedMessageView({
     setActivePopup(null)
     setReplyTargetId(null)
     setLocalReplyByMsgId({})
-    pendingRepliesRef.current = []
+    pendingReplyQueueRef.current = []
   }, [chat.jid])
-
-  const matchPendingReplyForMessage = useCallback(
-    (msg: MessageInfo): string | undefined => {
-      if (!msg.is_from_me || !msg.id) return undefined
-      if (localReplyByMsgId[msg.id]) return localReplyByMsgId[msg.id]
-
-      const now = Date.now()
-      pendingRepliesRef.current = pendingRepliesRef.current.filter(
-        (entry) => now - entry.sentAt < 120_000,
-      )
-      if (pendingRepliesRef.current.length === 0) return undefined
-
-      const normalizedContent = (msg.content || '').trim()
-      const matchIdx = pendingRepliesRef.current.findIndex(
-        (entry) => entry.content === normalizedContent,
-      )
-      if (matchIdx < 0) return undefined
-
-      const [matched] = pendingRepliesRef.current.splice(matchIdx, 1)
-      return matched?.repliedId
-    },
-    [localReplyByMsgId],
-  )
 
   useEffect(() => {
     return onWsEvent((event) => {
@@ -829,17 +795,17 @@ export function ConnectedMessageView({
             next.add(incomingMessage.id)
             return next
           })
-
-          const matchedReplyId = matchPendingReplyForMessage(incomingMessage)
-          if (matchedReplyId) {
-            incomingMessage.context_metadata = JSON.stringify({
-              replied_to_id: matchedReplyId,
-            })
-            setLocalReplyByMsgId((prev) =>
-              prev[incomingMessage.id] === matchedReplyId
-                ? prev
-                : { ...prev, [incomingMessage.id]: matchedReplyId },
-            )
+          if (incomingMessage.is_from_me && pendingReplyQueueRef.current.length > 0) {
+            const queuedTarget = pendingReplyQueueRef.current.shift()
+            if (queuedTarget) {
+              incomingMessage.context_metadata = JSON.stringify({
+                replied_to_id: queuedTarget,
+              })
+              setLocalReplyByMsgId((prev) => ({
+                ...prev,
+                [incomingMessage.id]: queuedTarget,
+              }))
+            }
           }
         }
         queryClient.setQueryData<ChatMessagesQueryData | undefined>(queryKey, (old) =>
@@ -862,43 +828,12 @@ export function ConnectedMessageView({
         })
       }
     })
-  }, [chat.jid, deviceId, matchPendingReplyForMessage, queryClient, queryKey])
+  }, [chat.jid, deviceId, queryClient, queryKey])
 
-  const rawMessages = useMemo(
+  const messages = useMemo(
     () => sortMessagesChronologically(query.data?.data ?? []),
     [query.data?.data],
   )
-
-  useEffect(() => {
-    if (rawMessages.length === 0 || pendingRepliesRef.current.length === 0) return
-
-    const updates: Record<string, string> = {}
-    for (const msg of rawMessages) {
-      if (!msg.is_from_me || !msg.id) continue
-      if (repliedToId(msg, localReplyByMsgId)) continue
-      const matchedReplyId = matchPendingReplyForMessage(msg)
-      if (matchedReplyId) {
-        updates[msg.id] = matchedReplyId
-      }
-    }
-
-    if (Object.keys(updates).length > 0) {
-      setLocalReplyByMsgId((prev) => ({ ...prev, ...updates }))
-    }
-  }, [localReplyByMsgId, matchPendingReplyForMessage, rawMessages])
-
-  const messages = useMemo(() => {
-    if (Object.keys(localReplyByMsgId).length === 0) return rawMessages
-    return rawMessages.map((msg) => {
-      const localTarget = msg.id ? localReplyByMsgId[msg.id] : undefined
-      if (!localTarget || msg.context_metadata) return msg
-      return {
-        ...msg,
-        context_metadata: JSON.stringify({ replied_to_id: localTarget }),
-      }
-    })
-  }, [localReplyByMsgId, rawMessages])
-
   const messagesById = useMemo(
     () => new Map(messages.map((message) => [message.id, message])),
     [messages],
@@ -982,24 +917,17 @@ export function ConnectedMessageView({
       onSuccess: (response, variables) => {
         const { message: sentMessage, repliedId } = variables
         if (!response?.schedule_id) {
-          const returnedId =
-            response?.message_id ||
-            (response as { id?: string } | undefined)?.id
           const optimisticId =
-            returnedId ||
+            response?.message_id ||
+            (response as { id?: string } | undefined)?.id ||
             `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
 
           if (repliedId) {
             setLocalReplyByMsgId((prev) => ({
               ...prev,
               [optimisticId]: repliedId,
-              ...(returnedId ? { [returnedId]: repliedId } : {}),
             }))
-            pendingRepliesRef.current.push({
-              repliedId,
-              content: sentMessage.trim(),
-              sentAt: Date.now(),
-            })
+            pendingReplyQueueRef.current.push(repliedId)
           }
 
           const optimisticMsg: MessageInfo = {
