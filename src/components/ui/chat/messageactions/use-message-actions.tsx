@@ -10,13 +10,13 @@ import {
   starRequest,
   unstarRequest,
   updateRequest,
-} from '../../api/message'
-import { exec } from '../../api/request'
+} from '../../../../api/message'
+import { exec } from '../../../../api/request'
 import type {
   LocalMessagePatch,
   MessageActionKind,
-} from '../../features/chat/message-actions.helpers'
-import { useActionMutation } from '../../hooks/use-action-mutation'
+} from '../../../../features/chat/message-actions.helpers'
+import { useActionMutation } from '../../../..hooks/use-action-mutation'
 import { ForwardModal, QuickEmojiModal } from './MessageActionModals'
 
 export function useMessageActions({
