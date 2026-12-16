@@ -7,10 +7,10 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native'
-import { sendFile, sendImage } from '../../api/send'
-import { ScheduleFields } from '../../features/send/schedule-fields'
-import { useScheduleDraft } from '../../features/send/use-schedule-draft'
-import { useActionMutation } from '../../hooks/use-action-mutation'
+import { sendFile, sendImage } from '../../../../api/send'
+import { ScheduleFields } from '../../../../features/send/schedule-fields'
+import { useScheduleDraft } from '../../../../features/send/use-schedule-draft'
+import { useActionMutation } from '../../../../hooks/use-action-mutation'
 
 export function TrayMediaForm({
   mode,
