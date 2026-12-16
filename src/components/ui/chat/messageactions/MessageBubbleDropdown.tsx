@@ -1,7 +1,7 @@
 import { useRef, type ComponentRef, type RefObject } from 'react'
 import { StyleSheet, TouchableOpacity, View } from 'react-native'
 import { ChevronDown } from 'lucide-react-native'
-import type { ActiveMessagePopupState } from '../../features/chat/message-actions.helpers'
+import type { ActiveMessagePopupState } from '../../../../features/chat/message-actions.helpers'
 
 export function MessageBubbleDropdown({
   messageId,
