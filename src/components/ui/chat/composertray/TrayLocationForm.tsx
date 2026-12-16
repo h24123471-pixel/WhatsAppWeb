@@ -7,10 +7,10 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native'
-import { sendLocation } from '../../api/send'
-import { ScheduleFields } from '../../features/send/schedule-fields'
-import { useScheduleDraft } from '../../features/send/use-schedule-draft'
-import { useActionMutation } from '../../hooks/use-action-mutation'
+import { sendLocation } from '../../../../api/send'
+import { ScheduleFields } from '../../../../features/send/schedule-fields'
+import { useScheduleDraft } from '../../../../features/send/use-schedule-draft'
+import { useActionMutation } from '../../../../hooks/use-action-mutation'
 
 export function TrayLocationForm({
   phone,
