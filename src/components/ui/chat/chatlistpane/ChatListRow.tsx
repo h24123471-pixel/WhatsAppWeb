@@ -2,7 +2,7 @@ import { useMemo, useRef } from 'react'
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { useQuery } from '@tanstack/react-query'
 import { Pin } from 'lucide-react-native'
-import { getChatMessages, type ChatInfo } from '../../api/chat'
+import { getChatMessages, type ChatInfo } from '../../../../api/chat'
 import {
   extractChatListPreview,
   formatMessageWithSender,
@@ -10,10 +10,10 @@ import {
   formatWhatsAppListTime,
   isGroupJid,
 } from '../../features/chat/chat-list.helpers'
-import { chatDisplayName } from '../../features/chat/display-name'
-import { useNetInfoOnline } from '../../hooks/use-net-info-online'
-import { trackedQueryFn } from '../../lib/private-query'
-import { useConnection } from '../../stores/connection'
+import { chatDisplayName } from '../../../../features/chat/display-name'
+import { useNetInfoOnline } from '../../../../hooks/use-net-info-online'
+import { trackedQueryFn } from '../../../../lib/private-query'
+import { useConnection } from '../../../../stores/connection'
 import { ChatAvatar } from './ChatAvatar'
 
 export function ChatListRow({
