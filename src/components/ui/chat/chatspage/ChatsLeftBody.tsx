@@ -1,7 +1,7 @@
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { MessageSquarePlus, Sparkles } from 'lucide-react-native'
-import type { ChatInfo } from '../../api/chat'
-import { ConnectedChatList } from '../chats/chat-list-pane'
+import type { ChatInfo } from '../../../../api/chat'
+import { ConnectedChatList } from '../../../chats/chat-list-pane'
 
 export function ChatsLeftBody({
   deviceId,
