@@ -27,7 +27,7 @@ import {
   type ActiveMessagePopupState,
   type MessageActionKind,
   type PanePopupBounds,
-} from '../../features/chat/message-actions.helpers'
+} from '../../../../features/chat/message-actions.helpers'
 
 export function RightPaneMessagePopup({
   popup,
