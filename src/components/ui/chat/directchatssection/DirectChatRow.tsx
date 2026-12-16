@@ -1,10 +1,10 @@
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
-import type { ChatInfo } from '../../api/chat'
+import type { ChatInfo } from '../../../../api/chat'
 import {
   formatWhatsAppListTime,
   getChatUnreadCount,
-} from '../../features/chat/direct-chats.helpers'
-import { chatDisplayName } from '../../features/chat/display-name'
+} from '../../../../features/chat/direct-chats.helpers'
+import { chatDisplayName } from '../../.././features/chat/display-name'
 import { ChatAvatar } from './DirectChatAvatar'
 
 export function DirectChatRow({
