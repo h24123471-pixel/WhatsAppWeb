@@ -8,10 +8,10 @@ import {
   View,
 } from 'react-native'
 import { X } from 'lucide-react-native'
-import { sendPoll } from '../../api/send'
-import { ScheduleFields } from '../../features/send/schedule-fields'
-import { useScheduleDraft } from '../../features/send/use-schedule-draft'
-import { useActionMutation } from '../../hooks/use-action-mutation'
+import { sendPoll } from '../../../../api/send'
+import { ScheduleFields } from '../../../../features/send/schedule-fields'
+import { useScheduleDraft } from '../../../../features/send/use-schedule-draft'
+import { useActionMutation } from '../../../../hooks/use-action-mutation'
 
 export function TrayPollForm({
   phone,
