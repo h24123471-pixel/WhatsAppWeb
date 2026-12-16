@@ -53,7 +53,7 @@ export function useChatMessagesSync({
   const connectionId = useConnection((state) => state.connectionId)
   const networkOnline = useNetInfoOnline()
 
-  const knownMessagesRef = useRef>(new Map())
+  const knownMessagesRef = useRef(new Map())
   const pendingRepliesRef = useRef<PendingLocalReply[]>([])
 
   const [search] = useState('')
