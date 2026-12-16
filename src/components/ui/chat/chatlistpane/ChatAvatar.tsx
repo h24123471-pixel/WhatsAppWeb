@@ -1,13 +1,13 @@
 import { Image, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native'
 import { useQuery } from '@tanstack/react-query'
 import { Check } from 'lucide-react-native'
-import type { ChatInfo } from '../../api/chat'
-import { getUserAvatar } from '../../api/user'
-import { avatarStyleFor } from '../../features/chat/chat-list.helpers'
-import { chatDisplayName } from '../../features/chat/display-name'
-import { useNetInfoOnline } from '../../hooks/use-net-info-online'
-import { trackedQueryFn } from '../../lib/private-query'
-import { useConnection } from '../../stores/connection'
+import type { ChatInfo } from '../../../../api/chat'
+import { getUserAvatar } from '../../../../api/user'
+import { avatarStyleFor } from '../../../../features/chat/chat-list.helpers'
+import { chatDisplayName } from '../../../../features/chat/display-name'
+import { useNetInfoOnline } from '../../../../hooks/use-net-info-online'
+import { trackedQueryFn } from '../../../../lib/private-query'
+import { useConnection } from '../../../../stores/connection'
 
 export function ChatAvatar({
   chat,
