@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native'
 import { X } from 'lucide-react-native'
-import { PICKER_EMOJIS } from '../../features/chat/message-actions.helpers'
+import { PICKER_EMOJIS } from '../../../../features/chat/message-actions.helpers'
 
 export function QuickEmojiModal({
   messageId,
