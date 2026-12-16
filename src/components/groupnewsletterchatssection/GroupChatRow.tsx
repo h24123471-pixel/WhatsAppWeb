@@ -1,14 +1,14 @@
 import { useMemo } from 'react'
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { useQuery } from '@tanstack/react-query'
-import { getChatMessages, type ChatInfo } from '../../api/chat'
-import { chatDisplayName } from '../../features/chat/display-name'
+import { getChatMessages, type ChatInfo } from '../../../../api/chat'
+import { chatDisplayName } from '../../../../features/chat/display-name'
 import {
   extractFallbackFromMessage,
   extractGroupLastMessagePreview,
-} from '../../features/chat/group-newsletter-chats.helpers'
-import { connectionPlaceholder, trackedQueryFn } from '../../lib/private-query'
-import { useConnection } from '../../stores/connection'
+} from '../../../../features/chat/group-newsletter-chats.helpers'
+import { connectionPlaceholder, trackedQueryFn } from '../../../../lib/private-query'
+import { useConnection } from '../../../../stores/connection'
 import { ChatAvatar, formatWhatsAppListTime } from '../chats/direct-chats-section'
 
 export function GroupChatRow({
