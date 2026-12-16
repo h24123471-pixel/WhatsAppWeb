@@ -160,7 +160,7 @@ export function useChatMessagesSync({
           }
         }
         queryClient.setQueryData<ChatMessagesQueryData | undefined>(queryKey, (old) =>
-          upsertMessageIntoCache(old, incomingMessage),
+          upsertMessageIntoCache(old, incomingMessage) as ChatMessagesQueryData | undefined,
         )
       }
 
@@ -330,7 +330,7 @@ export function useChatMessagesSync({
             return next
           })
           queryClient.setQueryData<ChatMessagesQueryData | undefined>(queryKey, (old) =>
-            upsertMessageIntoCache(old, optimisticMsg),
+            upsertMessageIntoCache(old, optimisticMsg) as ChatMessagesQueryData | undefined,
           )
         }
         setDraft('')
