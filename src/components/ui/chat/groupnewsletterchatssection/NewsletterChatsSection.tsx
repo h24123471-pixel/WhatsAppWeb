@@ -7,15 +7,15 @@ import {
   View,
 } from 'react-native'
 import { useQuery } from '@tanstack/react-query'
-import { listChats, type ChatInfo } from '../../api/chat'
-import { chatListQueryKey } from '../../features/chat/device-scope'
-import { chatDisplayName } from '../../features/chat/display-name'
+import { listChats, type ChatInfo } from '../../../../api/chat'
+import { chatListQueryKey } from '../../../../features/chat/device-scope'
+import { chatDisplayName } from '../../../../features/chat/display-name'
 import {
   extractNewsletterLastMessagePreview,
   isNewsletterChat,
-} from '../../features/chat/group-newsletter-chats.helpers'
-import { connectionPlaceholder, trackedQueryFn } from '../../lib/private-query'
-import { useConnection } from '../../stores/connection'
+} from '../../../../features/chat/group-newsletter-chats.helpers'
+import { connectionPlaceholder, trackedQueryFn } from '../../../../lib/private-query'
+import { useConnection } from '../../../../stores/connection'
 import {
   ChatAvatar,
   formatWhatsAppListTime,
