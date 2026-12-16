@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native'
-import { BUBBLE_BODY_TEXT } from '../../features/chat/message-actions.helpers'
+import { BUBBLE_BODY_TEXT } from '../../../../features/chat/message-actions.helpers'
 
 export function BubbleEditForm({
   initialText,
