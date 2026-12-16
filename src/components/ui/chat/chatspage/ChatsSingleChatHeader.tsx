@@ -1,9 +1,9 @@
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { ArrowLeft } from 'lucide-react-native'
-import type { ChatInfo } from '../../api/chat'
-import { ChatControls } from '../../features/chat/chat-controls'
-import { chatDisplayName } from '../../features/chat/display-name'
-import { ChatAvatar } from '../chats/chat-list-pane'
+import type { ChatInfo } from '../../../../api/chat'
+import { ChatControls } from '../../../../features/chat/chat-controls'
+import { chatDisplayName } from '../../../../features/chat/display-name'
+import { ChatAvatar } from '../../../chats/chat-list-pane'
 
 export function ChatsSingleChatHeader({
   chat,
