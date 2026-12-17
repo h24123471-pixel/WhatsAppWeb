@@ -1,14 +1,14 @@
 import { memo, type ComponentRef } from 'react'
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { Star } from 'lucide-react-native'
-import type { MessageInfo } from '../../api/chat'
-import { FormattedText } from '../../features/chat/formatted-text'
-import { MessageMedia } from '../../features/chat/message-media'
+import type { MessageInfo } from '../../../../api/chat'
+import { FormattedText } from '../../../../features/chat/formatted-text'
+import { MessageMedia } from '../../../../features/chat/message-media'
 import {
   formatBubbleTime,
   formatSenderLabel,
   senderColorFor,
-} from '../../features/chat/message-pane-helpers'
+} from '../../../../features/chat/message-pane-helpers'
 import {
   BubbleEditForm,
   DELETED_MESSAGE_TEXT,
@@ -16,7 +16,7 @@ import {
   MessageBubbleDropdown,
   type ActiveMessagePopupState,
   type LocalMessagePatch,
-} from '../chats/message-actions-sheet'
+} from '../../../chats/message-actions-sheet'
 import { SenderAvatar } from './SenderAvatar'
 
 export const MessageBubble = memo(function MessageBubble({
