@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Alert, StyleSheet, Text, View } from 'react-native'
+import { Alert, StyleSheet, View } from 'react-native'
 import { useQueryClient } from '@tanstack/react-query'
 import type { AppRoute } from '../app'
 import { archiveChat, pinChat, type ChatInfo } from '../api/chat'
 import { ConnectedChatList } from '../components/chats/chat-list-pane'
-import { ConnectedMessageView } from '../components/chats/message-pane'
-import { ChatsLeftBody } from '../components/ui/chat/chatspage/ChatsLeftBody'
+import { ChatLeftPane } from '../components/ui/chat/chatspage/ChatLeftPane'
+import { ChatsRightPane } from '../components/ui/chat/chatspage/ChatsRightPane'
 import { ChatsSingleChatHeader } from '../components/ui/chat/chatspage/ChatsSingleChatHeader'
-import { ChatsHeaderBar } from '../components/shared/chats-header-bar'
 import { SplitScreenShell } from '../components/shared/split-screen-shell'
-import { WhatsAppBottomNav, type WhatsAppNavTab } from '../components/shared/whatsapp-bottom-nav'
+import { type WhatsAppNavTab } from '../components/shared/whatsapp-bottom-nav'
 import {
   countOtherUnreadChats,
   invalidateChatsQueries,
@@ -224,7 +223,6 @@ export default function ChatsPage({
     )
   }
 
-  const anySelectedPinned = selectedJids.some((jid) => Boolean(pinnedMap[jid]))
   const chatsUnreadCount = countOtherUnreadChats(localUnread, selected?.jid)
 
   const singleChatHeader = selected ? (
@@ -232,96 +230,64 @@ export default function ChatsPage({
       chat={selected}
       deviceId={device}
       onBack={() => setMobileChatOpen(false)}
-      showBackButton
     />
   ) : undefined
 
-  const dualChatHeader = selected ? (
-    <ChatsSingleChatHeader
-      chat={selected}
-      deviceId={device}
-      showBackButton={false}
-    />
-  ) : undefined
-
-  const leftHeader = (
-    <ChatsHeaderBar
-      deviceId={device}
-      selectedCount={selectedJids.length}
-      anySelectedPinned={anySelectedPinned}
-      viewingArchived={viewingArchived}
-      showSearch={showSearch}
-      isActing={isActing}
-      onClearSelection={clearSelection}
-      onPinSelected={(pinned) => void handlePinSelected(pinned)}
-      onArchiveToggleSelected={() => void handleArchiveToggleSelected()}
-      onExitArchived={() => {
-        clearSelection()
-        setViewingArchived(false)
-      }}
-      onToggleSearch={() => setShowSearch((prev) => !prev)}
-      onNavigateProfile={handleProfileMenuNavigate}
-    />
-  )
-
-  const leftBody = (
-    <ChatsLeftBody
+  const leftPane = (
+    <ChatLeftPane
       deviceId={device}
       selectedJid={selected?.jid ?? null}
       onSelectChat={handleSelect}
       showSearch={showSearch}
+      onToggleSearch={() => setShowSearch((prev) => !prev)}
       onOpenSearch={() => setShowSearch(true)}
       onOpenContact={onOpenContact}
       selectedJids={selectedJids}
       onToggleSelect={handleToggleSelect}
+      onClearSelection={clearSelection}
       pinnedMap={pinnedMap}
       archivedJids={archivedJids}
       localUnread={localUnread}
       onClearUnread={onClearUnread}
       viewingArchived={viewingArchived}
-      onOpenArchived={() => {
+      onEnterArchived={() => {
         clearSelection()
         setViewingArchived(true)
       }}
+      onExitArchived={() => {
+        clearSelection()
+        setViewingArchived(false)
+      }}
       onArchivedCountChange={setArchivedCount}
+      isActing={isActing}
+      onPinSelected={(pinned) => void handlePinSelected(pinned)}
+      onArchiveToggleSelected={() => void handleArchiveToggleSelected()}
+      onNavigateProfile={handleProfileMenuNavigate}
+      chatsUnreadCount={chatsUnreadCount}
+      onNavigateTab={onNavigateTab}
     />
   )
 
-  const rightContent = selected ? (
-    <ConnectedMessageView
-      key={`${device}:${selected.jid}`}
-      chat={selected}
+  const rightContent = (
+    <ChatsRightPane
       deviceId={device}
+      selectedChat={selected}
+      mobileChatOpen={mobileChatOpen}
       onOpenActiveChats={handleOpenActiveChats}
-      hideHeaderBar={mobileChatOpen || Boolean(selected)}
     />
-  ) : (
-    <View style={styles.emptyConversation}>
-      <Text maxFontSizeMultiplier={1.15} style={styles.emptyConversationText}>
-        Select a conversation from the list on the left
-      </Text>
-    </View>
   )
 
   return (
     <SplitScreenShell
-      leftHeader={leftHeader}
-      leftBody={leftBody}
+      leftHeader={null}
+      leftBody={leftPane}
       rightContent={rightContent}
-      dualScreenHeader={dualChatHeader}
       showSingleDetail={mobileChatOpen && Boolean(selected)}
       singleDetailHeader={singleChatHeader}
       cardConfig={{
         cardBorderWidth: 0,
         cardBorderRadius: 0,
       }}
-      leftBottomNav={
-        <WhatsAppBottomNav
-          activeTab="chats"
-          chatsUnreadCount={chatsUnreadCount}
-          onSelectTab={(tab) => onNavigateTab?.(tab)}
-        />
-      }
     />
   )
 }
@@ -332,16 +298,5 @@ const styles = StyleSheet.create({
     backgroundColor: '#0b141a',
     paddingHorizontal: 14,
     paddingVertical: 24,
-  },
-  emptyConversation: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 16,
-  },
-  emptyConversationText: {
-    fontSize: 12.5,
-    color: '#8696a0',
-    textAlign: 'center',
   },
 })
