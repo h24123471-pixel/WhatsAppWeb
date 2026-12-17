@@ -4,16 +4,17 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native'
 import type { ChatInfo } from '../../../api/chat'
 import type { NewsletterMetadata } from '../../../api/newsletter'
+import { MessageComposer } from '../../chats/message-composer'
 import { ChatControls } from '../../../features/chat/chat-controls'
 import { senderDisplayName } from '../../../features/chat/display-name'
 import { FormattedText } from '../../../features/chat/formatted-text'
 import { MessageMedia } from '../../../features/chat/message-media'
+import { isChannelAdmin } from '../../../features/newsletter/channel'
+import { useScheduleDraft } from '../../../features/send/use-schedule-draft'
 import {
   formatChannelMessageMetaTime,
   resolveNewsletterFollowersLabel,
@@ -34,6 +35,7 @@ export function ChannelDetailPane({
   deviceId,
 }: ChannelDetailPaneProps) {
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null)
+  const { draft: scheduleDraft, patch: patchSchedule } = useScheduleDraft()
   const {
     isLoading,
     messages,
@@ -44,6 +46,10 @@ export function ChannelDetailPane({
     isSending,
   } = useChannelMessages(chat, deviceId)
 
+  const role = meta?.viewer_metadata?.role?.trim().toUpperCase()
+  const isOwnerOrAdmin =
+    role === 'OWNER' || role === 'ADMIN' || isChannelAdmin(meta)
+
   const title = resolveNewsletterTitle(resolvedChat, meta)
   const isVerified = meta?.thread_metadata?.verification === 'verified'
   const followersLabel = resolveNewsletterFollowersLabel(meta)
@@ -53,6 +59,11 @@ export function ChannelDetailPane({
       scrollRef.current?.scrollToEnd({ animated: false })
     })
   }, [chat.jid, messages.length])
+
+  const onSendChannelMessage = (trimmedMessage: string) => {
+    setDraft(trimmedMessage)
+    void handleSend()
+  }
 
   return (
     <View style={styles.detailRoot}>
@@ -130,41 +141,17 @@ export function ChannelDetailPane({
           )}
         </ScrollView>
 
-        <View style={styles.composerWrap}>
-          <TextInput
-            style={styles.composerInput}
-            placeholder="Post to channel..."
-            placeholderTextColor="#8696a0"
-            value={draft}
-            onChangeText={setDraft}
-            returnKeyType="send"
-            onSubmitEditing={handleSend}
+        {isOwnerOrAdmin ? (
+          <MessageComposer
+            canCompose={true}
+            draft={draft}
+            onDraftChange={setDraft}
+            onSendMessage={onSendChannelMessage}
+            isSending={isSending}
+            scheduleDraft={scheduleDraft}
+            onPatchSchedule={patchSchedule}
           />
-          <TouchableOpacity
-            style={[
-              styles.sendBtn,
-              draft.trim().length > 0 && !isSending && styles.sendBtnReady,
-            ]}
-            disabled={isSending || !draft.trim()}
-            onPress={handleSend}
-            activeOpacity={0.8}
-            accessibilityRole="button"
-            accessibilityLabel="Post to channel"
-          >
-            {isSending ? (
-              <ActivityIndicator size="small" color="#0b141a" />
-            ) : (
-              <Text
-                style={[
-                  styles.sendGlyph,
-                  draft.trim().length > 0 && styles.sendGlyphReady,
-                ]}
-              >
-                ➤
-              </Text>
-            )}
-          </TouchableOpacity>
-        </View>
+        ) : null}
       </View>
     </View>
   )
@@ -283,42 +270,5 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
     color: '#8696a0',
     paddingHorizontal: 2,
-  },
-  composerWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: '#111b21',
-    borderTopWidth: 1,
-    borderTopColor: '#222e35',
-    padding: 10,
-  },
-  composerInput: {
-    flex: 1,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#202c33',
-    paddingHorizontal: 14,
-    fontSize: 14,
-    color: '#e9edef',
-  },
-  sendBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#2a3942',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sendBtnReady: {
-    backgroundColor: '#25d366',
-  },
-  sendGlyph: {
-    fontSize: 15,
-    color: '#8696a0',
-  },
-  sendGlyphReady: {
-    color: '#0b141a',
-    fontWeight: '700',
   },
 })
