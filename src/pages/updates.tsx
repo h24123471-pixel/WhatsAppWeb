@@ -1,7 +1,7 @@
 import type { ChatInfo } from '../api/chat'
 import type { NewsletterMetadata } from '../api/newsletter'
 import type { WhatsAppNavTab } from '../components/shared/whatsapp-bottom-nav'
-import { UpdatesScreenBody } from '../components/update/UpdatesScreenBody'
+import { UpdatesScreenBody } from '../components/updates/UpdatesScreenBody'
 import { BroadcastStatusSection } from '../components/updates/broadcast-status-section'
 import {
   ChannelDetailPane,
