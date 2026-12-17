@@ -13,8 +13,8 @@ import { ChatControls } from '../../features/chat/chat-controls'
 import { dayKey, formatWhatsAppDateDivider } from '../../features/chat/message-pane-helpers'
 import { useChatMessagesSync } from '../../hooks/use-chat-messages-sync'
 import { useChatScroll } from '../../hooks/use-chat-scroll'
-import { AnimatedBubbleEntrance } from '../messagepane/AnimatedBubbleEntrance'
-import { MessageBubble } from '../messagepane/MessageBubble'
+import { AnimatedBubbleEntrance } from '../ui/chat/messagepane/AnimatedBubbleEntrance'
+import { MessageBubble } from '../ui/chat/messagepane/MessageBubble'
 import { ChatAvatar } from './chat-list-pane'
 import {
   RightPaneMessagePopup,
