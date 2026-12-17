@@ -9,7 +9,7 @@ export {
   type MessageActionKind,
   type PanePopupBounds,
 } from '../../features/chat/message-actions.helpers'
-export { BubbleEditForm } from '../messageactions/BubbleEditForm'
-export { MessageBubbleDropdown } from '../messageactions/MessageBubbleDropdown'
-export { RightPaneMessagePopup } from '../messageactions/RightPaneMessagePopup'
-export { useMessageActions } from '../messageactions/use-message-actions'
+export { BubbleEditForm } from '../ui/chat/messageactions/BubbleEditForm'
+export { MessageBubbleDropdown } from '../ui/chat/messageactions/MessageBubbleDropdown'
+export { RightPaneMessagePopup } from '../ui/chat/messageactions/RightPaneMessagePopup'
+export { useMessageActions } from '../ui/chat/messageactions/use-message-actions'
