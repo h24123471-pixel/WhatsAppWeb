@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import {
   ActivityIndicator,
+  Alert,
   Image,
   Modal,
   Pressable,
@@ -24,6 +25,7 @@ import {
   type NewsletterMessagesResponse,
   type NewsletterMetadata,
 } from '../../api/newsletter'
+import { MessageComposer } from '../../components/message-composer'
 import { useActionMutation } from '../../hooks/use-action-mutation'
 import { useAppInfo } from '../../hooks/use-app-info'
 import { useSelectedDevice } from '../../hooks/use-device-guard'
@@ -32,7 +34,8 @@ import { formatBytes, formatDate } from '../../lib/format'
 import { trackedQueryFn } from '../../lib/private-query'
 import { rerootServerUrl } from '../../lib/url'
 import { useConnection } from '../../stores/connection'
-import { channelName } from './channel'
+import { useScheduleDraft } from '../send/use-schedule-draft'
+import { channelName, isChannelAdmin } from './channel'
 import { LiveUpdatesSwitch } from './live-updates'
 
 const PAGE_SIZE = 20
@@ -48,6 +51,8 @@ export function ChannelMessagesSheet({
   onOpenChange: (open: boolean) => void
   onOpenMedia?: OpenExternalMediaHandler
 }) {
+  const canCompose = isChannelAdmin(channel)
+
   return (
     <Modal
       visible={Boolean(channel)}
@@ -82,21 +87,60 @@ export function ChannelMessagesSheet({
               <ChannelMessages
                 key={channel.id}
                 newsletterId={channel.id}
+                canCompose={canCompose}
                 onOpenMedia={onOpenMedia}
               />
             ) : null}
           </ScrollView>
+
+          {channel && canCompose ? (
+            <ChannelComposeSection key={`compose-${channel.id}`} newsletterId={channel.id} />
+          ) : null}
         </Pressable>
       </Pressable>
     </Modal>
   )
 }
 
+function ChannelComposeSection({ newsletterId }: { newsletterId: string }) {
+  const [draft, setDraft] = useState('')
+  const [isSending, setIsSending] = useState(false)
+  const { draft: scheduleDraft, patch: patchSchedule } = useScheduleDraft()
+
+  const handleSendMessage = (trimmedMessage: string) => {
+    if (!trimmedMessage || isSending) return
+    setIsSending(true)
+    try {
+      // Unganisha API ya kutuma ujumbe wa channel hapa (kwa mfano sendNewsletterMessage)
+      Alert.alert('Channel Compose', `Ready to send to ${newsletterId}: ${trimmedMessage}`)
+      setDraft('')
+    } finally {
+      setIsSending(false)
+    }
+  }
+
+  return (
+    <View style={styles.composeFooter}>
+      <MessageComposer
+        canCompose={true}
+        draft={draft}
+        onDraftChange={setDraft}
+        onSendMessage={handleSendMessage}
+        isSending={isSending}
+        scheduleDraft={scheduleDraft}
+        onPatchSchedule={patchSchedule}
+      />
+    </View>
+  )
+}
+
 function ChannelMessages({
   newsletterId,
+  canCompose,
   onOpenMedia,
 }: {
   newsletterId: string
+  canCompose: boolean
   onOpenMedia?: OpenExternalMediaHandler
 }) {
   const device = useSelectedDevice()
@@ -185,6 +229,10 @@ function ChannelMessages({
           )}
         </TouchableOpacity>
       </View>
+
+      {canCompose ? null : (
+        <Text style={styles.mutedText}>View-only channel (Admin or Owner required to post).</Text>
+      )}
 
       {query.isLoading ? <View style={styles.skeletonBox} /> : null}
 
@@ -426,6 +474,11 @@ const styles = StyleSheet.create({
   sheetContent: {
     padding: 16,
     paddingBottom: 28,
+  },
+  composeFooter: {
+    borderTopWidth: 1,
+    borderTopColor: '#222e35',
+    backgroundColor: '#111b21',
   },
   messagesContainer: {
     flexDirection: 'column',
