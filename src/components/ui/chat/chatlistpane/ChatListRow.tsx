@@ -9,7 +9,7 @@ import {
   formatPreviewKind,
   formatWhatsAppListTime,
   isGroupJid,
-} from '../../features/chat/chat-list.helpers'
+} from '../../../../features/chat/chat-list.helpers'
 import { chatDisplayName } from '../../../../features/chat/display-name'
 import { useNetInfoOnline } from '../../../../hooks/use-net-info-online'
 import { trackedQueryFn } from '../../../../lib/private-query'
