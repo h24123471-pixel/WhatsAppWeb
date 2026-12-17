@@ -16,9 +16,9 @@ import {
 } from '../../features/chat/direct-chats.helpers'
 import { connectionPlaceholder, trackedQueryFn } from '../../lib/private-query'
 import { useConnection } from '../../stores/connection'
-import { DirectChatRow } from '../directchatssection/DirectChatRow'
+import { DirectChatRow } from '../ui/chat/directchatssection/DirectChatRow'
 
-export { ChatAvatar } from '../directchatssection/DirectChatAvatar'
+export { ChatAvatar } from '../ui/chat/directchatssection/DirectChatAvatar'
 export {
   formatWhatsAppListTime,
   getChatUnreadCount,
