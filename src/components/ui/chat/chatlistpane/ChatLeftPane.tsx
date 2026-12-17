@@ -2,7 +2,7 @@ import { StyleSheet, View } from 'react-native'
 import type { ChatInfo } from '../../../../api/chat'
 import { ChatsHeaderBar } from '../../../shared/chats-header-bar'
 import { WhatsAppBottomNav, type WhatsAppNavTab } from '../../../shared/whatsapp-bottom-nav'
-import { ChatsLeftBody } from './ChatsLeftBody'
+import { ChatsLeftBody } from '../chatspage/ChatsLeftBody'
 
 export interface ChatLeftPaneProps {
   deviceId: string
