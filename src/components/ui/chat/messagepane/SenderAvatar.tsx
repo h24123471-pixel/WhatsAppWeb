@@ -2,11 +2,11 @@ import { memo } from 'react'
 import { Image, StyleSheet, Text, View } from 'react-native'
 import { useQuery } from '@tanstack/react-query'
 import { User } from 'lucide-react-native'
-import { getUserAvatar } from '../../api/user'
-import { senderAvatarPaletteFor } from '../../features/chat/message-pane-helpers'
-import { useNetInfoOnline } from '../../hooks/use-net-info-online'
-import { connectionPlaceholder, trackedQueryFn } from '../../lib/private-query'
-import { useConnection } from '../../stores/connection'
+import { getUserAvatar } from '../../../../api/user'
+import { senderAvatarPaletteFor } from '../../.../../features/chat/message-pane-helpers'
+import { useNetInfoOnline } from '../../../../hooks/use-net-info-online'
+import { connectionPlaceholder, trackedQueryFn } from '../../../../lib/private-query'
+import { useConnection } from '../../../../stores/connection'
 
 export const SenderAvatar = memo(function SenderAvatar({
   senderJid,
