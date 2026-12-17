@@ -43,7 +43,7 @@ export {
   isGroupJid,
   isSameChatJid,
 } from '../../features/chat/chat-list.helpers'
-export { ChatAvatar } from '../chatlistpane/ChatAvatar'
+export { ChatAvatar } from '../ui/chat/chatlistpane/ChatAvatar'
 
 type ChatListQueryData = Awaited<ReturnType<typeof listChats>>
 
