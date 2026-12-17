@@ -29,9 +29,9 @@ import { classifyWsEvent, onWsEvent } from '../../lib/events'
 import { isZeroTime } from '../../lib/format'
 import { trackedQueryFn } from '../../lib/private-query'
 import { useConnection } from '../../stores/connection'
-import { ChatListFilters } from '../chatlistpane/ChatListFilters'
-import { ChatListRow } from '../chatlistpane/ChatListRow'
-import { ChatListSkeleton } from '../chatlistpane/ChatListSkeleton'
+import { ChatListFilters } from '../ui/chat/chatlistpane/ChatListFilters'
+import { ChatListRow } from '../ui/chat/chatlistpane/ChatListRow'
+import { ChatListSkeleton } from '../ui/chat/chatlistpane/ChatListSkeleton'
 
 export {
   AVATAR_PALETTE,
