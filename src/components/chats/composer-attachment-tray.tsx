@@ -12,14 +12,14 @@ import {
   QUICK_REPLIES,
   TRAY_ITEMS,
   type ComposerTrayActionId,
-} from '../composertray/tray-items.config'
-import { TrayActionIcon } from '../composertray/TrayActionIcon'
-import { TrayContactForm } from '../composertray/TrayContactForm'
-import { TrayLocationForm } from '../composertray/TrayLocationForm'
-import { TrayMediaForm } from '../composertray/TrayMediaForm'
-import { TrayPollForm } from '../composertray/TrayPollForm'
+} from '../ui/chat/composertray/tray-items.config'
+import { TrayActionIcon } from '../ui/chat/composertray/TrayActionIcon'
+import { TrayContactForm } from '../ui/chat/composertray/TrayContactForm'
+import { TrayLocationForm } from '../ui/chat/composertray/TrayLocationForm'
+import { TrayMediaForm } from '../ui/chat/composertray/TrayMediaForm'
+import { TrayPollForm } from '../ui/chat/composertray/TrayPollForm'
 
-export type { ComposerTrayActionId } from '../composertray/tray-items.config'
+export type { ComposerTrayActionId } from '../ui/chat/composertray/tray-items.config'
 
 interface ComposerAttachmentTrayProps {
   open: boolean
