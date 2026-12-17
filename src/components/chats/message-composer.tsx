@@ -36,6 +36,7 @@ interface MessageComposerProps {
   onPatchSchedule: SchedulePatchFn
   inputRef?: RefObject<TextInputHandle | null>
   attachEnabled?: 0 | 1 | boolean
+  canCompose?: boolean
   replyTarget?: ComposerReplyTarget | null
   onCancelReply?: () => void
   onOpenEmoji?: () => void
@@ -54,6 +55,7 @@ export function MessageComposer({
   onPatchSchedule,
   inputRef,
   attachEnabled,
+  canCompose = true,
   replyTarget,
   onCancelReply,
   onOpenEmoji,
@@ -94,6 +96,10 @@ export function MessageComposer({
       setShowTray(false)
     }
   }, [canAttach, showTray])
+
+  if (!canCompose) {
+    return null
+  }
 
   const submitDraft = () => {
     const trimmed = draft.trim()
