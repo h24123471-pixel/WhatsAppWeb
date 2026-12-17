@@ -8,7 +8,7 @@ export function useUpdatesChannelSelection(device: string | null | undefined) {
   const [selectedMeta, setSelectedMeta] = useState<NewsletterMetadata | undefined>(undefined)
   const [mobileChannelOpen, setMobileChannelOpen] = useState(false)
 
-  const selectedChannel = selectedChatForDevice(selection, device)
+  const selectedChannel = selectedChatForDevice(selection, device ?? null)
 
   useEffect(() => {
     if (!selectedChannel) {
