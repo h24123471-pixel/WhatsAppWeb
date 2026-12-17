@@ -9,7 +9,7 @@ import {
 } from '../../../../features/chat/group-newsletter-chats.helpers'
 import { connectionPlaceholder, trackedQueryFn } from '../../../../lib/private-query'
 import { useConnection } from '../../../../stores/connection'
-import { ChatAvatar, formatWhatsAppListTime } from '../chats/direct-chats-section'
+import { ChatAvatar, formatWhatsAppListTime } from '../../../chats/direct-chats-section'
 
 export function GroupChatRow({
   chat,
