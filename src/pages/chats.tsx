@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import type { AppRoute } from '../app'
 import { archiveChat, pinChat, type ChatInfo } from '../api/chat'
 import { ConnectedChatList } from '../components/chats/chat-list-pane'
-import { ChatLeftPane } from '../components/ui/chat/chatspage/ChatLeftPane'
+import { ChatLeftPane } from '../components/ui/chat/chatlistpane/ChatLeftPane'
 import { ChatsRightPane } from '../components/ui/chat/chatspage/ChatsRightPane'
 import { ChatsSingleChatHeader } from '../components/ui/chat/chatspage/ChatsSingleChatHeader'
 import { SplitScreenShell } from '../components/shared/split-screen-shell'
@@ -260,7 +260,7 @@ export default function ChatsPage({
       }}
       onArchivedCountChange={setArchivedCount}
       isActing={isActing}
-      onPinSelected={(pinned) => void handlePinSelected(pinned)}
+      onPinSelected={(pinned: boolean) => void handlePinSelected(pinned)}
       onArchiveToggleSelected={() => void handleArchiveToggleSelected()}
       onNavigateProfile={handleProfileMenuNavigate}
       chatsUnreadCount={chatsUnreadCount}
