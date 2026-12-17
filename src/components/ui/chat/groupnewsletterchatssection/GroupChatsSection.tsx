@@ -6,7 +6,7 @@ import { chatListQueryKey } from '../../../../features/chat/device-scope'
 import { isGroupChat } from '../../../../features/chat/group-newsletter-chats.helpers'
 import { connectionPlaceholder, trackedQueryFn } from '../../../../lib/private-query'
 import { useConnection } from '../../../../stores/connection'
-import { hasChattedActivity, sortChatsNewestFirst } from '../chats/direct-chats-section'
+import { hasChattedActivity, sortChatsNewestFirst } from '../../../chats/direct-chats-section'
 import { GroupChatRow } from './GroupChatRow'
 
 export function GroupChatsSection({
@@ -50,7 +50,7 @@ export function GroupChatsSection({
 
   const groupChats = useMemo(() => {
     const filtered = (query.data?.data ?? []).filter(
-      (chat) => isGroupChat(chat) && hasChattedActivity(chat),
+      (chat: ChatInfo) => isGroupChat(chat) && hasChattedActivity(chat),
     )
     return sortChatsNewestFirst(filtered)
   }, [query.data?.data])
@@ -70,7 +70,7 @@ export function GroupChatsSection({
       ) : groupChats.length === 0 ? (
         <Text style={styles.emptyText}>No active groups yet</Text>
       ) : (
-        groupChats.map((chat) => (
+        groupChats.map((chat: ChatInfo) => (
           <GroupChatRow
             key={chat.jid}
             chat={chat}
