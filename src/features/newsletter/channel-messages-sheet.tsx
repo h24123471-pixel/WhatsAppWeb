@@ -25,7 +25,7 @@ import {
   type NewsletterMessagesResponse,
   type NewsletterMetadata,
 } from '../../api/newsletter'
-import { MessageComposer } from '../../components/chat/message-composer'
+import { MessageComposer } from '../../components/chats/message-composer'
 import { useActionMutation } from '../../hooks/use-action-mutation'
 import { useAppInfo } from '../../hooks/use-app-info'
 import { useSelectedDevice } from '../../hooks/use-device-guard'
