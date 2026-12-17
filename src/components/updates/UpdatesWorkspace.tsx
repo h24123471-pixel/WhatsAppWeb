@@ -2,11 +2,6 @@ import { useEffect, useState } from 'react'
 import { Image, ScrollView, StyleSheet, Text, View } from 'react-native'
 import type { ChatInfo } from '../../api/chat'
 import type { NewsletterMetadata } from '../../api/newsletter'
-import { BroadcastStatusSection } from '../updates/broadcast-status-section'
-import {
-  ChannelDetailPane,
-  NewsletterChannelSection,
-} from '../updates/newsletter-channel-section'
 import { WhatsAppBottomNav, type WhatsAppNavTab } from '../shared/whatsapp-bottom-nav'
 import { SplitScreenShell } from '../shared/split-screen-shell'
 import { chatDisplayName } from '../../features/chat/display-name'
@@ -15,11 +10,22 @@ import { DeviceGuard, useSelectedDevice } from '../../hooks/use-device-guard'
 import { useDeviceAvatar } from '../../hooks/use-device-avatar'
 import { useDevices } from '../../hooks/use-devices'
 
-export interface UpdatesWorkspaceProps {
+export interface UpdatesScreenBodyProps {
   onNavigateTab?: (tab: WhatsAppNavTab) => void
+  renderBroadcastSection: (deviceId: string) => React.ReactNode
+  renderChannelSection: (params: {
+    deviceId: string
+    selectedJid: string | null
+    onSelectChannel: (chat: ChatInfo, meta?: NewsletterMetadata) => void
+  }) => React.ReactNode
+  renderChannelDetail: (params: {
+    deviceId: string
+    chat: ChatInfo
+    meta?: NewsletterMetadata
+  }) => React.ReactNode
 }
 
-function UpdatesProfileAvatar({ deviceId }: { deviceId: string }) {
+function ProfileAvatar({ deviceId }: { deviceId: string }) {
   const { data: devices } = useDevices()
   const device = devices?.find((item) => item.id === deviceId)
   const avatar = useDeviceAvatar(device)
@@ -42,7 +48,12 @@ function UpdatesProfileAvatar({ deviceId }: { deviceId: string }) {
   )
 }
 
-export function UpdatesWorkspace({ onNavigateTab }: UpdatesWorkspaceProps) {
+export function UpdatesScreenBody({
+  onNavigateTab,
+  renderBroadcastSection,
+  renderChannelSection,
+  renderChannelDetail,
+}: UpdatesScreenBodyProps) {
   const device = useSelectedDevice()
   const [selection, setSelection] = useState<ChatSelection | null>(null)
   const [selectedMeta, setSelectedMeta] = useState<NewsletterMetadata | undefined>(undefined)
@@ -56,12 +67,6 @@ export function UpdatesWorkspace({ onNavigateTab }: UpdatesWorkspaceProps) {
       setSelectedMeta(undefined)
     }
   }, [selectedChannel])
-
-  useEffect(() => {
-    setSelection(null)
-    setSelectedMeta(undefined)
-    setMobileChannelOpen(false)
-  }, [device])
 
   if (!device) {
     return (
@@ -82,7 +87,7 @@ export function UpdatesWorkspace({ onNavigateTab }: UpdatesWorkspaceProps) {
       <Text maxFontSizeMultiplier={1.15} style={styles.brandTitle} numberOfLines={2}>
         {'Whatsapp\nUpdates'}
       </Text>
-      <UpdatesProfileAvatar deviceId={device} />
+      <ProfileAvatar deviceId={device} />
     </View>
   )
 
@@ -95,23 +100,22 @@ export function UpdatesWorkspace({ onNavigateTab }: UpdatesWorkspaceProps) {
       nestedScrollEnabled
     >
       <View style={styles.sectionsStack}>
-        <BroadcastStatusSection deviceId={device} />
-        <NewsletterChannelSection
-          deviceId={device}
-          selectedJid={selectedChannel?.jid ?? null}
-          onSelectChannel={handleSelectChannel}
-        />
+        {renderBroadcastSection(device)}
+        {renderChannelSection({
+          deviceId: device,
+          selectedJid: selectedChannel?.jid ?? null,
+          onSelectChannel: handleSelectChannel,
+        })}
       </View>
     </ScrollView>
   )
 
   const rightContent = selectedChannel ? (
-    <ChannelDetailPane
-      key={`${device}:${selectedChannel.jid}`}
-      chat={selectedChannel}
-      meta={selectedMeta}
-      deviceId={device}
-    />
+    renderChannelDetail({
+      deviceId: device,
+      chat: selectedChannel,
+      meta: selectedMeta,
+    })
   ) : (
     <View style={styles.emptyDetail}>
       <Text maxFontSizeMultiplier={1.15} style={styles.emptyDetailText}>
