@@ -1,6 +1,6 @@
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { X } from 'lucide-react-native'
-import type { ComposerReplyTarget } from '../../features/chat/message-composer.helpers'
+import type { ComposerReplyTarget } from '../../../../features/chat/message-composer.helpers'
 
 export function ComposerReplyBar({
   replyTarget,
