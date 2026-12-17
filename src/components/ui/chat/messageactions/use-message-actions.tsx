@@ -16,7 +16,7 @@ import type {
   LocalMessagePatch,
   MessageActionKind,
 } from '../../../../features/chat/message-actions.helpers'
-import { useActionMutation } from '../../../..hooks/use-action-mutation'
+import { useActionMutation } from '../../../../hooks/use-action-mutation'
 import { ForwardModal, QuickEmojiModal } from './MessageActionModals'
 
 export function useMessageActions({
