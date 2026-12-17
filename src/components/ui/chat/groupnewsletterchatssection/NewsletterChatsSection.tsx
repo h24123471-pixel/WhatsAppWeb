@@ -21,7 +21,7 @@ import {
   formatWhatsAppListTime,
   hasChattedActivity,
   sortChatsNewestFirst,
-} from '../chats/direct-chats-section'
+} from '../../../chats/direct-chats-section'
 
 export function NewsletterChatsSection({
   deviceId,
@@ -64,7 +64,7 @@ export function NewsletterChatsSection({
 
   const newsletterChats = useMemo(() => {
     const filtered = (query.data?.data ?? []).filter(
-      (chat) => isNewsletterChat(chat) && hasChattedActivity(chat),
+      (chat: ChatInfo) => isNewsletterChat(chat) && hasChattedActivity(chat),
     )
     return sortChatsNewestFirst(filtered)
   }, [query.data?.data])
@@ -84,7 +84,7 @@ export function NewsletterChatsSection({
       ) : newsletterChats.length === 0 ? (
         <Text style={styles.emptyText}>No active newsletters yet</Text>
       ) : (
-        newsletterChats.map((chat) => {
+        newsletterChats.map((chat: ChatInfo) => {
           const title = chatDisplayName(chat)
           const isActive = selectedJid === chat.jid
           const preview = extractNewsletterLastMessagePreview(chat)
