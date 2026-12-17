@@ -88,6 +88,10 @@ export interface SplitScreenShellProps {
   leftBody: ReactNode
   leftBottomNav?: ReactNode
   rightContent?: ReactNode
+  /** Kichwa cha detail pane upande wa kulia kwenye dual screen (>= 500dp) */
+  dualScreenTitle?: string
+  /** Header maalum ya detail pane upande wa kulia kwenye dual screen (>= 500dp) */
+  dualScreenHeader?: ReactNode
   /** Kutoka Splash Screen (>= 500dp); usipopitisha hutumia width >= 500dp */
   forceDualScreen?: boolean
   /** Huwasha single-page detail view (< 500dp) */
@@ -111,6 +115,8 @@ export function SplitScreenShell({
   leftBody,
   leftBottomNav,
   rightContent,
+  dualScreenTitle,
+  dualScreenHeader,
   forceDualScreen,
   showSingleDetail = false,
   singleDetailTitle,
@@ -192,6 +198,8 @@ export function SplitScreenShell({
     borderRightWidth: 0,
     borderBottomWidth: 0,
   }
+
+  const hasDualHeader = Boolean(dualScreenHeader || dualScreenTitle)
 
   const content =
     !layoutMetrics.isDualScreen && showSingleDetail && rightContent ? (
@@ -314,7 +322,29 @@ export function SplitScreenShell({
 
           {layoutMetrics.isDualScreen ? (
             <View style={styles.rightPane}>
-              <View style={[styles.detailCard, detailCardStyle]}>{rightContent}</View>
+              <View style={[styles.detailCard, detailCardStyle]}>
+                {hasDualHeader ? (
+                  <View
+                    style={[
+                      styles.dualDetailHeaderWrap,
+                      { backgroundColor: mergedCardConfig.headerBackgroundColor },
+                    ]}
+                  >
+                    {dualScreenHeader ? (
+                      dualScreenHeader
+                    ) : (
+                      <Text
+                        maxFontSizeMultiplier={1.15}
+                        style={styles.dualDetailTitle}
+                        numberOfLines={1}
+                      >
+                        {dualScreenTitle}
+                      </Text>
+                    )}
+                  </View>
+                ) : null}
+                <View style={styles.dualDetailBody}>{rightContent}</View>
+              </View>
             </View>
           ) : null}
         </View>
@@ -360,6 +390,21 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 0,
     overflow: 'hidden',
+  },
+  dualDetailHeaderWrap: {
+    borderBottomWidth: 1,
+    borderBottomColor: '#222e35',
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+  },
+  dualDetailTitle: {
+    fontSize: 15.5,
+    fontWeight: '700',
+    color: '#e9edef',
+  },
+  dualDetailBody: {
+    flex: 1,
+    minHeight: 0,
   },
   singleDetailBar: {
     flexDirection: 'row',
