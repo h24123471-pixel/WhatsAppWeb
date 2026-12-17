@@ -9,22 +9,26 @@ export function ChatsSingleChatHeader({
   chat,
   deviceId,
   onBack,
+  showBackButton = true,
 }: {
   chat: ChatInfo
   deviceId: string
-  onBack: () => void
+  onBack?: () => void
+  showBackButton?: boolean
 }) {
   return (
     <View style={styles.singleChatBar}>
-      <TouchableOpacity
-        style={styles.backIconBtn}
-        onPress={onBack}
-        activeOpacity={0.75}
-        accessibilityRole="button"
-        accessibilityLabel="Back to chats"
-      >
-        <ArrowLeft size={18} color="#e9edef" strokeWidth={2} />
-      </TouchableOpacity>
+      {showBackButton && onBack ? (
+        <TouchableOpacity
+          style={styles.backIconBtn}
+          onPress={onBack}
+          activeOpacity={0.75}
+          accessibilityRole="button"
+          accessibilityLabel="Back to chats"
+        >
+          <ArrowLeft size={18} color="#e9edef" strokeWidth={2} />
+        </TouchableOpacity>
+      ) : null}
 
       <ChatAvatar chat={chat} deviceId={deviceId} size={34} />
 
@@ -45,6 +49,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     backgroundColor: '#111b21',
+    borderBottomWidth: 1,
+    borderBottomColor: '#222e35',
   },
   backIconBtn: {
     padding: 4,
