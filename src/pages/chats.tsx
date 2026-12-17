@@ -232,6 +232,15 @@ export default function ChatsPage({
       chat={selected}
       deviceId={device}
       onBack={() => setMobileChatOpen(false)}
+      showBackButton
+    />
+  ) : undefined
+
+  const dualChatHeader = selected ? (
+    <ChatsSingleChatHeader
+      chat={selected}
+      deviceId={device}
+      showBackButton={false}
     />
   ) : undefined
 
@@ -284,7 +293,7 @@ export default function ChatsPage({
       chat={selected}
       deviceId={device}
       onOpenActiveChats={handleOpenActiveChats}
-      hideHeaderBar={mobileChatOpen}
+      hideHeaderBar={mobileChatOpen || Boolean(selected)}
     />
   ) : (
     <View style={styles.emptyConversation}>
@@ -299,6 +308,7 @@ export default function ChatsPage({
       leftHeader={leftHeader}
       leftBody={leftBody}
       rightContent={rightContent}
+      dualScreenHeader={dualChatHeader}
       showSingleDetail={mobileChatOpen && Boolean(selected)}
       singleDetailHeader={singleChatHeader}
       cardConfig={{
