@@ -4,7 +4,7 @@ import {
   formatWhatsAppListTime,
   getChatUnreadCount,
 } from '../../../../features/chat/direct-chats.helpers'
-import { chatDisplayName } from '../../.././features/chat/display-name'
+import { chatDisplayName } from '../../../../features/chat/display-name'
 import { ChatAvatar } from './DirectChatAvatar'
 
 export function DirectChatRow({
