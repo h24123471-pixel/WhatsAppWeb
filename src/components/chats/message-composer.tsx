@@ -14,8 +14,8 @@ import {
   isAttachFlagActive,
   type ComposerReplyTarget,
 } from '../../features/chat/message-composer.helpers'
-import { ComposerBottomBar } from '../messagecomposer/ComposerBottomBar'
-import { ComposerReplyBar } from '../messagecomposer/ComposerReplyBar'
+import { ComposerBottomBar } from '../ui/chat/messagecomposer/ComposerBottomBar'
+import { ComposerReplyBar } from '../ui/chat/messagecomposer/ComposerReplyBar'
 import {
   ComposerAttachmentTray,
   type ComposerTrayActionId,
