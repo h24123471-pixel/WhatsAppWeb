@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ScrollView,
   StyleSheet,
@@ -25,6 +25,11 @@ import {
 } from '../../features/chat/chat-list.helpers'
 import { chatListQueryKey } from '../../features/chat/device-scope'
 import { useNetInfoOnline } from '../../hooks/use-net-info-online'
+import {
+  mergeByKey,
+  readBucket,
+  writeBucket,
+} from '../../lib/device-sync-storage'
 import { classifyWsEvent, onWsEvent } from '../../lib/events'
 import { isZeroTime } from '../../lib/format'
 import { trackedQueryFn } from '../../lib/private-query'
@@ -59,6 +64,14 @@ function hasChattedActivity(chat: ChatInfo): boolean {
   const hasUnread = getChatUnreadCount(chat) > 0
   const hasLastMsg = Boolean(raw.last_message) || Boolean(chat.last_message_text?.trim())
   return hasTime || hasUnread || hasLastMsg
+}
+
+function mergeChatLists(existing: ChatInfo[], incoming: ChatInfo[]): ChatInfo[] {
+  return mergeByKey(
+    existing as unknown as Record<string, unknown>[],
+    incoming as unknown as Record<string, unknown>[],
+    (c) => String(c.jid || '').toLowerCase(),
+  ) as unknown as ChatInfo[]
 }
 
 export function getTotalUnreadChatsCount(
@@ -110,6 +123,8 @@ export function ConnectedChatList({
   const networkOnline = useNetInfoOnline()
   const selectedJidRef = useRef<string | null>(selectedJid)
   selectedJidRef.current = selectedJid
+  const writeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const lastSavedFpRef = useRef('')
 
   const [search, setSearch] = useState('')
   const [hasMedia, setHasMedia] = useState(false)
@@ -117,9 +132,26 @@ export function ConnectedChatList({
   const [readJids, setReadJids] = useState<Record<string, boolean>>({})
   const [freshIncomingMap, setFreshIncomingMap] = useState<Record<string, number>>({})
   const [nowMs, setNowMs] = useState<number>(() => Date.now())
+  const [storedChats, setStoredChats] = useState<ChatInfo[]>([])
+  const [isStorageHydrated, setIsStorageHydrated] = useState(false)
 
   const selectedSet = useMemo(() => new Set(selectedJids), [selectedJids])
   const selectionMode = selectedSet.size > 0
+
+  const schedulePersistChats = useCallback(
+    (list: ChatInfo[]) => {
+      const top = list[0]
+      const fp = `${list.length}:${top?.jid ?? ''}:${top?.last_message_time ?? ''}:${top?.last_message_text ?? ''}`
+      if (fp === lastSavedFpRef.current) return
+      lastSavedFpRef.current = fp
+
+      if (writeTimerRef.current) clearTimeout(writeTimerRef.current)
+      writeTimerRef.current = setTimeout(() => {
+        void writeBucket('chats', deviceId, 'list', list)
+      }, 400)
+    },
+    [deviceId],
+  )
 
   const filters = useMemo(() => ({ search, hasMedia, offset }), [search, hasMedia, offset])
   const queryKey = useMemo(
@@ -142,11 +174,44 @@ export function ConnectedChatList({
     ),
     enabled: connectionId !== null,
     networkMode: 'offlineFirst',
+    refetchInterval: networkOnline ? 1000 : false,
+    refetchIntervalInBackground: false,
     refetchOnWindowFocus: networkOnline,
     refetchOnReconnect: true,
-    staleTime: 10_000,
+    staleTime: 1_000,
     gcTime: 24 * 60 * 60_000,
   })
+
+  // 1. Pakia orodha ya chats iliyohifadhiwa kwenye simu
+  useEffect(() => {
+    let active = true
+    lastSavedFpRef.current = ''
+    setIsStorageHydrated(false)
+
+    void readBucket<ChatInfo[]>('chats', deviceId, 'list', []).then((cached) => {
+      if (!active) return
+      setStoredChats(cached)
+      setIsStorageHydrated(true)
+    })
+
+    return () => {
+      active = false
+      if (writeTimerRef.current) clearTimeout(writeTimerRef.current)
+    }
+  }, [deviceId])
+
+  // 2. Unganisha data mpya ya server na ya simu bila kufuta historia
+  useEffect(() => {
+    if (!isStorageHydrated || !query.data?.data) return
+    const incoming = query.data.data
+    if (incoming.length === 0) return
+
+    setStoredChats((prev) => {
+      const next = mergeChatLists(prev, incoming)
+      schedulePersistChats(next)
+      return next
+    })
+  }, [isStorageHydrated, query.data?.data, schedulePersistChats])
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -200,13 +265,26 @@ export function ConnectedChatList({
             }),
           }
         })
+
+        setStoredChats((prev) => {
+          const updated = prev.map((item) => {
+            if (!isSameChatJid(item.jid, incoming.chatJid)) return item
+            return {
+              ...item,
+              last_message_time: incoming.timestampIso || item.last_message_time,
+              ...(incoming.previewText ? { last_message_text: incoming.previewText } : {}),
+            }
+          })
+          schedulePersistChats(updated)
+          return updated
+        })
       }
 
       void queryClient.invalidateQueries({
         queryKey: ['chat-list', deviceId],
       })
     })
-  }, [deviceId, queryClient, queryKey])
+  }, [deviceId, queryClient, queryKey, schedulePersistChats])
 
   useEffect(() => {
     if (!selectedJid) return
@@ -233,7 +311,8 @@ export function ConnectedChatList({
   }
 
   const activeAndArchived = useMemo(() => {
-    const base = (query.data?.data ?? []).filter(
+    const combined = mergeChatLists(storedChats, query.data?.data ?? [])
+    const base = combined.filter(
       (chat) => isDirectOrGroupChat(chat) && hasChattedActivity(chat),
     )
     const archived = sortChatsNewestFirst(
@@ -245,7 +324,7 @@ export function ConnectedChatList({
       pinnedMap,
     )
     return { active, archived }
-  }, [query.data?.data, archivedJids, pinnedMap])
+  }, [storedChats, query.data?.data, archivedJids, pinnedMap])
 
   useEffect(() => {
     onArchivedCountChange?.(activeAndArchived.archived.length)
@@ -283,7 +362,7 @@ export function ConnectedChatList({
           </TouchableOpacity>
         ) : null}
 
-        {query.isLoading && !query.data ? (
+        {!isStorageHydrated && query.isLoading && !query.data ? (
           <ChatListSkeleton count={12} />
         ) : visibleChats.length === 0 ? (
           <Text style={styles.emptyText}>
