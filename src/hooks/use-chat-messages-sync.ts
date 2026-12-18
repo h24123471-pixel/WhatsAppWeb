@@ -20,6 +20,11 @@ import {
   upsertMessageIntoCache,
 } from '../features/chat/message-pane-helpers'
 import { useScheduleDraft } from '../features/send/use-schedule-draft'
+import {
+  mergeByKey,
+  readBucket,
+  writeBucket,
+} from '../lib/device-sync-storage'
 import { classifyWsEvent, onWsEvent } from '../lib/events'
 import { connectionPlaceholder, trackedQueryFn } from '../lib/private-query'
 import { useConnection } from '../stores/connection'
@@ -34,6 +39,19 @@ interface PendingLocalReply {
   repliedId: string
   content: string
   sentAt: number
+}
+
+function mergeMessageLists(
+  existing: MessageInfo[],
+  incoming: MessageInfo[],
+): MessageInfo[] {
+  const merged = mergeByKey(
+    existing as unknown as Record<string, unknown>[],
+    incoming as unknown as Record<string, unknown>[],
+    (m) => String(m.id || `${String(m.timestamp)}:${String(m.content)}`),
+  ) as unknown as MessageInfo[]
+
+  return sortMessagesChronologically(merged)
 }
 
 export function useChatMessagesSync({
@@ -53,8 +71,10 @@ export function useChatMessagesSync({
   const connectionId = useConnection((state) => state.connectionId)
   const networkOnline = useNetInfoOnline()
 
-  const knownMessagesRef = useRef(new Map())
+  const knownMessagesRef = useRef(new Map<string, MessageInfo>())
   const pendingRepliesRef = useRef<PendingLocalReply[]>([])
+  const writeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const lastSavedFpRef = useRef('')
 
   const [search] = useState('')
   const [mediaOnly] = useState(false)
@@ -62,8 +82,25 @@ export function useChatMessagesSync({
   const [patches, setPatches] = useState<Record<string, LocalMessagePatch>>({})
   const [newlyArrivedIds, setNewlyArrivedIds] = useState<Set<string>>(() => new Set())
   const [localReplyByMsgId, setLocalReplyByMsgId] = useState<Record<string, string>>({})
+  const [storedMessages, setStoredMessages] = useState<MessageInfo[]>([])
+  const [isStorageHydrated, setIsStorageHydrated] = useState(false)
 
   const { draft: scheduleDraft, patch: patchSchedule, reset: resetSchedule } = useScheduleDraft()
+
+  const schedulePersistMessages = useCallback(
+    (list: MessageInfo[]) => {
+      const last = list[list.length - 1]
+      const fp = `${list.length}:${last?.id ?? ''}:${last?.timestamp ?? ''}:${last?.content ?? ''}`
+      if (fp === lastSavedFpRef.current) return
+      lastSavedFpRef.current = fp
+
+      if (writeTimerRef.current) clearTimeout(writeTimerRef.current)
+      writeTimerRef.current = setTimeout(() => {
+        void writeBucket('messages', deviceId, chat.jid, list)
+      }, 400)
+    },
+    [chat.jid, deviceId],
+  )
 
   const filters = useMemo(() => ({ search, mediaOnly, offset: 0 }), [search, mediaOnly])
   const queryKey = useMemo(
@@ -87,19 +124,39 @@ export function useChatMessagesSync({
     ),
     enabled: connectionId !== null,
     networkMode: 'offlineFirst',
+    refetchInterval: networkOnline ? 1000 : false,
+    refetchIntervalInBackground: false,
     refetchOnWindowFocus: networkOnline,
     refetchOnReconnect: true,
-    staleTime: 5_000,
+    staleTime: 1_000,
     gcTime: 24 * 60 * 60_000,
     placeholderData: connectionPlaceholder<ChatMessagesQueryData>(connectionId),
   })
 
+  // 1. Pakia historia yote ya chat kutoka storage ya simu mara tu chat ikifunguka
   useEffect(() => {
+    let active = true
     knownMessagesRef.current = new Map<string, MessageInfo>()
     pendingRepliesRef.current = []
+    lastSavedFpRef.current = ''
     setNewlyArrivedIds(new Set())
     setLocalReplyByMsgId({})
-  }, [chat.jid])
+    setIsStorageHydrated(false)
+
+    void readBucket<MessageInfo[]>('messages', deviceId, chat.jid, []).then((cached) => {
+      if (!active) return
+      for (const msg of cached) {
+        if (msg.id) knownMessagesRef.current.set(msg.id, msg)
+      }
+      setStoredMessages(cached)
+      setIsStorageHydrated(true)
+    })
+
+    return () => {
+      active = false
+      if (writeTimerRef.current) clearTimeout(writeTimerRef.current)
+    }
+  }, [chat.jid, deviceId])
 
   const matchPendingReplyForMessage = useCallback(
     (msg: MessageInfo): string | undefined => {
@@ -162,6 +219,11 @@ export function useChatMessagesSync({
         queryClient.setQueryData<ChatMessagesQueryData | undefined>(queryKey, (old) =>
           upsertMessageIntoCache(old, incomingMessage) as ChatMessagesQueryData | undefined,
         )
+        setStoredMessages((prev) => {
+          const next = mergeMessageLists(prev, [incomingMessage])
+          schedulePersistMessages(next)
+          return next
+        })
       }
 
       const category = classifyWsEvent(String(event.code || ''))
@@ -179,10 +241,32 @@ export function useChatMessagesSync({
         })
       }
     })
-  }, [chat.jid, deviceId, matchPendingReplyForMessage, queryClient, queryKey])
+  }, [
+    chat.jid,
+    deviceId,
+    matchPendingReplyForMessage,
+    queryClient,
+    queryKey,
+    schedulePersistMessages,
+  ])
+
+  // 2. Kila server ikirudisha data mpya, iunganishe na storage ya simu (bila kufuta za zamani)
+  useEffect(() => {
+    if (!isStorageHydrated || !query.data?.data) return
+    const incoming = query.data.data
+    if (incoming.length === 0) return
+
+    setStoredMessages((prev) => {
+      const next = mergeMessageLists(prev, incoming)
+      schedulePersistMessages(next)
+      return next
+    })
+  }, [isStorageHydrated, query.data?.data, schedulePersistMessages])
 
   const rawMessages = useMemo(() => {
-    const base = query.data?.data ?? []
+    const remote = query.data?.data ?? []
+    const base = mergeMessageLists(storedMessages, remote)
+
     for (const msg of base) {
       if (msg.id) {
         knownMessagesRef.current.set(msg.id, msg)
@@ -206,7 +290,7 @@ export function useChatMessagesSync({
     }
 
     return sortMessagesChronologically(merged)
-  }, [patches, query.data?.data])
+  }, [patches, query.data?.data, storedMessages])
 
   useEffect(() => {
     if (rawMessages.length === 0 || pendingRepliesRef.current.length === 0) return
@@ -332,6 +416,11 @@ export function useChatMessagesSync({
           queryClient.setQueryData<ChatMessagesQueryData | undefined>(queryKey, (old) =>
             upsertMessageIntoCache(old, optimisticMsg) as ChatMessagesQueryData | undefined,
           )
+          setStoredMessages((prev) => {
+            const next = mergeMessageLists(prev, [optimisticMsg])
+            schedulePersistMessages(next)
+            return next
+          })
         }
         setDraft('')
         onClearReplyTarget()
@@ -352,7 +441,7 @@ export function useChatMessagesSync({
   )
 
   return {
-    isInitialLoading: query.isLoading && !query.data,
+    isInitialLoading: !isStorageHydrated && query.isLoading && !query.data,
     messages,
     resolvedChat,
     displayTitle,
