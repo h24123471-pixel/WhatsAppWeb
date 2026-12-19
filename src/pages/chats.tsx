@@ -17,6 +17,11 @@ import {
 import { selectedChatForDevice, type ChatSelection } from '../features/chat/device-scope'
 import { DeviceGuard, useSelectedDevice } from '../hooks/use-device-guard'
 import { useNetInfoOnline } from '../hooks/use-net-info-online'
+import {
+  inferProfileKind,
+  loadStoredProfiles,
+  upsertProfileLocal,
+} from '../lib/profile-sync'
 
 export { ConnectedChatList }
 
@@ -78,6 +83,7 @@ export default function ChatsPage({
     setSelectedJids([])
     setViewingArchived(false)
     setMobileChatOpen(false)
+    void loadStoredProfiles(device)
   }, [device])
 
   useEffect(() => {
@@ -90,13 +96,19 @@ export default function ChatsPage({
     const jidFromProp = initialJid?.trim()
     if (!device || !jidFromProp) return
     onClearUnread?.(jidFromProp)
+    const fallbackName = jidFromProp.split('@')[0]?.split(':')[0] || jidFromProp
+    upsertProfileLocal(device, {
+      jid: jidFromProp,
+      kind: inferProfileKind(jidFromProp),
+      name: fallbackName,
+    })
     setSelection((prev) => {
       if (prev?.deviceId === device && prev.chat.jid === jidFromProp) return prev
       return {
         deviceId: device,
         chat: {
           jid: jidFromProp,
-          name: jidFromProp.split('@')[0]?.split(':')[0] || jidFromProp,
+          name: fallbackName,
           last_message_time: '',
         } as ChatInfo,
       }
@@ -107,6 +119,16 @@ export default function ChatsPage({
     (chat: ChatInfo) => {
       if (!device) return
       onClearUnread?.(chat.jid)
+      const chatWithAvatar = chat as ChatInfo & {
+        avatar_url?: string
+        profile_pic_url?: string
+      }
+      upsertProfileLocal(device, {
+        jid: chat.jid,
+        kind: inferProfileKind(chat.jid),
+        name: chat.name,
+        avatarUrl: chatWithAvatar.avatar_url || chatWithAvatar.profile_pic_url,
+      })
       setSelection({ deviceId: device, chat })
       setMobileChatOpen(true)
       onSelectChat?.(chat)
