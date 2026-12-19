@@ -1,11 +1,5 @@
 import { useEffect, useRef, type ComponentRef } from 'react'
-import {
-  ActivityIndicator,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native'
+import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import type { ChatInfo } from '../../../api/chat'
 import type { NewsletterMetadata } from '../../../api/newsletter'
 import { MessageComposer } from '../../chats/message-composer'
@@ -37,7 +31,6 @@ export function ChannelDetailPane({
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null)
   const { draft: scheduleDraft, patch: patchSchedule } = useScheduleDraft()
   const {
-    isLoading,
     messages,
     resolvedChat,
     draft,
@@ -99,11 +92,7 @@ export function ChannelDetailPane({
           contentContainerStyle={styles.messagesContent}
           keyboardShouldPersistTaps="handled"
         >
-          {isLoading ? (
-            <View style={styles.centerPad}>
-              <ActivityIndicator size="small" color="#25d366" />
-            </View>
-          ) : messages.length === 0 ? (
+          {messages.length === 0 ? (
             <Text style={styles.emptyDetailText}>No channel updates found.</Text>
           ) : (
             messages.map((msg) => {
@@ -222,11 +211,6 @@ const styles = StyleSheet.create({
   messagesContent: {
     padding: 12,
     gap: 10,
-  },
-  centerPad: {
-    padding: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   emptyDetailText: {
     padding: 24,
