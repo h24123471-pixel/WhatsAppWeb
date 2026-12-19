@@ -38,6 +38,8 @@ import { RecipientBar } from '../features/messaging/recipient-bar'
 import { useDeviceAvatar } from '../hooks/use-device-avatar'
 import { DeviceGuard, useSelectedDevice } from '../hooks/use-device-guard'
 import { useDevices } from '../hooks/use-devices'
+import { useSyncedProfile } from '../hooks/use-profile-sync'
+import { upsertProfileLocal } from '../lib/profile-sync'
 import { useConnection } from '../stores/connection'
 
 // ============================================================================
@@ -146,14 +148,31 @@ function AccountAvatar({
   device?: { id: string; display_name?: string; jid?: string }
 }) {
   const avatar = useDeviceAvatar(device as never)
-  const label = resolveAccountLabel(device)
+  const syncedProfile = useSyncedProfile(device?.id ?? '', device?.jid)
+
+  useEffect(() => {
+    if (!device?.id || !device?.jid) return
+    const nextUrl = avatar.data?.url?.trim()
+    const nextName = device.display_name?.trim()
+    if (nextUrl || nextName) {
+      upsertProfileLocal(device.id, {
+        jid: device.jid,
+        kind: 'dm',
+        ...(nextName ? { name: nextName } : {}),
+        ...(nextUrl ? { avatarUrl: nextUrl } : {}),
+      })
+    }
+  }, [avatar.data?.url, device?.id, device?.jid, device?.display_name])
+
+  const imageUri = syncedProfile?.avatarUrl || avatar.data?.url
+  const label = syncedProfile?.name || resolveAccountLabel(device)
   const initial = label.trim().slice(0, 1).toUpperCase() || 'W'
 
   return (
     <View style={styles.avatarCircle}>
-      {avatar.data?.url ? (
+      {imageUri ? (
         <Image
-          source={{ uri: avatar.data.url }}
+          source={{ uri: imageUri }}
           style={styles.avatarImage}
           resizeMode="cover"
         />
@@ -299,6 +318,11 @@ export default function AccountPage({
     [devices, selectedDeviceId],
   )
 
+  const syncedAccountProfile = useSyncedProfile(
+    selectedDeviceId ?? '',
+    activeDevice?.jid,
+  )
+
   const handleBack = () => {
     if (onBack) {
       onBack()
@@ -325,6 +349,7 @@ export default function AccountPage({
   }
 
   const handleLogout = () => {
+    // Futa RAM cache ya React Query tu; historia ya AsyncStorage ibaki salama
     queryClient.clear()
     disconnect()
     if (onLogout) {
@@ -345,7 +370,7 @@ export default function AccountPage({
     )
   }
 
-  const displayName = resolveAccountLabel(activeDevice)
+  const displayName = syncedAccountProfile?.name || resolveAccountLabel(activeDevice)
 
   return (
     <ScrollView
