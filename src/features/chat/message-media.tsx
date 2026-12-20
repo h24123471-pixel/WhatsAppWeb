@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   ActivityIndicator,
   Image,
@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native'
+import Svg, { Circle, Path, Polygon, Rect } from 'react-native-svg'
 import { useQuery } from '@tanstack/react-query'
 import { downloadMedia } from '../../api/message'
 import { messageMediaQueryKey } from './device-scope'
@@ -19,15 +20,164 @@ import { rerootServerUrl } from '../../lib/url'
 import { useConnection } from '../../stores/connection'
 import type { MessageInfo } from '../../api/chat'
 
+type StickerOrMediaKind =
+  | 'image'
+  | 'sticker'
+  | 'video-sticker'
+  | 'video'
+  | 'audio'
+  | 'file'
+
+function detectMediaKind(
+  mediaType?: string,
+  filename?: string,
+  filePath?: string,
+): StickerOrMediaKind {
+  const t = (mediaType || '').toLowerCase()
+  const target = `${filename || ''} ${filePath || ''}`.toLowerCase()
+
+  if (
+    t.includes('sticker') &&
+    (t.includes('video') ||
+      t.includes('webm') ||
+      t.includes('mp4') ||
+      target.includes('.webm') ||
+      target.includes('.mp4'))
+  ) {
+    return 'video-sticker'
+  }
+  if (t.includes('sticker') || target.includes('.webp')) {
+    return 'sticker'
+  }
+  if (
+    t === 'image' ||
+    target.endsWith('.png') ||
+    target.endsWith('.jpg') ||
+    target.endsWith('.jpeg')
+  ) {
+    return 'image'
+  }
+  if (
+    t === 'video' ||
+    target.endsWith('.mp4') ||
+    target.endsWith('.mov') ||
+    target.endsWith('.webm')
+  ) {
+    return 'video'
+  }
+  if (
+    t === 'audio' ||
+    target.endsWith('.ogg') ||
+    target.endsWith('.opus') ||
+    target.endsWith('.mp3')
+  ) {
+    return 'audio'
+  }
+  return 'file'
+}
+
+function MediaKindSvgIcon({ kind }: { kind: StickerOrMediaKind }) {
+  if (kind === 'video-sticker' || kind === 'video') {
+    return (
+      <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+        <Rect
+          x={2.5}
+          y={5}
+          width={19}
+          height={14}
+          rx={3}
+          stroke="#25d366"
+          strokeWidth={2}
+        />
+        <Polygon points="10,8.5 16,12 10,15.5" fill="#25d366" />
+      </Svg>
+    )
+  }
+
+  if (kind === 'sticker') {
+    return (
+      <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+        <Path
+          d="M12 3a9 9 0 1 0 9 9c0-.4-.03-.8-.08-1.2L15 17l-6-6 6.2-5.92A8.95 8.95 0 0 0 12 3Z"
+          stroke="#25d366"
+          strokeWidth={2}
+          strokeLinejoin="round"
+        />
+        <Circle cx={9.5} cy={10.5} r={1.2} fill="#25d366" />
+        <Circle cx={14.5} cy={10.5} r={1.2} fill="#25d366" />
+      </Svg>
+    )
+  }
+
+  if (kind === 'audio') {
+    return (
+      <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+        <Path
+          d="M9 18V5l12-2v13"
+          stroke="#25d366"
+          strokeWidth={2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <Circle cx={6} cy={18} r={3} stroke="#25d366" strokeWidth={2} />
+        <Circle cx={18} cy={16} r={3} stroke="#25d366" strokeWidth={2} />
+      </Svg>
+    )
+  }
+
+  return (
+    <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z"
+        stroke="#25d366"
+        strokeWidth={2}
+        strokeLinejoin="round"
+      />
+      <Path d="M14 3v5h5" stroke="#25d366" strokeWidth={2} strokeLinejoin="round" />
+    </Svg>
+  )
+}
+
+function DownloadSvgIcon() {
+  return (
+    <Svg width={15} height={15} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"
+        stroke="#25d366"
+        strokeWidth={2.2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  )
+}
+
 /** Lazily downloads media for a message and renders it inline once fetched. */
-export function MessageMedia({ message, deviceId }: { message: MessageInfo; deviceId: string }) {
+export function MessageMedia({
+  message,
+  deviceId,
+}: {
+  message: MessageInfo
+  deviceId: string
+}) {
   const [open, setOpen] = useState(false)
-  const baseUrl = useConnection((state: ReturnType<typeof useConnection.getState>) => state.baseUrl)
-  const connectionId = useConnection((state: ReturnType<typeof useConnection.getState>) => state.connectionId)
+  const [inlineFailed, setInlineFailed] = useState(false)
+
+  const baseUrl = useConnection(
+    (state: ReturnType<typeof useConnection.getState>) => state.baseUrl,
+  )
+  const connectionId = useConnection(
+    (state: ReturnType<typeof useConnection.getState>) => state.connectionId,
+  )
   const { data: info } = useAppInfo()
 
   const query = useQuery({
-    queryKey: messageMediaQueryKey(deviceId, message.id, message.chat_jid, connectionId),
+    queryKey: messageMediaQueryKey(
+      deviceId,
+      message.id,
+      message.chat_jid,
+      connectionId,
+    ),
     queryFn: trackedQueryFn(connectionId, () =>
       downloadMedia(message.id, message.chat_jid, deviceId),
     ),
@@ -36,14 +186,36 @@ export function MessageMedia({ message, deviceId }: { message: MessageInfo; devi
     retry: false,
   })
 
+  const src = useMemo(() => {
+    if (!query.data) return ''
+    return rerootServerUrl(
+      baseUrl ?? '',
+      query.data.file_path,
+      info?.base_path ?? '',
+    )
+  }, [baseUrl, info?.base_path, query.data])
+
+  const kind = useMemo(
+    () =>
+      detectMediaKind(
+        message.media_type,
+        query.data?.filename,
+        query.data?.file_path,
+      ),
+    [message.media_type, query.data?.filename, query.data?.file_path],
+  )
+
   if (!open) {
     return (
       <TouchableOpacity
         style={styles.downloadBtn}
-        onPress={() => setOpen(true)}
+        onPress={() => {
+          setInlineFailed(false)
+          setOpen(true)
+        }}
         activeOpacity={0.8}
       >
-        <Text style={styles.downloadIcon}>⬇</Text>
+        <DownloadSvgIcon />
         <Text style={styles.downloadText}>
           {message.media_type}
           {message.file_length ? ` · ${formatBytes(message.file_length)}` : ''}
@@ -68,38 +240,55 @@ export function MessageMedia({ message, deviceId }: { message: MessageInfo; devi
     )
   }
 
-  const src = rerootServerUrl(baseUrl ?? '', query.data.file_path, info?.base_path ?? '')
-  const type = message.media_type
-
   const handleOpenExternal = () => {
     if (src) {
       void Linking.openURL(src)
     }
   }
 
+  const canRenderInlineImage =
+    Boolean(src) && !inlineFailed && (kind === 'image' || kind === 'sticker')
+
   return (
     <View style={styles.mediaContainer}>
-      {type === 'image' ? (
-        <Image
-          source={{ uri: src }}
-          accessibilityLabel={query.data.filename}
-          style={styles.image}
-          resizeMode="cover"
-        />
+      {canRenderInlineImage ? (
+        <View style={kind === 'sticker' ? styles.stickerWrap : styles.imageWrap}>
+          <Image
+            source={{ uri: src }}
+            accessibilityLabel={query.data.filename}
+            style={kind === 'sticker' ? styles.sticker : styles.image}
+            resizeMode="contain"
+            onError={() => setInlineFailed(true)}
+          />
+          {kind === 'sticker' ? (
+            <View style={styles.stickerBadge}>
+              <Svg width={12} height={12} viewBox="0 0 24 24" fill="none">
+                <Circle cx={12} cy={12} r={9} stroke="#e9edef" strokeWidth={2} />
+                <Polygon points="10,8.5 16,12 10,15.5" fill="#e9edef" />
+              </Svg>
+            </View>
+          ) : null}
+        </View>
       ) : (
         <TouchableOpacity
           style={styles.attachmentCard}
           onPress={handleOpenExternal}
           activeOpacity={0.8}
         >
-          <Text style={styles.attachmentIcon}>
-            {type === 'video' ? '🎬' : type === 'audio' ? '🎵' : '📎'}
-          </Text>
+          <MediaKindSvgIcon kind={kind} />
           <View style={styles.attachmentInfo}>
-            <Text style={styles.attachmentTitle} numberOfLines={1} ellipsizeMode="tail">
-              {query.data.filename || `Open ${type || 'file'}`}
+            <Text
+              style={styles.attachmentTitle}
+              numberOfLines={1}
+              ellipsizeMode="tail"
+            >
+              {query.data.filename || `Open ${message.media_type || 'file'}`}
             </Text>
-            <Text style={styles.attachmentSub}>Tap to open externally</Text>
+            <Text style={styles.attachmentSub}>
+              {kind === 'video-sticker'
+                ? 'Video sticker · Tap to open'
+                : 'Tap to open externally'}
+            </Text>
           </View>
         </TouchableOpacity>
       )}
@@ -121,10 +310,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 7,
   },
-  downloadIcon: {
-    fontSize: 13,
-    color: '#25d366',
-  },
   downloadText: {
     fontSize: 13,
     fontWeight: '500',
@@ -143,11 +328,40 @@ const styles = StyleSheet.create({
   mediaContainer: {
     marginTop: 4,
   },
-  image: {
+  imageWrap: {
     width: 240,
     height: 240,
     borderRadius: 8,
+    overflow: 'hidden',
     backgroundColor: '#111b21',
+  },
+  image: {
+    width: '100%',
+    height: '100%',
+  },
+  stickerWrap: {
+    width: 170,
+    height: 170,
+    position: 'relative',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  sticker: {
+    width: '100%',
+    height: '100%',
+  },
+  stickerBadge: {
+    position: 'absolute',
+    right: 6,
+    bottom: 6,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: 'rgba(17, 27, 33, 0.85)',
+    borderWidth: 1,
+    borderColor: '#2a3942',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   attachmentCard: {
     flexDirection: 'row',
@@ -159,9 +373,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#111b21',
     paddingHorizontal: 12,
     paddingVertical: 10,
-  },
-  attachmentIcon: {
-    fontSize: 18,
   },
   attachmentInfo: {
     flex: 1,
