@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react'
 import {
-  ActivityIndicator,
   FlatList,
   StyleSheet,
   Text,
@@ -67,7 +66,6 @@ export function ConnectedMessageView({
   }, [])
 
   const {
-    isInitialLoading,
     messages,
     resolvedChat,
     displayTitle,
@@ -233,11 +231,7 @@ export function ConnectedMessageView({
         }}
         style={styles.bodyCard}
       >
-        {isInitialLoading ? (
-          <View style={styles.centerLoading}>
-            <ActivityIndicator size="small" color="#25d366" />
-          </View>
-        ) : messages.length === 0 ? (
+        {messages.length === 0 ? (
           <View style={styles.emptyWrap}>
             <Text maxFontSizeMultiplier={1.15} style={styles.emptyText}>
               No messages stored for this chat yet.
@@ -344,12 +338,6 @@ const styles = StyleSheet.create({
   },
   composeOverlay: {
     backgroundColor: 'transparent',
-  },
-  centerLoading: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
   },
   emptyWrap: {
     flex: 1,
