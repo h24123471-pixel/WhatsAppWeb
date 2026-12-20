@@ -9,6 +9,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native'
+import Svg, { Line, Path, Polyline } from 'react-native-svg'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { getChatMessages } from '../../../api/chat'
 import { sendText } from '../../../api/send'
@@ -37,6 +38,64 @@ export interface StatusViewerModalProps {
   deviceId: string
   onClose: () => void
   onChangeSender: (senderJid: string) => void
+}
+
+function CloseSvgIcon() {
+  return (
+    <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
+      <Line
+        x1={18}
+        y1={6}
+        x2={6}
+        y2={18}
+        stroke="#e9edef"
+        strokeWidth={2.2}
+        strokeLinecap="round"
+      />
+      <Line
+        x1={6}
+        y1={6}
+        x2={18}
+        y2={18}
+        stroke="#e9edef"
+        strokeWidth={2.2}
+        strokeLinecap="round"
+      />
+    </Svg>
+  )
+}
+
+function ChevronSvgIcon({
+  direction,
+}: {
+  direction: 'left' | 'right'
+}) {
+  return (
+    <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+      <Polyline
+        points={direction === 'left' ? '15 18 9 12 15 6' : '9 18 15 12 9 6'}
+        stroke="#e9edef"
+        strokeWidth={2.4}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  )
+}
+
+function SendSvgIcon({ active }: { active: boolean }) {
+  const color = active ? '#0b141a' : '#8696a0'
+  return (
+    <Svg width={17} height={17} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M22 2 11 13M22 2 15 22l-4-9-9-4 20-7Z"
+        stroke={color}
+        strokeWidth={2.2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  )
 }
 
 export function StatusViewerModal({
@@ -89,7 +148,10 @@ export function StatusViewerModal({
       ),
     ),
     enabled: connectionId !== null,
-    staleTime: 60_000,
+    networkMode: 'offlineFirst',
+    staleTime: 5 * 60_000,
+    gcTime: 24 * 60 * 60_000,
+    notifyOnChangeProps: ['data'],
     placeholderData:
       connectionPlaceholder<Awaited<ReturnType<typeof getChatMessages>>>(connectionId),
   })
@@ -171,6 +233,17 @@ export function StatusViewerModal({
     },
   )
 
+  const handleReply = useCallback(() => {
+    const trimmed = draft.trim()
+    if (!trimmed || sendMutation.isPending) return
+    sendMutation.mutate(trimmed)
+  }, [draft, sendMutation])
+
+  const handleSelectProgress = useCallback((idx: number) => {
+    setActiveIndex(idx)
+    setCurrentProgress(0)
+  }, [])
+
   if (!currentEntry) return null
 
   const canPrev = activeIndex > 0 || senderIndex > 0
@@ -178,16 +251,11 @@ export function StatusViewerModal({
     activeIndex < items.length - 1 ||
     (senderIndex >= 0 && senderIndex < statusEntries.length - 1)
 
-  const onReply = () => {
-    const trimmed = draft.trim()
-    if (!trimmed || sendMutation.isPending) return
-    sendMutation.mutate(trimmed)
-  }
-
   const textContent = currentMessage?.content?.trim() || ''
   const headerTimeLabel =
     formatStatusTime(currentMessage?.timestamp || currentEntry.timestamp, true) ||
     'Just now'
+  const sendReady = draft.trim().length > 0 && !sendMutation.isPending
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
@@ -203,10 +271,7 @@ export function StatusViewerModal({
                   <TouchableOpacity
                     key={msg.id || idx}
                     style={styles.progressTrack}
-                    onPress={() => {
-                      setActiveIndex(idx)
-                      setCurrentProgress(0)
-                    }}
+                    onPress={() => handleSelectProgress(idx)}
                     activeOpacity={0.8}
                   >
                     <View
@@ -246,7 +311,7 @@ export function StatusViewerModal({
               accessibilityRole="button"
               accessibilityLabel="Close status viewer"
             >
-              <Text style={styles.closeViewerGlyph}>✕</Text>
+              <CloseSvgIcon />
             </TouchableOpacity>
           </View>
 
@@ -259,7 +324,7 @@ export function StatusViewerModal({
               accessibilityRole="button"
               accessibilityLabel="Previous status"
             >
-              <Text style={styles.navArrowGlyph}>‹</Text>
+              <ChevronSvgIcon direction="left" />
             </TouchableOpacity>
 
             <View style={styles.stageCenter}>
@@ -311,7 +376,7 @@ export function StatusViewerModal({
               accessibilityRole="button"
               accessibilityLabel="Next status"
             >
-              <Text style={styles.navArrowGlyph}>›</Text>
+              <ChevronSvgIcon direction="right" />
             </TouchableOpacity>
           </View>
 
@@ -323,17 +388,12 @@ export function StatusViewerModal({
               value={draft}
               onChangeText={setDraft}
               returnKeyType="send"
-              onSubmitEditing={onReply}
+              onSubmitEditing={handleReply}
             />
             <TouchableOpacity
-              style={[
-                styles.sendBtn,
-                draft.trim().length > 0 &&
-                  !sendMutation.isPending &&
-                  styles.sendBtnReady,
-              ]}
+              style={[styles.sendBtn, sendReady && styles.sendBtnReady]}
               disabled={sendMutation.isPending || !draft.trim()}
-              onPress={onReply}
+              onPress={handleReply}
               activeOpacity={0.8}
               accessibilityRole="button"
               accessibilityLabel="Send reply"
@@ -341,14 +401,7 @@ export function StatusViewerModal({
               {sendMutation.isPending ? (
                 <ActivityIndicator size="small" color="#111b21" />
               ) : (
-                <Text
-                  style={[
-                    styles.sendGlyph,
-                    draft.trim().length > 0 && styles.sendGlyphReady,
-                  ]}
-                >
-                  ➤
-                </Text>
+                <SendSvgIcon active={sendReady} />
               )}
             </TouchableOpacity>
           </View>
@@ -430,11 +483,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  closeViewerGlyph: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#e9edef',
-  },
   viewerStage: {
     flex: 1,
     flexDirection: 'row',
@@ -456,12 +504,6 @@ const styles = StyleSheet.create({
   navArrowDisabled: {
     opacity: 0.2,
   },
-  navArrowGlyph: {
-    fontSize: 22,
-    lineHeight: 24,
-    fontWeight: '600',
-    color: '#e9edef',
-  },
   stageCenter: {
     flex: 1,
     height: '100%',
@@ -482,10 +524,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  mediaImage: {
-    width: '100%',
-    height: '100%',
   },
   captionBox: {
     width: '100%',
@@ -531,13 +569,5 @@ const styles = StyleSheet.create({
   },
   sendBtnReady: {
     backgroundColor: '#25d366',
-  },
-  sendGlyph: {
-    fontSize: 15,
-    color: '#8696a0',
-  },
-  sendGlyphReady: {
-    color: '#0b141a',
-    fontWeight: '700',
   },
 })
