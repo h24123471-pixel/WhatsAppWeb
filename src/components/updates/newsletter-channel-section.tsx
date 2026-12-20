@@ -1,5 +1,4 @@
 import {
-  ActivityIndicator,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -29,18 +28,13 @@ export function NewsletterChannelSection({
   selectedJid,
   onSelectChannel,
 }: NewsletterChannelSectionProps) {
-  const { isLoading, channelChats, newsletterMetaByJid } =
-    useNewsletterChannels(deviceId)
+  const { channelChats, newsletterMetaByJid } = useNewsletterChannels(deviceId)
 
   return (
     <View style={styles.sectionRoot}>
       <Text style={styles.sectionLabel}>Channels</Text>
 
-      {isLoading ? (
-        <View style={styles.loadingRow}>
-          <ActivityIndicator size="small" color="#25d366" />
-        </View>
-      ) : channelChats.length === 0 ? (
+      {channelChats.length === 0 ? (
         <Text style={styles.emptyListText}>No channels yet.</Text>
       ) : (
         channelChats.map((chat) => {
@@ -104,11 +98,6 @@ const styles = StyleSheet.create({
     color: '#8696a0',
     paddingHorizontal: 12,
     paddingVertical: 6,
-  },
-  loadingRow: {
-    padding: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   emptyListText: {
     fontSize: 12,
