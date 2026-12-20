@@ -41,6 +41,10 @@ interface PendingLocalReply {
   sentAt: number
 }
 
+function normalizeChatScopeJid(jid: string | undefined): string {
+  return (jid ?? '').trim().toLowerCase()
+}
+
 function mergeMessageLists(
   existing: MessageInfo[],
   incoming: MessageInfo[],
@@ -48,7 +52,11 @@ function mergeMessageLists(
   const merged = mergeByKey(
     existing as unknown as Record<string, unknown>[],
     incoming as unknown as Record<string, unknown>[],
-    (m) => String(m.id || `${String(m.timestamp)}:${String(m.content)}`),
+    (m) =>
+      String(
+        m.id ||
+          `${String(m.timestamp ?? '')}:${String(m.sender_jid ?? '')}:${String(m.content ?? '')}`,
+      ),
   ) as unknown as MessageInfo[]
 
   return sortMessagesChronologically(merged)
@@ -71,6 +79,8 @@ export function useChatMessagesSync({
   const connectionId = useConnection((state) => state.connectionId)
   const networkOnline = useNetInfoOnline()
 
+  const chatScopeJid = useMemo(() => normalizeChatScopeJid(chat.jid), [chat.jid])
+
   const knownMessagesRef = useRef(new Map<string, MessageInfo>())
   const pendingRepliesRef = useRef<PendingLocalReply[]>([])
   const writeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -88,18 +98,24 @@ export function useChatMessagesSync({
   const { draft: scheduleDraft, patch: patchSchedule, reset: resetSchedule } = useScheduleDraft()
 
   const schedulePersistMessages = useCallback(
-    (list: MessageInfo[]) => {
+    (list: MessageInfo[], immediate = false) => {
+      if (!deviceId || !chatScopeJid || list.length === 0) return
       const last = list[list.length - 1]
       const fp = `${list.length}:${last?.id ?? ''}:${last?.timestamp ?? ''}:${last?.content ?? ''}`
-      if (fp === lastSavedFpRef.current) return
+      if (fp === lastSavedFpRef.current && !immediate) return
       lastSavedFpRef.current = fp
 
       if (writeTimerRef.current) clearTimeout(writeTimerRef.current)
-      writeTimerRef.current = setTimeout(() => {
-        void writeBucket('messages', deviceId, chat.jid, list)
-      }, 400)
+      const persist = () => {
+        void writeBucket('messages', deviceId, chatScopeJid, list)
+      }
+      if (immediate) {
+        persist()
+      } else {
+        writeTimerRef.current = setTimeout(persist, 250)
+      }
     },
-    [chat.jid, deviceId],
+    [chatScopeJid, deviceId],
   )
 
   const filters = useMemo(() => ({ search, mediaOnly, offset: 0 }), [search, mediaOnly])
@@ -133,7 +149,7 @@ export function useChatMessagesSync({
     placeholderData: connectionPlaceholder<ChatMessagesQueryData>(connectionId),
   })
 
-  // 1. Pakia historia yote ya chat kutoka storage ya simu mara tu chat ikifunguka
+  // 1. Pakia historia ya chat kutoka storage ya simu mara tu chat ikifunguka
   useEffect(() => {
     let active = true
     knownMessagesRef.current = new Map<string, MessageInfo>()
@@ -143,12 +159,15 @@ export function useChatMessagesSync({
     setLocalReplyByMsgId({})
     setIsStorageHydrated(false)
 
-    void readBucket<MessageInfo[]>('messages', deviceId, chat.jid, []).then((cached) => {
+    void readBucket<MessageInfo[]>('messages', deviceId, chatScopeJid, []).then((cached) => {
       if (!active) return
-      for (const msg of cached) {
+      const safeCached = Array.isArray(cached) ? cached : []
+      for (const msg of safeCached) {
         if (msg.id) knownMessagesRef.current.set(msg.id, msg)
       }
-      setStoredMessages(cached)
+      setStoredMessages((prev) =>
+        prev.length > 0 ? mergeMessageLists(safeCached, prev) : safeCached,
+      )
       setIsStorageHydrated(true)
     })
 
@@ -156,7 +175,7 @@ export function useChatMessagesSync({
       active = false
       if (writeTimerRef.current) clearTimeout(writeTimerRef.current)
     }
-  }, [chat.jid, deviceId])
+  }, [chatScopeJid, deviceId])
 
   const matchPendingReplyForMessage = useCallback(
     (msg: MessageInfo): string | undefined => {
@@ -221,7 +240,7 @@ export function useChatMessagesSync({
         )
         setStoredMessages((prev) => {
           const next = mergeMessageLists(prev, [incomingMessage])
-          schedulePersistMessages(next)
+          schedulePersistMessages(next, true)
           return next
         })
       }
@@ -252,16 +271,15 @@ export function useChatMessagesSync({
 
   // 2. Kila server ikirudisha data mpya, iunganishe na storage ya simu (bila kufuta za zamani)
   useEffect(() => {
-    if (!isStorageHydrated || !query.data?.data) return
-    const incoming = query.data.data
-    if (incoming.length === 0) return
+    const incoming = query.data?.data
+    if (!Array.isArray(incoming) || incoming.length === 0) return
 
     setStoredMessages((prev) => {
       const next = mergeMessageLists(prev, incoming)
       schedulePersistMessages(next)
       return next
     })
-  }, [isStorageHydrated, query.data?.data, schedulePersistMessages])
+  }, [query.data?.data, schedulePersistMessages])
 
   const rawMessages = useMemo(() => {
     const remote = query.data?.data ?? []
@@ -418,7 +436,7 @@ export function useChatMessagesSync({
           )
           setStoredMessages((prev) => {
             const next = mergeMessageLists(prev, [optimisticMsg])
-            schedulePersistMessages(next)
+            schedulePersistMessages(next, true)
             return next
           })
         }
