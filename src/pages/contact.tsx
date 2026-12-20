@@ -2,7 +2,6 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   FlatList,
   Image,
-  InteractionManager,
   ScrollView,
   StyleSheet,
   Text,
@@ -13,7 +12,7 @@ import {
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, MessageSquare, Search, X } from 'lucide-react-native'
 import type { AppRoute } from '../app'
-import { listContacts, getUserAvatar, type ContactInfo } from '../api/user'
+import { listContacts, getUserAvatar } from '../api/user'
 import { DeviceGuard, useSelectedDevice } from '../hooks/use-device-guard'
 import { toApiError } from '../lib/api-error'
 import { mergeByKey, readBucket, writeBucket } from '../lib/device-sync-storage'
@@ -45,13 +44,14 @@ interface CleanContactItem {
   rawJid: string
 }
 
-type ContactWithPhone = ContactInfo & {
+type RawContactItem = {
+  jid?: string
+  name?: string
   phone?: string
   phone_number?: string
   number?: string
 }
 
-// In-memory caches za haraka kuzuia AsyncStorage read kila mount
 const contactsMemoryCache = new Map<string, CleanContactItem[]>()
 const avatarMemoryCache = new Map<string, Record<string, string>>()
 const avatarWriteTimers = new Map<string, ReturnType<typeof setTimeout>>()
@@ -65,7 +65,7 @@ function avatarStyleFor(seed: string) {
   return { backgroundColor: item.bg, color: item.color }
 }
 
-function extractPhoneNumber(contact: ContactWithPhone): string | null {
+function extractPhoneNumber(contact: RawContactItem): string | null {
   const jid = (contact.jid || '').toLowerCase()
   if (
     !jid ||
@@ -81,7 +81,7 @@ function extractPhoneNumber(contact: ContactWithPhone): string | null {
     contact.phone ||
     contact.phone_number ||
     contact.number ||
-    contact.jid.split('@')[0]?.split(':')[0] ||
+    jid.split('@')[0]?.split(':')[0] ||
     ''
 
   const digits = raw.replace(/\D/g, '')
@@ -90,16 +90,16 @@ function extractPhoneNumber(contact: ContactWithPhone): string | null {
   return `+${digits}`
 }
 
-function toCleanContacts(items: ContactInfo[]): CleanContactItem[] {
+function toCleanContacts(items: ReadonlyArray<RawContactItem>): CleanContactItem[] {
   const cleaned: CleanContactItem[] = []
-  for (const item of items as ContactWithPhone[]) {
+  for (const item of items) {
     const phone = extractPhoneNumber(item)
     if (!phone) continue
     const rawName = (item.name || '').trim()
     const nameDigits = rawName.replace(/\D/g, '')
     const phoneDigits = phone.replace(/\D/g, '')
     const name = rawName && nameDigits !== phoneDigits ? rawName : phone
-    cleaned.push({ phone, name, rawJid: item.jid })
+    cleaned.push({ phone, name, rawJid: item.jid || phone })
   }
   return cleaned
 }
@@ -127,9 +127,7 @@ function persistAvatarUrl(deviceId: string, phone: string, url: string) {
   if (existingTimer) clearTimeout(existingTimer)
 
   const timer = setTimeout(() => {
-    InteractionManager.runAfterInteractions(() => {
-      void writeBucket('profiles', deviceId, 'avatars', next)
-    })
+    void writeBucket('profiles', deviceId, 'avatars', next)
   }, 800)
   avatarWriteTimers.set(deviceId, timer)
 }
@@ -215,7 +213,6 @@ export default function ContactPage({ onBack, onSelectContact, onNavigate }: Con
     enabled: !!device,
   })
 
-  // 1. Hydrate contacts na profile pics (memory first, kisha AsyncStorage)
   useEffect(() => {
     if (!device) return
     let active = true
@@ -236,7 +233,7 @@ export default function ContactPage({ onBack, onSelectContact, onNavigate }: Con
       if (!active) return
 
       if (Array.isArray(cachedContacts) && cachedContacts.length > 0) {
-        const cleanCached = toCleanContacts(cachedContacts as unknown as ContactInfo[])
+        const cleanCached = toCleanContacts(cachedContacts as RawContactItem[])
         contactsMemoryCache.set(device, cleanCached)
         setStoredContacts((prev) =>
           prev.length > 0 ? mergeCleanContacts(cleanCached, prev) : cleanCached,
@@ -259,10 +256,9 @@ export default function ContactPage({ onBack, onSelectContact, onNavigate }: Con
     }
   }, [device])
 
-  // 2. Hifadhi contacts safi (jina + namba tu) nyuma ya interaction/debounce
   useEffect(() => {
     if (!device || !data?.data?.length) return
-    const incoming = toCleanContacts(data.data)
+    const incoming = toCleanContacts(data.data as RawContactItem[])
     if (incoming.length === 0) return
 
     const fp = `${incoming.length}:${incoming[0]?.phone ?? ''}:${incoming[incoming.length - 1]?.phone ?? ''}`
@@ -275,9 +271,7 @@ export default function ContactPage({ onBack, onSelectContact, onNavigate }: Con
 
       if (writeTimerRef.current) clearTimeout(writeTimerRef.current)
       writeTimerRef.current = setTimeout(() => {
-        InteractionManager.runAfterInteractions(() => {
-          void writeBucket('profiles', device, 'contacts', merged)
-        })
+        void writeBucket('profiles', device, 'contacts', merged)
       }, 1000)
 
       return merged
@@ -289,7 +283,7 @@ export default function ContactPage({ onBack, onSelectContact, onNavigate }: Con
   }, [])
 
   const contacts = useMemo(() => {
-    const remote = toCleanContacts(data?.data ?? [])
+    const remote = toCleanContacts((data?.data ?? []) as RawContactItem[])
     if (remote.length === 0) return storedContacts
     if (storedContacts.length === 0) return remote
     return mergeCleanContacts(storedContacts, remote)
