@@ -32,7 +32,9 @@ import { useAppInfo } from '../hooks/use-app-info'
 import { useDeviceAvatar } from '../hooks/use-device-avatar'
 import { useSelectedDevice } from '../hooks/use-device-guard'
 import { useDevices } from '../hooks/use-devices'
+import { useSyncedProfile } from '../hooks/use-profile-sync'
 import { formatBytes } from '../lib/format'
+import { upsertProfileLocal } from '../lib/profile-sync'
 import { useConnection } from '../stores/connection'
 
 // ============================================================================
@@ -73,14 +75,31 @@ function SettingsAvatar({
   device?: { id: string; display_name?: string; jid?: string }
 }) {
   const avatar = useDeviceAvatar(device as never)
-  const label = resolveWhatsAppProfileName(device)
+  const syncedProfile = useSyncedProfile(device?.id ?? '', device?.jid)
+
+  useEffect(() => {
+    if (!device?.id || !device?.jid) return
+    const nextUrl = avatar.data?.url?.trim()
+    const nextName = device.display_name?.trim()
+    if (nextUrl || nextName) {
+      upsertProfileLocal(device.id, {
+        jid: device.jid,
+        kind: 'dm',
+        ...(nextName ? { name: nextName } : {}),
+        ...(nextUrl ? { avatarUrl: nextUrl } : {}),
+      })
+    }
+  }, [avatar.data?.url, device?.display_name, device?.id, device?.jid])
+
+  const avatarUri = avatar.data?.url?.trim() || syncedProfile?.avatarUrl
+  const label = syncedProfile?.name || resolveWhatsAppProfileName(device)
   const initial = label.trim().slice(0, 1).toUpperCase() || 'W'
 
   return (
     <View style={styles.avatarCircle}>
-      {avatar.data?.url ? (
+      {avatarUri ? (
         <Image
-          source={{ uri: avatar.data.url }}
+          source={{ uri: avatarUri }}
           style={styles.avatarImage}
           resizeMode="cover"
         />
@@ -119,6 +138,7 @@ export default function SettingsPage({
     () => devices?.find((item) => item.id === selectedDeviceId) ?? devices?.[0],
     [devices, selectedDeviceId],
   )
+  const syncedProfile = useSyncedProfile(selectedDeviceId ?? '', activeDevice?.jid)
 
   const [section, setSection] = useState<SettingsSection>('overview')
   const [serverDraft, setServerDraft] = useState('')
@@ -180,7 +200,7 @@ export default function SettingsPage({
   }
 
   const handleClearCache = () => {
-    queryClient.clear()
+    void queryClient.invalidateQueries()
     setCacheCleared(true)
     if (cacheTimerRef.current) clearTimeout(cacheTimerRef.current)
     cacheTimerRef.current = setTimeout(() => setCacheCleared(false), 2000)
@@ -205,7 +225,7 @@ export default function SettingsPage({
     storage: 'Storage & cache',
   }
 
-  const displayName = resolveWhatsAppProfileName(activeDevice)
+  const displayName = syncedProfile?.name || resolveWhatsAppProfileName(activeDevice)
   const deviceSubtitle = activeDevice?.jid || ''
 
   return (
