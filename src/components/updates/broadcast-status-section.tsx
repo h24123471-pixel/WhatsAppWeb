@@ -1,5 +1,4 @@
 import {
-  ActivityIndicator,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -23,7 +22,6 @@ export function BroadcastStatusSection({
   onSelectStatus,
 }: BroadcastStatusSectionProps) {
   const {
-    isLoading,
     statusEntries,
     visibleStatusEntries,
     activeStatusEntry,
@@ -39,11 +37,7 @@ export function BroadcastStatusSection({
     <View style={styles.sectionRoot}>
       <Text style={styles.sectionLabel}>Status</Text>
 
-      {isLoading ? (
-        <View style={styles.loadingRow}>
-          <ActivityIndicator size="small" color="#25d366" />
-        </View>
-      ) : statusEntries.length === 0 ? (
+      {statusEntries.length === 0 ? (
         <Text style={styles.emptyText}>No status@broadcast updates yet.</Text>
       ) : (
         <>
@@ -120,11 +114,6 @@ const styles = StyleSheet.create({
     color: '#8696a0',
     paddingHorizontal: 12,
     paddingVertical: 6,
-  },
-  loadingRow: {
-    padding: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   emptyText: {
     fontSize: 12,
