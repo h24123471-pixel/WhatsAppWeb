@@ -10,28 +10,43 @@ import {
 } from '../features/update/newsletter-helpers'
 import { useActionMutation } from './use-action-mutation'
 import { useNetInfoOnline } from './use-net-info-online'
-import {
-  loadStoredMessages,
-  mergeByKey,
-  saveStoredMessages,
-} from '../lib/device-sync-storage'
+import { mergeByKey, readBucket, writeBucket } from '../lib/device-sync-storage'
 import { isUpdatesEvent, onWsEvent } from '../lib/events'
 import { connectionPlaceholder, trackedQueryFn } from '../lib/private-query'
 import { useConnection } from '../stores/connection'
 
-function resolveMessageKey(msg: MessageInfo): string {
-  const anyMsg = msg as MessageInfo & {
+type SyncRecord = Record<string, unknown>
+
+function toRecord(msg: MessageInfo): SyncRecord {
+  return { ...(msg as unknown as SyncRecord) }
+}
+
+function toMessage(record: SyncRecord): MessageInfo {
+  return record as unknown as MessageInfo
+}
+
+function resolveMessageKey(item: SyncRecord): string {
+  const msg = item as unknown as MessageInfo & {
     message_id?: string
     stanza_id?: string
     key_id?: string
   }
   return String(
     msg.id ||
-      anyMsg.message_id ||
-      anyMsg.stanza_id ||
-      anyMsg.key_id ||
+      msg.message_id ||
+      msg.stanza_id ||
+      msg.key_id ||
       `${msg.timestamp ?? ''}:${msg.content ?? ''}`,
   )
+}
+
+function mergeMessageLists(current: MessageInfo[], incoming: MessageInfo[]): MessageInfo[] {
+  const merged = mergeByKey(
+    current.map(toRecord),
+    incoming.map(toRecord),
+    resolveMessageKey,
+  )
+  return merged.map(toMessage)
 }
 
 export function useChannelMessages(chat: ChatInfo, deviceId: string) {
@@ -63,10 +78,10 @@ export function useChannelMessages(chat: ChatInfo, deviceId: string) {
       return
     }
 
-    void loadStoredMessages(deviceId, chat.jid).then((cached) => {
+    void readBucket<SyncRecord[]>('messages', deviceId, chat.jid, []).then((cached) => {
       if (!active) return
       if (Array.isArray(cached) && cached.length > 0) {
-        setStoredMessages(cached as MessageInfo[])
+        setStoredMessages(cached.map(toMessage))
       }
       setHydrated(true)
     })
@@ -101,8 +116,8 @@ export function useChannelMessages(chat: ChatInfo, deviceId: string) {
     }
 
     setStoredMessages((prev) => {
-      const merged = mergeByKey(prev, remoteMessages, resolveMessageKey)
-      void saveStoredMessages(deviceId, chat.jid, merged)
+      const merged = mergeMessageLists(prev, remoteMessages)
+      void writeBucket('messages', deviceId, chat.jid, merged.map(toRecord))
       return merged
     })
   }, [chat.jid, deviceId, query.data?.data])
@@ -119,9 +134,7 @@ export function useChannelMessages(chat: ChatInfo, deviceId: string) {
   const messages = useMemo(() => {
     const remote = query.data?.data ?? []
     const combined =
-      remote.length > 0
-        ? mergeByKey(storedMessages, remote, resolveMessageKey)
-        : storedMessages
+      remote.length > 0 ? mergeMessageLists(storedMessages, remote) : storedMessages
     return sortMessagesChronologically(combined)
   }, [query.data?.data, storedMessages])
 
