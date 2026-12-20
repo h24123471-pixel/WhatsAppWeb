@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ActivityIndicator,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -14,6 +13,8 @@ import {
   isDirectChat,
   sortChatsNewestFirst,
 } from '../../features/chat/direct-chats.helpers'
+import { useNetInfoOnline } from '../../hooks/use-net-info-online'
+import { mergeByKey, readBucket, writeBucket } from '../../lib/device-sync-storage'
 import { connectionPlaceholder, trackedQueryFn } from '../../lib/private-query'
 import { useConnection } from '../../stores/connection'
 import { DirectChatRow } from '../ui/chat/directchatssection/DirectChatRow'
@@ -28,6 +29,14 @@ export {
 } from '../../features/chat/direct-chats.helpers'
 
 type ChatListQueryData = Awaited<ReturnType<typeof listChats>>
+
+function mergeDirectChats(existing: ChatInfo[], incoming: ChatInfo[]): ChatInfo[] {
+  return mergeByKey(
+    existing as unknown as Record<string, unknown>[],
+    incoming as unknown as Record<string, unknown>[],
+    (item) => String(item.jid || '').toLowerCase(),
+  ) as unknown as ChatInfo[]
+}
 
 export function DirectChatsSection({
   deviceId,
@@ -52,12 +61,52 @@ export function DirectChatsSection({
 }) {
   const queryClient = useQueryClient()
   const connectionId = useConnection((state) => state.connectionId)
+  const networkOnline = useNetInfoOnline()
   const [readJids, setReadJids] = useState<Record<string, boolean>>({})
+  const [storedChats, setStoredChats] = useState<ChatInfo[]>([])
+  const [hydrated, setHydrated] = useState(false)
+  const writeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const lastSavedFpRef = useRef('')
+
   const filters = useMemo(() => ({ search, hasMedia, offset }), [search, hasMedia, offset])
   const queryKey = useMemo(
     () => chatListQueryKey(deviceId, filters, connectionId),
     [deviceId, filters, connectionId],
   )
+
+  const schedulePersist = useCallback(
+    (list: ChatInfo[]) => {
+      const top = list[0]
+      const fp = `${list.length}:${top?.jid ?? ''}:${top?.last_message_time ?? ''}:${top?.last_message_text ?? ''}`
+      if (fp === lastSavedFpRef.current) return
+      lastSavedFpRef.current = fp
+
+      if (writeTimerRef.current) clearTimeout(writeTimerRef.current)
+      writeTimerRef.current = setTimeout(() => {
+        void writeBucket('chats', deviceId, 'direct', list)
+      }, 400)
+    },
+    [deviceId],
+  )
+
+  useEffect(() => {
+    let active = true
+    lastSavedFpRef.current = ''
+    setHydrated(false)
+
+    void readBucket<ChatInfo[]>('chats', deviceId, 'direct', []).then((cached) => {
+      if (!active) return
+      if (Array.isArray(cached) && cached.length > 0) {
+        setStoredChats(cached)
+      }
+      setHydrated(true)
+    })
+
+    return () => {
+      active = false
+      if (writeTimerRef.current) clearTimeout(writeTimerRef.current)
+    }
+  }, [deviceId])
 
   const query = useQuery({
     queryKey,
@@ -73,8 +122,23 @@ export function DirectChatsSection({
       ),
     ),
     enabled: connectionId !== null,
+    networkMode: 'offlineFirst',
+    refetchOnWindowFocus: networkOnline,
+    refetchOnReconnect: true,
+    staleTime: 5_000,
+    gcTime: 24 * 60 * 60_000,
+    notifyOnChangeProps: ['data', 'error'],
     placeholderData: connectionPlaceholder<ChatListQueryData>(connectionId),
   })
+
+  useEffect(() => {
+    if (!hydrated || !query.data?.data?.length) return
+    setStoredChats((prev) => {
+      const next = mergeDirectChats(prev, query.data.data)
+      schedulePersist(next)
+      return next
+    })
+  }, [hydrated, query.data?.data, schedulePersist])
 
   useEffect(() => {
     if (!selectedJid) return
@@ -100,11 +164,12 @@ export function DirectChatsSection({
   }
 
   const directChats = useMemo(() => {
-    const filtered = (query.data?.data ?? []).filter(
+    const combined = mergeDirectChats(storedChats, query.data?.data ?? [])
+    const filtered = combined.filter(
       (chat) => isDirectChat(chat) && hasChattedActivity(chat),
     )
     return sortChatsNewestFirst(filtered)
-  }, [query.data?.data])
+  }, [query.data?.data, storedChats])
 
   useEffect(() => {
     onCountChange?.(directChats.length, query.data?.data.length ?? 0)
@@ -132,11 +197,7 @@ export function DirectChatsSection({
         </TouchableOpacity>
       </View>
 
-      {query.isLoading ? (
-        <View style={styles.loadingRow}>
-          <ActivityIndicator size="small" color="#25d366" />
-        </View>
-      ) : directChats.length === 0 ? (
+      {directChats.length === 0 ? (
         <Text maxFontSizeMultiplier={1.15} style={styles.emptyText}>
           No active chats yet
         </Text>
@@ -193,11 +254,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     color: '#25d366',
-  },
-  loadingRow: {
-    padding: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   emptyText: {
     fontSize: 12,
