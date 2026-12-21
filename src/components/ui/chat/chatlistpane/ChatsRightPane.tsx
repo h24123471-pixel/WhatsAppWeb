@@ -1,7 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native'
 import type { ChatInfo } from '../../../../api/chat'
 import { ConnectedMessageView } from '../../../chats/message-pane'
-import { ChatsDetailHeader } from './ChatsDetailHeader'
 
 export interface ChatsRightPaneProps {
   deviceId: string
@@ -28,11 +27,6 @@ export function ChatsRightPane({
 
   return (
     <View style={styles.paneRoot}>
-      <ChatsDetailHeader
-        chat={selectedChat}
-        deviceId={deviceId}
-        showBackButton={false}
-      />
       <View style={styles.messageWrap}>
         <ConnectedMessageView
           key={`${deviceId}:${selectedChat.jid}`}
