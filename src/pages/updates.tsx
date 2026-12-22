@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+Import { useCallback, useMemo, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import type { ChatInfo } from '../api/chat'
 import type { NewsletterMetadata } from '../api/newsletter'
@@ -35,11 +35,6 @@ export default function UpdatesPage({ onNavigateTab }: UpdatesPageProps) {
   const device = useSelectedDevice()
   const [selectedChannel, setSelectedChannel] = useState<SelectedChannel | null>(null)
   const [detailOpen, setDetailOpen] = useState(false)
-
-  useEffect(() => {
-    setSelectedChannel(null)
-    setDetailOpen(false)
-  }, [device])
 
   const handleSelectChannel = useCallback((chat: ChatInfo, meta?: NewsletterMetadata) => {
     setSelectedChannel({ chat, meta })
@@ -123,7 +118,6 @@ const styles = StyleSheet.create({
   },
   listColumn: {
     flex: 1,
-    minHeight: 0,
     gap: 8,
   },
 })
