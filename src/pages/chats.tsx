@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Alert, StyleSheet, View } from 'react-native'
 import { useQueryClient } from '@tanstack/react-query'
 import type { AppRoute } from '../app'
@@ -7,10 +7,7 @@ import { ConnectedChatList } from '../components/chats/chat-list-pane'
 import { ChatLeftPane } from '../components/ui/chat/chatlistpane/ChatLeftPane'
 import { ChatsRightPane } from '../components/ui/chat/chatlistpane/ChatsRightPane'
 import { ChatsSingleChatHeader } from '../components/ui/chat/chatspage/ChatsSingleChatHeader'
-import {
-  SplitScreenShell,
-  type ShellCardStyleConfig,
-} from '../components/shared/split-screen-shell'
+import { SplitScreenShell } from '../components/shared/split-screen-shell'
 import { type WhatsAppNavTab } from '../components/shared/whatsapp-bottom-nav'
 import {
   countOtherUnreadChats,
@@ -36,11 +33,6 @@ interface ChatsPageProps {
   onOpenContact?: () => void
   onSelectChat?: (chat: ChatInfo) => void
   onNavigateTab?: (tab: WhatsAppNavTab) => void
-}
-
-const CHATS_SHELL_CARD_CONFIG: Partial<ShellCardStyleConfig> = {
-  cardBorderWidth: 0,
-  cardBorderRadius: 0,
 }
 
 function notifyUser(message: string) {
@@ -152,18 +144,6 @@ export default function ChatsPage({
     onNavigateTab?.('chats')
   }, [onNavigateTab])
 
-  const handleBackSingleChat = useCallback(() => {
-    setMobileChatOpen(false)
-  }, [])
-
-  const handleToggleSearch = useCallback(() => {
-    setShowSearch((prev) => !prev)
-  }, [])
-
-  const handleOpenSearch = useCallback(() => {
-    setShowSearch(true)
-  }, [])
-
   const handleToggleSelect = useCallback((jid: string) => {
     setSelectedJids((prev) =>
       prev.includes(jid) ? prev.filter((item) => item !== jid) : [...prev, jid],
@@ -174,49 +154,36 @@ export default function ChatsPage({
     setSelectedJids([])
   }, [])
 
-  const handleEnterArchived = useCallback(() => {
-    clearSelection()
-    setViewingArchived(true)
-  }, [clearSelection])
-
-  const handleExitArchived = useCallback(() => {
-    clearSelection()
-    setViewingArchived(false)
-  }, [clearSelection])
-
-  const handlePinSelected = useCallback(
-    async (pinned: boolean) => {
-      if (!device || selectedJids.length === 0 || isActing) return
-      setIsActing(true)
-      try {
-        if (networkOnline) {
-          await Promise.all(selectedJids.map((jid) => pinChat(jid, pinned)))
-        }
-        setPinnedMap((prev) => {
-          const next = { ...prev }
-          for (const jid of selectedJids) {
-            if (pinned) {
-              next[jid] = true
-            } else {
-              delete next[jid]
-            }
-          }
-          return next
-        })
-        patchCachedChatEntries(queryClient, device, selectedJids, { pinned, is_pinned: pinned })
-        notifyUser(pinned ? 'Chat pinned' : 'Chat unpinned')
-        invalidateChatsQueries(queryClient, networkOnline)
-        clearSelection()
-      } catch (err) {
-        notifyUser(err instanceof Error ? err.message : 'Failed to update pin status')
-      } finally {
-        setIsActing(false)
+  const handlePinSelected = async (pinned: boolean) => {
+    if (!device || selectedJids.length === 0 || isActing) return
+    setIsActing(true)
+    try {
+      if (networkOnline) {
+        await Promise.all(selectedJids.map((jid) => pinChat(jid, pinned)))
       }
-    },
-    [clearSelection, device, isActing, networkOnline, queryClient, selectedJids],
-  )
+      setPinnedMap((prev) => {
+        const next = { ...prev }
+        for (const jid of selectedJids) {
+          if (pinned) {
+            next[jid] = true
+          } else {
+            delete next[jid]
+          }
+        }
+        return next
+      })
+      patchCachedChatEntries(queryClient, device, selectedJids, { pinned, is_pinned: pinned })
+      notifyUser(pinned ? 'Chat pinned' : 'Chat unpinned')
+      invalidateChatsQueries(queryClient, networkOnline)
+      clearSelection()
+    } catch (err) {
+      notifyUser(err instanceof Error ? err.message : 'Failed to update pin status')
+    } finally {
+      setIsActing(false)
+    }
+  }
 
-  const handleArchiveToggleSelected = useCallback(async () => {
+  const handleArchiveToggleSelected = async () => {
     if (!device || selectedJids.length === 0 || isActing) return
     const nextArchived = !viewingArchived
     setIsActing(true)
@@ -253,18 +220,7 @@ export default function ChatsPage({
     } finally {
       setIsActing(false)
     }
-  }, [clearSelection, device, isActing, networkOnline, queryClient, selected, selectedJids, viewingArchived])
-
-  const handlePinSelectedSync = useCallback(
-    (pinned: boolean) => {
-      void handlePinSelected(pinned)
-    },
-    [handlePinSelected],
-  )
-
-  const handleArchiveToggleSync = useCallback(() => {
-    void handleArchiveToggleSelected()
-  }, [handleArchiveToggleSelected])
+  }
 
   const handleProfileMenuNavigate = useCallback(
     (menuRoute: string) => {
@@ -281,91 +237,6 @@ export default function ChatsPage({
     [onNavigate],
   )
 
-  const chatsUnreadCount = useMemo(
-    () => countOtherUnreadChats(localUnread, selected?.jid),
-    [localUnread, selected?.jid],
-  )
-
-  const singleChatHeader = useMemo(() => {
-    if (!device || !selected) return undefined
-    return (
-      <ChatsSingleChatHeader
-        chat={selected}
-        deviceId={device}
-        onBack={handleBackSingleChat}
-      />
-    )
-  }, [device, handleBackSingleChat, selected])
-
-  const leftPane = useMemo(() => {
-    if (!device) return null
-    return (
-      <ChatLeftPane
-        deviceId={device}
-        selectedJid={selected?.jid ?? null}
-        onSelectChat={handleSelect}
-        showSearch={showSearch}
-        onToggleSearch={handleToggleSearch}
-        onOpenSearch={handleOpenSearch}
-        onOpenContact={onOpenContact}
-        selectedJids={selectedJids}
-        onToggleSelect={handleToggleSelect}
-        onClearSelection={clearSelection}
-        pinnedMap={pinnedMap}
-        archivedJids={archivedJids}
-        localUnread={localUnread}
-        onClearUnread={onClearUnread}
-        viewingArchived={viewingArchived}
-        onEnterArchived={handleEnterArchived}
-        onExitArchived={handleExitArchived}
-        onArchivedCountChange={setArchivedCount}
-        isActing={isActing}
-        onPinSelected={handlePinSelectedSync}
-        onArchiveToggleSelected={handleArchiveToggleSync}
-        onNavigateProfile={handleProfileMenuNavigate}
-        chatsUnreadCount={chatsUnreadCount}
-        onNavigateTab={onNavigateTab}
-        topTabs
-      />
-    )
-  }, [
-    archivedJids,
-    chatsUnreadCount,
-    clearSelection,
-    device,
-    handleArchiveToggleSync,
-    handleEnterArchived,
-    handleExitArchived,
-    handleOpenSearch,
-    handlePinSelectedSync,
-    handleProfileMenuNavigate,
-    handleSelect,
-    handleToggleSearch,
-    handleToggleSelect,
-    isActing,
-    localUnread,
-    onClearUnread,
-    onNavigateTab,
-    onOpenContact,
-    pinnedMap,
-    selected?.jid,
-    selectedJids,
-    showSearch,
-    viewingArchived,
-  ])
-
-  const rightContent = useMemo(() => {
-    if (!device) return null
-    return (
-      <ChatsRightPane
-        deviceId={device}
-        selectedChat={selected}
-        mobileChatOpen={mobileChatOpen}
-        onOpenActiveChats={handleOpenActiveChats}
-      />
-    )
-  }, [device, handleOpenActiveChats, mobileChatOpen, selected])
-
   if (!device) {
     return (
       <View style={styles.guardRoot}>
@@ -374,6 +245,60 @@ export default function ChatsPage({
     )
   }
 
+  const chatsUnreadCount = countOtherUnreadChats(localUnread, selected?.jid)
+
+  const singleChatHeader = selected ? (
+    <ChatsSingleChatHeader
+      chat={selected}
+      deviceId={device}
+      onBack={() => setMobileChatOpen(false)}
+    />
+  ) : undefined
+
+  const leftPane = (
+    <ChatLeftPane
+      deviceId={device}
+      selectedJid={selected?.jid ?? null}
+      onSelectChat={handleSelect}
+      showSearch={showSearch}
+      onToggleSearch={() => setShowSearch((prev) => !prev)}
+      onOpenSearch={() => setShowSearch(true)}
+      onOpenContact={onOpenContact}
+      selectedJids={selectedJids}
+      onToggleSelect={handleToggleSelect}
+      onClearSelection={clearSelection}
+      pinnedMap={pinnedMap}
+      archivedJids={archivedJids}
+      localUnread={localUnread}
+      onClearUnread={onClearUnread}
+      viewingArchived={viewingArchived}
+      onEnterArchived={() => {
+        clearSelection()
+        setViewingArchived(true)
+      }}
+      onExitArchived={() => {
+        clearSelection()
+        setViewingArchived(false)
+      }}
+      onArchivedCountChange={setArchivedCount}
+      isActing={isActing}
+      onPinSelected={(pinned: boolean) => void handlePinSelected(pinned)}
+      onArchiveToggleSelected={() => void handleArchiveToggleSelected()}
+      onNavigateProfile={handleProfileMenuNavigate}
+      chatsUnreadCount={chatsUnreadCount}
+      onNavigateTab={onNavigateTab}
+    />
+  )
+
+  const rightContent = (
+    <ChatsRightPane
+      deviceId={device}
+      selectedChat={selected}
+      mobileChatOpen={mobileChatOpen}
+      onOpenActiveChats={handleOpenActiveChats}
+    />
+  )
+
   return (
     <SplitScreenShell
       leftHeader={null}
@@ -381,7 +306,10 @@ export default function ChatsPage({
       rightContent={rightContent}
       showSingleDetail={mobileChatOpen && Boolean(selected)}
       singleDetailHeader={singleChatHeader}
-      cardConfig={CHATS_SHELL_CARD_CONFIG}
+      cardConfig={{
+        cardBorderWidth: 0,
+        cardBorderRadius: 0,
+      }}
     />
   )
 }
