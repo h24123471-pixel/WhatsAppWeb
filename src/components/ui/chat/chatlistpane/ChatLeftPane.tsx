@@ -33,6 +33,7 @@ export interface ChatLeftPaneProps {
   onNavigateProfile: (menuRoute: string) => void
   chatsUnreadCount: number
   onNavigateTab?: (tab: WhatsAppNavTab) => void
+  topTabs?: boolean
 }
 
 export function ChatLeftPane({
@@ -60,6 +61,7 @@ export function ChatLeftPane({
   onNavigateProfile,
   chatsUnreadCount,
   onNavigateTab,
+  topTabs = true,
 }: ChatLeftPaneProps) {
   const anySelectedPinned = useMemo(
     () => selectedJids.some((jid) => Boolean(pinnedMap[jid])),
@@ -71,6 +73,18 @@ export function ChatLeftPane({
       onNavigateTab?.(tab)
     },
     [onNavigateTab],
+  )
+
+  const navBar = useMemo(
+    () => (
+      <WhatsAppBottomNav
+        activeTab="chats"
+        chatsUnreadCount={chatsUnreadCount}
+        variant={topTabs ? 'top' : 'bottom'}
+        onSelectTab={handleSelectTab}
+      />
+    ),
+    [chatsUnreadCount, handleSelectTab, topTabs],
   )
 
   return (
@@ -89,6 +103,8 @@ export function ChatLeftPane({
         onToggleSearch={onToggleSearch}
         onNavigateProfile={onNavigateProfile}
       />
+
+      {topTabs ? navBar : null}
 
       <View style={styles.bodyWrap}>
         <ChatsLeftBody
@@ -110,11 +126,7 @@ export function ChatLeftPane({
         />
       </View>
 
-      <WhatsAppBottomNav
-        activeTab="chats"
-        chatsUnreadCount={chatsUnreadCount}
-        onSelectTab={handleSelectTab}
-      />
+      {!topTabs ? navBar : null}
     </View>
   )
 }
