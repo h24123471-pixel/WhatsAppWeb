@@ -1,4 +1,4 @@
-Import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import type { ChatInfo } from '../api/chat'
 import type { NewsletterMetadata } from '../api/newsletter'
