@@ -1,11 +1,13 @@
 import { useMemo } from 'react'
 import {
+  StatusBar,
   StyleSheet,
   Text,
   TouchableOpacity,
   useWindowDimensions,
   View,
 } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
   Archive,
   ArchiveRestore,
@@ -53,21 +55,23 @@ export function ChatsHeaderBar({
   onNavigateProfile,
 }: ChatsHeaderBarProps) {
   const { width } = useWindowDimensions()
+  const insets = useSafeAreaInsets()
 
   const metrics = useMemo(() => {
     const safeWidth = width > 0 ? width : 360
-    const dpScale = Math.min(Math.max(safeWidth / 360, 0.9), 1.15)
-    const btnSize = Math.round(36 * dpScale)
+    const dpScale = Math.min(Math.max(safeWidth / 360, 0.9), 1.05)
+    const btnSize = Math.round(34 * dpScale)
 
     return {
       barPadH: Math.round(12 * dpScale),
       barPadV: Math.round(10 * dpScale),
-      titleFontSize: Math.round(18 * dpScale),
-      iconSize: Math.round(19 * dpScale),
+      titleFontSize: 16.5,
+      iconSize: Math.round(18 * dpScale),
       btnSize,
       btnRadius: Math.round(btnSize / 2),
+      topInset: insets.top,
     }
-  }, [width])
+  }, [insets.top, width])
 
   const iconBtnStyle = useMemo(
     () => [
@@ -81,16 +85,24 @@ export function ChatsHeaderBar({
     [metrics.btnSize, metrics.btnRadius],
   )
 
+  const containerStyle = useMemo(
+    () => [
+      styles.headerBar,
+      {
+        paddingTop: metrics.topInset + metrics.barPadV,
+        paddingBottom: metrics.barPadV,
+        paddingHorizontal: metrics.barPadH,
+      },
+    ],
+    [metrics.barPadH, metrics.barPadV, metrics.topInset],
+  )
+
   const isSelectionMode = selectedCount > 0
 
   if (isSelectionMode) {
     return (
-      <View
-        style={[
-          styles.headerBar,
-          { paddingHorizontal: metrics.barPadH, paddingVertical: metrics.barPadV },
-        ]}
-      >
+      <View style={containerStyle}>
+        <StatusBar backgroundColor={HEADER_BG} barStyle="light-content" />
         <View style={styles.headerLeft}>
           <TouchableOpacity
             style={iconBtnStyle}
@@ -178,12 +190,8 @@ export function ChatsHeaderBar({
 
   if (viewingArchived) {
     return (
-      <View
-        style={[
-          styles.headerBar,
-          { paddingHorizontal: metrics.barPadH, paddingVertical: metrics.barPadV },
-        ]}
-      >
+      <View style={containerStyle}>
+        <StatusBar backgroundColor={HEADER_BG} barStyle="light-content" />
         <View style={styles.headerLeft}>
           <TouchableOpacity
             style={iconBtnStyle}
@@ -224,12 +232,8 @@ export function ChatsHeaderBar({
   }
 
   return (
-    <View
-      style={[
-        styles.headerBar,
-        { paddingHorizontal: metrics.barPadH, paddingVertical: metrics.barPadV },
-      ]}
-    >
+    <View style={containerStyle}>
+      <StatusBar backgroundColor={HEADER_BG} barStyle="light-content" />
       <Text
         maxFontSizeMultiplier={1.15}
         style={[styles.brandTitle, { fontSize: metrics.titleFontSize }]}
@@ -264,7 +268,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     backgroundColor: HEADER_BG,
-    gap: 8,
+    gap: 6,
   },
   headerLeft: {
     flexDirection: 'row',
