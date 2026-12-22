@@ -23,20 +23,11 @@ const NAV_ITEMS: NavItemConfig[] = [
 const NavTabIcon = memo(function NavTabIcon({
   id,
   isActive,
-  variant,
 }: {
   id: WhatsAppNavTab
   isActive: boolean
-  variant: WhatsAppNavVariant
 }) {
-  const color =
-    variant === 'top'
-      ? isActive
-        ? '#ffffff'
-        : 'rgba(255, 255, 255, 0.72)'
-      : isActive
-        ? '#25d366'
-        : '#8696a0'
+  const color = isActive ? '#25d366' : '#8696a0'
   const strokeWidth = isActive ? 2.2 : 2
 
   switch (id) {
@@ -99,11 +90,11 @@ export function WhatsAppBottomNav({
             {isTop ? (
               <View style={styles.topTabContent}>
                 <View style={styles.topTabRow}>
-                  <NavTabIcon id={tab.id} isActive={isActive} variant="top" />
                   <Text
                     style={[styles.topLabel, isActive && styles.topLabelActive]}
                     numberOfLines={1}
-                    ellipsizeMode="tail"
+                    ellipsizeMode="clip"
+                    maxFontSizeMultiplier={1.05}
                   >
                     {tab.label.toUpperCase()}
                   </Text>
@@ -125,7 +116,7 @@ export function WhatsAppBottomNav({
             ) : (
               <>
                 <View style={[styles.iconPill, isActive && styles.iconPillActive]}>
-                  <NavTabIcon id={tab.id} isActive={isActive} variant="bottom" />
+                  <NavTabIcon id={tab.id} isActive={isActive} />
                   {showBadge ? (
                     <View style={styles.bottomBadge}>
                       <Text style={styles.badgeText} numberOfLines={1}>
@@ -166,7 +157,7 @@ const styles = StyleSheet.create({
   },
   navBarTop: {
     backgroundColor: '#075e54',
-    paddingHorizontal: 4,
+    paddingHorizontal: 2,
   },
   tabItem: {
     flex: 1,
@@ -174,6 +165,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 3,
     paddingVertical: 2,
+    minWidth: 0,
   },
   tabItemTop: {
     gap: 0,
@@ -187,14 +179,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
+    gap: 4,
     paddingVertical: 10,
-    paddingHorizontal: 6,
+    paddingHorizontal: 2,
   },
   topLabel: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '600',
-    letterSpacing: 0.4,
+    letterSpacing: 0.2,
     color: 'rgba(255, 255, 255, 0.72)',
   },
   topLabelActive: {
@@ -243,18 +235,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   topBadge: {
-    minWidth: 17,
-    height: 17,
-    borderRadius: 8.5,
-    paddingHorizontal: 4,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    paddingHorizontal: 3.5,
     backgroundColor: '#ffffff',
     alignItems: 'center',
     justifyContent: 'center',
   },
   badgeText: {
-    fontSize: 10,
+    fontSize: 9.5,
     fontWeight: '700',
     color: '#075e54',
-    lineHeight: 12,
+    lineHeight: 11.5,
   },
 })
