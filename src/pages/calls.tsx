@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useState } from 'react'
+import { memo, useCallback, useMemo, useState } from 'react'
 import {
   Image,
   ScrollView,
@@ -56,10 +56,6 @@ export default function CallsPage({ onNavigateTab }: CallsPageProps) {
   const [showDetailPane, setShowDetailPane] = useState(true)
   const [mobileShowForm, setMobileShowForm] = useState(false)
 
-  useEffect(() => {
-    setMobileShowForm(false)
-  }, [device])
-
   const handleToggleForm = useCallback(() => {
     setShowDetailPane((prev) => !prev)
     setMobileShowForm(true)
@@ -83,8 +79,8 @@ export default function CallsPage({ onNavigateTab }: CallsPageProps) {
     if (!device) return null
     return (
       <View style={styles.headerBar}>
-        <Text maxFontSizeMultiplier={1.15} style={styles.brandTitle} numberOfLines={1}>
-          WhatsApp Calls
+        <Text maxFontSizeMultiplier={1.15} style={styles.brandTitle} numberOfLines={2}>
+          {'Whatsapp\nCalls'}
         </Text>
         <ProfileAvatar deviceId={device} />
       </View>
@@ -209,18 +205,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#075e54',
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
     paddingVertical: 10,
-    gap: 8,
+    gap: 6,
   },
   brandTitle: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '700',
-    lineHeight: 22,
-    color: '#ffffff',
-    flex: 1,
-    minWidth: 0,
+    lineHeight: 20,
+    color: '#e9edef',
+    flexShrink: 1,
   },
   profileAvatar: {
     width: 36,
@@ -324,7 +318,6 @@ const styles = StyleSheet.create({
   detailScroll: {
     flex: 1,
     minHeight: 0,
-    backgroundColor: '#0b141a',
   },
   detailBody: {
     padding: 14,
