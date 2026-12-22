@@ -1,13 +1,11 @@
 import { useMemo } from 'react'
 import {
-  StatusBar,
   StyleSheet,
   Text,
   TouchableOpacity,
   useWindowDimensions,
   View,
 } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
   Archive,
   ArchiveRestore,
@@ -35,10 +33,6 @@ export interface ChatsHeaderBarProps {
   onNavigateProfile: (route: string) => void
 }
 
-const HEADER_BG = '#075e54'
-const HEADER_TEXT = '#ffffff'
-const ACTIVE_ACCENT = '#25d366'
-
 export function ChatsHeaderBar({
   deviceId,
   selectedCount,
@@ -46,7 +40,7 @@ export function ChatsHeaderBar({
   viewingArchived,
   showSearch,
   isActing = false,
-  title = 'WhatsApp',
+  title = 'Whatsapp\nMessages',
   onClearSelection,
   onPinSelected,
   onArchiveToggleSelected,
@@ -55,67 +49,44 @@ export function ChatsHeaderBar({
   onNavigateProfile,
 }: ChatsHeaderBarProps) {
   const { width } = useWindowDimensions()
-  const insets = useSafeAreaInsets()
 
-  const metrics = useMemo(() => {
+  const dpScale = useMemo(() => {
     const safeWidth = width > 0 ? width : 360
-    const dpScale = Math.min(Math.max(safeWidth / 360, 0.9), 1.05)
-    const btnSize = Math.round(34 * dpScale)
+    return Math.min(Math.max(safeWidth / 360, 0.9), 1.15)
+  }, [width])
 
-    return {
-      barPadH: Math.round(12 * dpScale),
-      barPadV: Math.round(10 * dpScale),
-      titleFontSize: 16.5,
-      iconSize: Math.round(18 * dpScale),
-      btnSize,
-      btnRadius: Math.round(btnSize / 2),
-      topInset: insets.top,
-    }
-  }, [insets.top, width])
-
-  const iconBtnStyle = useMemo(
-    () => [
-      styles.iconBtn,
-      {
-        width: metrics.btnSize,
-        height: metrics.btnSize,
-        borderRadius: metrics.btnRadius,
-      },
-    ],
-    [metrics.btnSize, metrics.btnRadius],
-  )
-
-  const containerStyle = useMemo(
-    () => [
-      styles.headerBar,
-      {
-        paddingTop: metrics.topInset + metrics.barPadV,
-        paddingBottom: metrics.barPadV,
-        paddingHorizontal: metrics.barPadH,
-      },
-    ],
-    [metrics.barPadH, metrics.barPadV, metrics.topInset],
-  )
+  const barPadH = Math.round(10 * dpScale)
+  const barPadV = Math.round(10 * dpScale)
+  const titleFontSize = Math.round(15.5 * dpScale)
+  const iconSize = Math.round(15 * dpScale)
+  const btnSize = Math.round(32 * dpScale)
 
   const isSelectionMode = selectedCount > 0
 
   if (isSelectionMode) {
     return (
-      <View style={containerStyle}>
-        <StatusBar backgroundColor={HEADER_BG} barStyle="light-content" />
+      <View
+        style={[
+          styles.headerBar,
+          { paddingHorizontal: barPadH, paddingVertical: barPadV },
+        ]}
+      >
         <View style={styles.headerLeft}>
           <TouchableOpacity
-            style={iconBtnStyle}
+            style={[
+              styles.iconBtn,
+              { width: btnSize, height: btnSize, borderRadius: btnSize / 2 },
+            ]}
             onPress={onClearSelection}
             activeOpacity={0.75}
             accessibilityRole="button"
             accessibilityLabel="Clear selection"
           >
-            <ArrowLeft size={metrics.iconSize} color={HEADER_TEXT} strokeWidth={2} />
+            <ArrowLeft size={iconSize + 1} color="#e9edef" strokeWidth={2} />
           </TouchableOpacity>
           <Text
             maxFontSizeMultiplier={1.15}
-            style={[styles.selectionCountText, { fontSize: metrics.titleFontSize }]}
+            style={[styles.selectionCountText, { fontSize: titleFontSize }]}
             numberOfLines={1}
           >
             {selectedCount}
@@ -125,30 +96,39 @@ export function ChatsHeaderBar({
         <View style={styles.headerActions}>
           {anySelectedPinned ? (
             <TouchableOpacity
-              style={iconBtnStyle}
+              style={[
+                styles.iconBtn,
+                { width: btnSize, height: btnSize, borderRadius: btnSize / 2 },
+              ]}
               disabled={isActing}
               onPress={() => onPinSelected(false)}
               activeOpacity={0.75}
               accessibilityRole="button"
               accessibilityLabel="Unpin"
             >
-              <PinOff size={metrics.iconSize - 1} color={HEADER_TEXT} strokeWidth={2} />
+              <PinOff size={iconSize} color="#e9edef" strokeWidth={2} />
             </TouchableOpacity>
           ) : (
             <TouchableOpacity
-              style={iconBtnStyle}
+              style={[
+                styles.iconBtn,
+                { width: btnSize, height: btnSize, borderRadius: btnSize / 2 },
+              ]}
               disabled={isActing}
               onPress={() => onPinSelected(true)}
               activeOpacity={0.75}
               accessibilityRole="button"
               accessibilityLabel="Pin"
             >
-              <Pin size={metrics.iconSize - 1} color={HEADER_TEXT} strokeWidth={2} />
+              <Pin size={iconSize} color="#e9edef" strokeWidth={2} />
             </TouchableOpacity>
           )}
 
           <TouchableOpacity
-            style={iconBtnStyle}
+            style={[
+              styles.iconBtn,
+              { width: btnSize, height: btnSize, borderRadius: btnSize / 2 },
+            ]}
             disabled={isActing}
             onPress={onArchiveToggleSelected}
             activeOpacity={0.75}
@@ -156,32 +136,23 @@ export function ChatsHeaderBar({
             accessibilityLabel={viewingArchived ? 'Unarchive' : 'Archive'}
           >
             {viewingArchived ? (
-              <ArchiveRestore
-                size={metrics.iconSize - 1}
-                color={HEADER_TEXT}
-                strokeWidth={2}
-              />
+              <ArchiveRestore size={iconSize} color="#e9edef" strokeWidth={2} />
             ) : (
-              <Archive
-                size={metrics.iconSize - 1}
-                color={HEADER_TEXT}
-                strokeWidth={2}
-              />
+              <Archive size={iconSize} color="#e9edef" strokeWidth={2} />
             )}
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={iconBtnStyle}
+            style={[
+              styles.iconBtn,
+              { width: btnSize, height: btnSize, borderRadius: btnSize / 2 },
+            ]}
             onPress={onClearSelection}
             activeOpacity={0.75}
             accessibilityRole="button"
             accessibilityLabel="Done"
           >
-            <MoreVertical
-              size={metrics.iconSize - 1}
-              color={HEADER_TEXT}
-              strokeWidth={2}
-            />
+            <MoreVertical size={iconSize} color="#e9edef" strokeWidth={2} />
           </TouchableOpacity>
         </View>
       </View>
@@ -190,21 +161,28 @@ export function ChatsHeaderBar({
 
   if (viewingArchived) {
     return (
-      <View style={containerStyle}>
-        <StatusBar backgroundColor={HEADER_BG} barStyle="light-content" />
+      <View
+        style={[
+          styles.headerBar,
+          { paddingHorizontal: barPadH, paddingVertical: barPadV },
+        ]}
+      >
         <View style={styles.headerLeft}>
           <TouchableOpacity
-            style={iconBtnStyle}
+            style={[
+              styles.iconBtn,
+              { width: btnSize, height: btnSize, borderRadius: btnSize / 2 },
+            ]}
             onPress={onExitArchived}
             activeOpacity={0.75}
             accessibilityRole="button"
             accessibilityLabel="Back to chats"
           >
-            <ArrowLeft size={metrics.iconSize} color={HEADER_TEXT} strokeWidth={2} />
+            <ArrowLeft size={iconSize + 1} color="#e9edef" strokeWidth={2} />
           </TouchableOpacity>
           <Text
             maxFontSizeMultiplier={1.15}
-            style={[styles.brandTitle, { fontSize: metrics.titleFontSize }]}
+            style={[styles.brandTitleSingle, { fontSize: titleFontSize - 0.5 }]}
             numberOfLines={1}
           >
             Archived
@@ -213,15 +191,19 @@ export function ChatsHeaderBar({
 
         <View style={styles.headerActions}>
           <TouchableOpacity
-            style={[iconBtnStyle, showSearch && styles.iconBtnActive]}
+            style={[
+              styles.iconBtn,
+              { width: btnSize, height: btnSize, borderRadius: btnSize / 2 },
+              showSearch && styles.iconBtnActive,
+            ]}
             onPress={onToggleSearch}
             activeOpacity={0.75}
             accessibilityRole="button"
             accessibilityLabel="Search"
           >
             <Search
-              size={metrics.iconSize - 1}
-              color={showSearch ? ACTIVE_ACCENT : HEADER_TEXT}
+              size={iconSize}
+              color={showSearch ? '#25d366' : '#e9edef'}
               strokeWidth={2}
             />
           </TouchableOpacity>
@@ -232,27 +214,38 @@ export function ChatsHeaderBar({
   }
 
   return (
-    <View style={containerStyle}>
-      <StatusBar backgroundColor={HEADER_BG} barStyle="light-content" />
+    <View
+      style={[
+        styles.headerBar,
+        { paddingHorizontal: barPadH, paddingVertical: barPadV },
+      ]}
+    >
       <Text
         maxFontSizeMultiplier={1.15}
-        style={[styles.brandTitle, { fontSize: metrics.titleFontSize }]}
-        numberOfLines={1}
+        style={[
+          styles.brandTitle,
+          { fontSize: titleFontSize, lineHeight: Math.round(titleFontSize * 1.25) },
+        ]}
+        numberOfLines={2}
       >
         {title}
       </Text>
 
       <View style={styles.headerActions}>
         <TouchableOpacity
-          style={[iconBtnStyle, showSearch && styles.iconBtnActive]}
+          style={[
+            styles.iconBtn,
+            { width: btnSize, height: btnSize, borderRadius: btnSize / 2 },
+            showSearch && styles.iconBtnActive,
+          ]}
           onPress={onToggleSearch}
           activeOpacity={0.75}
           accessibilityRole="button"
           accessibilityLabel="Search"
         >
           <Search
-            size={metrics.iconSize - 1}
-            color={showSearch ? ACTIVE_ACCENT : HEADER_TEXT}
+            size={iconSize}
+            color={showSearch ? '#25d366' : '#e9edef'}
             strokeWidth={2}
           />
         </TouchableOpacity>
@@ -267,7 +260,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: HEADER_BG,
     gap: 6,
   },
   headerLeft: {
@@ -281,24 +273,32 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flexShrink: 0,
-    gap: 2,
+    gap: 4,
   },
   brandTitle: {
     flex: 1,
     minWidth: 0,
     fontWeight: '700',
-    color: HEADER_TEXT,
-    letterSpacing: 0.2,
+    color: '#e9edef',
+  },
+  brandTitleSingle: {
+    flex: 1,
+    minWidth: 0,
+    fontWeight: '700',
+    color: '#e9edef',
   },
   selectionCountText: {
     fontWeight: '600',
-    color: HEADER_TEXT,
+    color: '#e9edef',
   },
   iconBtn: {
+    backgroundColor: '#202c33',
     alignItems: 'center',
     justifyContent: 'center',
   },
   iconBtnActive: {
-    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    backgroundColor: 'rgba(37, 211, 102, 0.16)',
+    borderWidth: 1,
+    borderColor: '#25d366',
   },
 })
