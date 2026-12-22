@@ -1,11 +1,7 @@
-import { useCallback, useMemo } from 'react'
 import { StyleSheet, View } from 'react-native'
 import type { ChatInfo } from '../../../../api/chat'
 import { ChatsHeaderBar } from '../../../shared/chats-header-bar'
-import {
-  WhatsAppBottomNav,
-  type WhatsAppNavTab,
-} from '../../../shared/whatsapp-bottom-nav'
+import { WhatsAppBottomNav, type WhatsAppNavTab } from '../../../shared/whatsapp-bottom-nav'
 import { ChatsLeftBody } from '../chatspage/ChatsLeftBody'
 
 export interface ChatLeftPaneProps {
@@ -33,7 +29,6 @@ export interface ChatLeftPaneProps {
   onNavigateProfile: (menuRoute: string) => void
   chatsUnreadCount: number
   onNavigateTab?: (tab: WhatsAppNavTab) => void
-  topTabs?: boolean
 }
 
 export function ChatLeftPane({
@@ -61,31 +56,8 @@ export function ChatLeftPane({
   onNavigateProfile,
   chatsUnreadCount,
   onNavigateTab,
-  topTabs = true,
 }: ChatLeftPaneProps) {
-  const anySelectedPinned = useMemo(
-    () => selectedJids.some((jid) => Boolean(pinnedMap[jid])),
-    [selectedJids, pinnedMap],
-  )
-
-  const handleSelectTab = useCallback(
-    (tab: WhatsAppNavTab) => {
-      onNavigateTab?.(tab)
-    },
-    [onNavigateTab],
-  )
-
-  const navBar = useMemo(
-    () => (
-      <WhatsAppBottomNav
-        activeTab="chats"
-        chatsUnreadCount={chatsUnreadCount}
-        variant={topTabs ? 'top' : 'bottom'}
-        onSelectTab={handleSelectTab}
-      />
-    ),
-    [chatsUnreadCount, handleSelectTab, topTabs],
-  )
+  const anySelectedPinned = selectedJids.some((jid) => Boolean(pinnedMap[jid]))
 
   return (
     <View style={styles.paneRoot}>
@@ -103,8 +75,6 @@ export function ChatLeftPane({
         onToggleSearch={onToggleSearch}
         onNavigateProfile={onNavigateProfile}
       />
-
-      {topTabs ? navBar : null}
 
       <View style={styles.bodyWrap}>
         <ChatsLeftBody
@@ -126,7 +96,11 @@ export function ChatLeftPane({
         />
       </View>
 
-      {!topTabs ? navBar : null}
+      <WhatsAppBottomNav
+        activeTab="chats"
+        chatsUnreadCount={chatsUnreadCount}
+        onSelectTab={(tab) => onNavigateTab?.(tab)}
+      />
     </View>
   )
 }
