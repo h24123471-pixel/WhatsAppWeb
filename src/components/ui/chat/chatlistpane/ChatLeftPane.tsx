@@ -1,7 +1,11 @@
+import { useCallback, useMemo } from 'react'
 import { StyleSheet, View } from 'react-native'
 import type { ChatInfo } from '../../../../api/chat'
 import { ChatsHeaderBar } from '../../../shared/chats-header-bar'
-import { WhatsAppBottomNav, type WhatsAppNavTab } from '../../../shared/whatsapp-bottom-nav'
+import {
+  WhatsAppBottomNav,
+  type WhatsAppNavTab,
+} from '../../../shared/whatsapp-bottom-nav'
 import { ChatsLeftBody } from '../chatspage/ChatsLeftBody'
 
 export interface ChatLeftPaneProps {
@@ -57,7 +61,17 @@ export function ChatLeftPane({
   chatsUnreadCount,
   onNavigateTab,
 }: ChatLeftPaneProps) {
-  const anySelectedPinned = selectedJids.some((jid) => Boolean(pinnedMap[jid]))
+  const anySelectedPinned = useMemo(
+    () => selectedJids.some((jid) => Boolean(pinnedMap[jid])),
+    [selectedJids, pinnedMap],
+  )
+
+  const handleSelectTab = useCallback(
+    (tab: WhatsAppNavTab) => {
+      onNavigateTab?.(tab)
+    },
+    [onNavigateTab],
+  )
 
   return (
     <View style={styles.paneRoot}>
@@ -99,7 +113,7 @@ export function ChatLeftPane({
       <WhatsAppBottomNav
         activeTab="chats"
         chatsUnreadCount={chatsUnreadCount}
-        onSelectTab={(tab) => onNavigateTab?.(tab)}
+        onSelectTab={handleSelectTab}
       />
     </View>
   )
