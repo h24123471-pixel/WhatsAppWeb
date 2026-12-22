@@ -24,7 +24,7 @@ TextComponent.defaultProps = {
   maxFontSizeMultiplier: 1.15,
 }
 
-export const SPLIT_SCREEN_MIN_DP = 500
+export const SPLIT_SCREEN_MIN_DP = 700
 
 export interface ShellCardStyleConfig {
   screenBackgroundColor: string
